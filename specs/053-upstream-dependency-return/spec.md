@@ -571,7 +571,7 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   The `hcloud-volumes` rows are the decision figures; the probe ran in
   `rahi-qual-053`, its maximum single `Immediate` write was 634 ms in both
   runs. A repeated `ImmediateAsync` run in each place differed by under
-  10 %, so the gap is the flush, not warm-up. Sequential writes are the
+  15 %, so the gap is the flush, not warm-up. Sequential writes are the
   worst case: concurrent writers share an append batch and its flush,
   which this probe does not measure.
 - **D-7 (2026-11-30, evidence for B-15's additions).**
