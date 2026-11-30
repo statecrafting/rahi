@@ -18,6 +18,18 @@ pub enum Cache {
 
 #[must_use]
 pub fn node_config(dir: &str, raft_port: u16, api_port: u16) -> NodeConfig {
+    // rahi's single-voter setting (rahi-store `wal_sync`, spec 044 D-11).
+    node_config_with_sync(dir, raft_port, api_port, hiqlite::LogSync::ImmediateAsync)
+}
+
+/// [`node_config`] with the log's sync mode chosen by the caller.
+#[must_use]
+pub fn node_config_with_sync(
+    dir: &str,
+    raft_port: u16,
+    api_port: u16,
+    wal_sync: hiqlite::LogSync,
+) -> NodeConfig {
     let mut c = NodeConfig {
         node_id: 1,
         nodes: vec![Node {
@@ -31,8 +43,7 @@ pub fn node_config(dir: &str, raft_port: u16, api_port: u16) -> NodeConfig {
         secret_raft: "0123456789abcdef0123".into(),
         secret_api: "0123456789abcdef0123".into(),
         raft_config: NodeConfig::default_raft_config(LOGS_UNTIL_SNAPSHOT),
-        // rahi's single-voter setting (rahi-store `wal_sync`, spec 044 D-11).
-        wal_sync: hiqlite::LogSync::ImmediateAsync,
+        wal_sync,
         ..NodeConfig::default()
     };
     c.enc_keys.enc_key_active = "k1".into();

@@ -125,3 +125,116 @@ async fn a_lock_held_at_a_kill_is_taken_over_after_restart_and_the_queued_waiter
     drop(got);
     client.shutdown().await.unwrap();
 }
+
+/// Spec 053 B-15's holder-side deadline, on hiqlite 0.17.0's own types: the
+/// holder's task hangs while its runtime (and so hiqlite's heartbeat) lives,
+/// and a watchdog task that owns the `Lock` drops it at the deadline. Is the
+/// key released, and is a waiter queued before the deadline woken? This is
+/// the mechanism rahi's `Lease` would use; the fencing half (a hung holder's
+/// later write refused) is rahi's `lease_fence` and is FR-012's to test.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_watchdog_that_drops_a_hung_holders_lock_releases_the_key() {
+    const DEADLINE: Duration = Duration::from_secs(4);
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("hiqlite");
+    let client = hiqlite::start_node_with_cache::<Cache>(node_config(
+        dir.to_str().unwrap(),
+        free_port(),
+        free_port(),
+    ))
+    .await
+    .unwrap();
+    client.wait_until_healthy_db().await;
+
+    let lock = client.lock("guarded").await.unwrap();
+    let acquired = Instant::now();
+    let slot = std::sync::Arc::new(std::sync::Mutex::new(Some(lock)));
+
+    // The watchdog: at the deadline, take the lock out of the shared slot
+    // and drop it (hiqlite's Drop stops the heartbeat, then releases).
+    let watchdog_slot = slot.clone();
+    let watchdog = tokio::spawn(async move {
+        tokio::time::sleep_until((acquired + DEADLINE).into()).await;
+        let taken = watchdog_slot.lock().unwrap().take();
+        drop(taken);
+    });
+
+    // The holder: hangs forever on a future that never completes, while the
+    // runtime keeps running hiqlite's heartbeat task.
+    let hung = tokio::spawn(async { std::future::pending::<()>().await });
+
+    // A waiter queued well before the deadline. It is never abandoned: an
+    // abandoned ask leaves a claim behind that costs the next waiter one
+    // lease window (`an_abandoned_ask_delays_the_next_waiter`).
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let c = client.clone();
+    let waiter = tokio::spawn(async move { (c.lock("guarded").await.unwrap(), Instant::now()) });
+
+    // Past the server's own window (2 s debug), the live holder still has it.
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert!(!waiter.is_finished(), "the key was granted before the deadline");
+
+    let (got, granted) = tokio::time::timeout(Duration::from_secs(20), waiter)
+        .await
+        .expect("the watchdog's drop did not release the key")
+        .unwrap();
+    let since_acquire = granted.duration_since(acquired);
+    eprintln!(
+        "@@ hung holder, deadline {DEADLINE:?}: queued waiter granted {since_acquire:?} after acquire"
+    );
+    assert!(since_acquire >= DEADLINE, "granted before the deadline");
+    assert!(
+        since_acquire < DEADLINE + Duration::from_secs(1),
+        "the release was not prompt: the server's expiry, not the watchdog, freed the key"
+    );
+    assert!(!hung.is_finished(), "the holder was meant to still be hung");
+    hung.abort();
+    watchdog.await.unwrap();
+    drop(got);
+    client.shutdown().await.unwrap();
+}
+
+/// Does a `lock()` call that its caller abandons (a timeout drops the
+/// future) leave a queued claim behind? The holder releases normally; the
+/// waiter asks after the abandoned ask. If the abandoned ask is granted
+/// first, nobody heartbeats it and the real waiter waits one lease window.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_abandoned_ask_delays_the_next_waiter() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("hiqlite");
+    let client = hiqlite::start_node_with_cache::<Cache>(node_config(
+        dir.to_str().unwrap(),
+        free_port(),
+        free_port(),
+    ))
+    .await
+    .unwrap();
+    client.wait_until_healthy_db().await;
+
+    for abandon in [false, true] {
+        let key = format!("guarded-{abandon}");
+        let held = client.lock(key.clone()).await.unwrap();
+        if abandon {
+            let early =
+                tokio::time::timeout(Duration::from_millis(200), client.lock(key.clone())).await;
+            assert!(early.is_err());
+        }
+        let c = client.clone();
+        let k = key.clone();
+        let waiter = tokio::spawn(async move {
+            let asked = Instant::now();
+            let l = c.lock(k).await.unwrap();
+            (asked, Instant::now(), l)
+        });
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let released = Instant::now();
+        drop(held);
+        let (_, granted, l) = waiter.await.unwrap();
+        eprintln!(
+            "@@ abandoned ask before the waiter: {abandon}; waiter granted {:?} after the release",
+            granted.duration_since(released)
+        );
+        drop(l);
+    }
+    client.shutdown().await.unwrap();
+}

@@ -4,6 +4,7 @@
       "043-patched-dependency-adoption",
       "011-store-hiqlite",
       "012-store-coordination",
+      "044-n3-split-composition",
       "045-store-receipts-and-work-claims"
     ],
     "authors": [
@@ -311,20 +312,21 @@
     ],
     "risk": "critical",
     "sectionDigests": {
-      "053-upstream-dependency-return": "54cc3e0b9480e398e583cc7655cb3cbe5dc9b815e930b3f042be3e4b96adb1ed",
+      "053-upstream-dependency-return": "9a9e6c23ee4ce08a73b13bf107dabda9a6fca67912a78601dec00bf5c59fe443",
       "1-purpose": "f110bf5eaeac4ded6480f5334bbd72206e4d63c83496d63eaea1ea0b64cb8906",
-      "2-territory": "3130a460cc22afe1f4dd3a34655bae55a689752628f5437e687db50ba5a63b15",
-      "3-behavior": "4b212ed1bc34c696278a333679e895a617af5060446570ecc28beaad370c285c",
-      "4-functional-requirements": "9946638da4308e2e5cdae8b2537e3cf2e89ec67428c55281c46253d155185c95",
-      "5-acceptance-criteria": "0205c1ec1bf3fa250749a31a93736d3d9caa6a4b691f4b2cb81969b9d5a6551a",
+      "2-territory": "90e13924f5f0535eb3bfceff2879682b44b86a40403f782e9770d8484e4a7fd3",
+      "3-behavior": "37af0c8552c879a740f862cc436e3d403616a81925d562ba18fd278569e6d03b",
+      "4-functional-requirements": "fb3f224becb2d120d318284893b7a681eee6569007bb31cfbcbb4b35c3dba581",
+      "5-acceptance-criteria": "4aa438d0aec932894123b96c8a67f7b2dc434e2f91d5bbc6b17f5ace48832a76",
       "6-out-of-scope": "923042cac08397640af610841a68a6f4e02040a529f67ffb978900750c778054",
-      "7-1-proposals-for-the-owner-2026-11-30": "0285d244dc064e36fb9a213790a5c08f743e02ec107155718ff8f1981a2b5586",
-      "7-resolved-decisions": "807ff519b00437e1ae6ab575d76bbda8cadc74fdc75b0f64d6a6fca5fc2ea6fc",
+      "7-1-proposals-for-the-owner-2026-11-30": "f39e62a9db6aba552a991768c6f86548eb89641d5310b8113e5cfb59e44589bd",
+      "7-resolved-decisions": "1631ceef226c392d3a58ca6cabad78fcbb8c8b7b77fad6b196aec6a6c77e5cc5",
       "adapting-to-the-upstream-apis": "6e04cb995c3b30f50b12f8a622bb553a156bd15822dd8080c457d754af2dad05",
-      "crossing-from-a-patched-volume": "045b9e884be65327c1762f72dc52d1174be39b32f1d939384cae594436946d35",
+      "crossing-from-a-patched-volume": "39c2ea199d306d9c7ca3179ad5455563c1c45e72b0527cd8334a739376289111",
       "identities": "53bcf3fb77a58bcfa9204afd7c22452bcf851719bb976a942a2a60edf5264a1a",
-      "leases": "c393a357225f002b25ab6ad127ace8a075866b6ab5dc053d1632246171c6d50d",
-      "unclean-stop": "2b8c9bb770f79f30929ab5fe7de857c5a29d7f0c7931e631f13bc895c8cf1255",
+      "leases": "5df0eca5454c717493c384a2c553847e6ef0d02be93f856c08bc7aca0e6499cc",
+      "log-durability": "67a230371ebf25cc7e14d54816e2dc476c38068c4000a49a4858c3b93be55c6b",
+      "unclean-stop": "ff3f9a6c3967aaea5da58379fdaff78c726e32cf3e10919c32451afe94177a74",
       "verification": "91f383084e5fb8d45e8f361fb7439b8f3228c1eca65b7e8d6db634656012cf5a"
     },
     "sectionHeadings": [
@@ -337,6 +339,7 @@
       "Crossing from a patched volume",
       "Unclean stop",
       "Leases",
+      "Log durability",
       "4. Functional requirements",
       "5. Acceptance criteria",
       "6. Out of scope",
@@ -346,9 +349,9 @@
     ],
     "specPath": "specs/053-upstream-dependency-return/spec.md",
     "status": "draft",
-    "summary": "Spec 043 D-1 suspended 011 B-6 (\"the released crate from the registry, never a fork or a patch\") for two downstream artifacts, hiqlite-patched 0.15.0-patched.3 and rauthy-patched 0.36.2-patched.3, because the repairs rahi needed were unreleased upstream. On 2026-11-30 upstream published hiqlite 0.17.0 to crates.io and Rauthy v0.38.0 (built on it), carrying the lock-handler fix, the startup-replay gate and the replay-done probes the forks existed for. This spec ends the exception: it pins exactly those two upstream releases, removes every fork reference, patch section and vendored copy, adapts the chassis to the upstream APIs that changed, and defines the one-way crossing from a volume the patched builds wrote. It also states what upstream changed underneath the chassis: a node that stops without a shutdown is refused until an operator recovers it (B-14), and a lease now lives as long as its holder rather than ten seconds (B-15).\n",
+    "summary": "Spec 043 D-1 suspended 011 B-6 (\"the released crate from the registry, never a fork or a patch\") for two downstream artifacts, hiqlite-patched 0.15.0-patched.3 and rauthy-patched 0.36.2-patched.3, because the repairs rahi needed were unreleased upstream. On 2026-11-30 upstream published hiqlite 0.17.0 to crates.io and Rauthy v0.38.0 (built on it), carrying the lock-handler fix, the startup-replay gate and the replay-done probes the forks existed for. This spec ends the exception: it pins exactly those two upstream releases, removes every fork reference, patch section and vendored copy, adapts the chassis to the upstream APIs that changed, and defines the one-way crossing from a volume the patched builds wrote. It also states what upstream changed underneath the chassis: a node that stops without a shutdown is refused until an operator recovers it (B-14), a lease's server-side expiry now follows its holder's heartbeat, which rahi bounds with a holder-side deadline (B-15), and every acknowledged write's log entry is on disk before the answer, in both stores (B-16).\n",
     "title": "Upstream dependency return: the cell builds on the registry release of upstream hiqlite 0.17.0 and runs the upstream Rauthy 0.38.0 image, with no fork, patch section or vendored copy left in the tree, and crosses from a patched-dependency volume through one fenced, consented, backed-up step"
   },
-  "shardHash": "98b4d8415408ea42ef7e8ee52dcfc475e2d940394a59838e059b3e4bfe0beb04",
+  "shardHash": "2bc867b7200c51408d1c08d33c994a7ef7d434485934a1fb668eac449d315096",
   "specVersion": "1.11.0"
 }

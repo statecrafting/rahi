@@ -19,6 +19,7 @@
       "043-patched-dependency-adoption",
       "011-store-hiqlite",
       "012-store-coordination",
+      "044-n3-split-composition",
       "045-store-receipts-and-work-claims"
     ],
     "dependsOn": [
@@ -615,5 +616,5 @@
     "specStatus": "draft"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "98b4d8415408ea42ef7e8ee52dcfc475e2d940394a59838e059b3e4bfe0beb04"
+  "shardHash": "2bc867b7200c51408d1c08d33c994a7ef7d434485934a1fb668eac449d315096"
 }

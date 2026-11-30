@@ -23,7 +23,7 @@ depends_on:
   - "044-n3-split-composition"
   - "045-store-receipts-and-work-claims"
   - "048-store-clean-shutdown"
-amends: ["043-patched-dependency-adoption", "011-store-hiqlite", "012-store-coordination", "045-store-receipts-and-work-claims"]
+amends: ["043-patched-dependency-adoption", "011-store-hiqlite", "012-store-coordination", "044-n3-split-composition", "045-store-receipts-and-work-claims"]
 summary: >
   Spec 043 D-1 suspended 011 B-6 ("the released crate from the registry,
   never a fork or a patch") for two downstream artifacts, hiqlite-patched
@@ -37,8 +37,9 @@ summary: >
   defines the one-way crossing from a volume the patched builds wrote. It
   also states what upstream changed underneath the chassis: a node that
   stops without a shutdown is refused until an operator recovers it (B-14),
-  and a lease now lives as long as its holder rather than ten seconds
-  (B-15).
+  a lease's server-side expiry now follows its holder's heartbeat, which
+  rahi bounds with a holder-side deadline (B-15), and every acknowledged
+  write's log entry is on disk before the answer, in both stores (B-16).
 establishes:
   - "crates/rahi-cli/tests/upstream_crossing.rs"
   - "crates/rahi-cli/tests/unclean_stop.rs"
@@ -117,7 +118,8 @@ amending); both Dockerfiles' Rauthy pin and the N=3 split's image (031,
 amending); 043's dependency-identity test, cell lock, transition verb and
 live upgrade leg (043, amending); the operator README (032, amending); the
 lease's documented contract and its tests (012, 045, amending); the
-unclean-stop refusal at open and its tests (048, 043, amending); two new
+unclean-stop refusal at open and its tests (048, 043, amending); the log
+sync mode of both stores (044, amending; B-16); two new
 tests, the crossing (`crates/rahi-cli/tests/upstream_crossing.rs`) and the
 unclean stop (`crates/rahi-cli/tests/unclean_stop.rs`). The probes behind
 B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
@@ -222,7 +224,12 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   0.37 first: Rauthy 0.38.0 started on a store the patched build wrote does
   not refuse it, it aborts on an impossible allocation while loading the
   Raft membership from the log (D-4), so the crossing, not Rauthy, enforces
-  the order (P-3); (d) record completion durably, so a second run is a no-op and an
+  the order (P-3). Nothing on a patched-era volume says which Rauthy last
+  opened its store (neither 043's transition record nor 043 B-10's stop
+  record carries an identity, D-9), so the step that runs Rauthy 0.37.2
+  writes a durable record naming it after 0.37.2 has served and stopped
+  cleanly, and no verb of this release starts Rauthy 0.38.0 on a
+  patched-era volume without that record; (d) record completion durably, so a second run is a no-op and an
   interrupted run resumes; and (e) leave the cache groups to hiqlite, which
   drops incompatible cache data once on first start (nothing durable lives
   there, constitution IX; 043 B-6's revocations are SQL rows and survive).
@@ -272,53 +279,91 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
     pre-snapshot runs (D-2). B-5's replay latch is what keeps `/readyz` at
     503 `recovering` and the store refusing work through that window; it is
     required, not defensive.
-  - **Power loss is not reproduced.** A single voter syncs its log with
-    `LogSync::ImmediateAsync` (044 D-11), which acknowledges before the
-    fsync completes. A power loss can therefore lose writes acknowledged in
-    the last fsync interval, which a `kill -9` (the page cache survives)
-    does not show. This spec changes nothing there and claims nothing
-    beyond `kill -9`.
+  - **Power loss is not reproduced.** A `kill -9` leaves the page cache
+    intact, so it cannot show what a power loss loses. B-16 is what bounds
+    that loss: every acknowledged write's log entry is on disk before the
+    answer. Nothing here is tested beyond `kill -9`.
   - The edge's per-client rate counters live in the cache group, which the
     procedure does not touch, so a burst counted before the kill still
     counts for up to its window after recovery.
 
 ### Leases
 
-- **B-15 (a lease lives as long as its holder).** hiqlite 0.17.0 routes
-  locks through the Raft log (#446) and keeps a held lock alive with a
-  heartbeat its client sends every 3 seconds (500 ms in a build with
-  `debug_assertions`). A holder that is alive and connected keeps the lease
-  however long it runs; there is no fixed ten-second TTL any more. A lease
-  expires when its holder stops heartbeating (its process died, or it lost
-  the leader): after `LOCK_VALID_SECONDS` (10 s; 2 s with
+- **B-15 (a lease is bounded by its holder, not by the server).**
+  hiqlite 0.17.0 routes locks through the Raft log (#446) and keeps a held
+  lock alive with a heartbeat its client sends every 3 seconds (500 ms in a
+  build with `debug_assertions`). The server no longer expires a live
+  holder: a holder whose runtime heartbeats keeps the key however long it
+  runs, including a holder whose own task has hung (D-3, D-7). The server
+  expires a lease only when its heartbeat stops (the process died, or it
+  lost the leader): after `LOCK_VALID_SECONDS` (10 s; 2 s with
   `debug_assertions`) plus the leader's one-second sweep, and a waiter
-  already queued for the key is then woken (D-3). The defect 045 D-22
-  measured, a queued waiter never woken after a restart, is gone. rahi
-  adopts these semantics; it does not emulate the old TTL. Fencing (012
-  B-2) is unchanged and still the safety mechanism: a holder that lost its
-  lease while partitioned has its writes refused by `fenced_txn`. What
-  changes in rahi:
-  - `rahi_store::LEASE_TTL_SECONDS` keeps its name and value for
-    compatibility and is documented as the expiry after a holder's
-    heartbeat stops, in a release build; `Lease` documents that a live
-    holder is never superseded and that the window is 2 s under
-    `debug_assertions`.
-  - `Lease::is_held()` is added, answering hiqlite's `Lock::is_locked()`,
-    so a long-running holder can stop early when its lease was lost rather
-    than learn it only from a `Conflict`.
-  - 012 B-1's "ten seconds and not configurable, and a lease cannot be
-    renewed" and FR-001's TTL half become this behavior; 012 D-10 and 045
-    (its section 3 citation of 012 B-1, D-22) read "ten-second,
-    non-renewable lease" as the reason a work claim is an application row.
-    The claim row stays (045 D-5): it is still the only claim that
-    survives its holder's process, but its stated reason changes, and 045
-    D-22's wait of one TTL after a restart becomes one
-    `LOCK_VALID_SECONDS` plus the sweep.
-  - A live holder that hangs while its runtime keeps heartbeating now
-    holds the key until the process ends. That is the liveness price of
-    upstream's design; a holder bounds its own work, and the 045 claim
-    row's `expires_at` is how a work claim is taken over without its
-    holder dying.
+  already queued for the key is then woken. The defect 045 D-22 measured, a
+  queued waiter never woken after a restart, is gone. Fencing (012 B-2) is
+  unchanged and still the safety mechanism: a holder that lost its lease
+  has its later writes refused by `fenced_txn`. What rahi does over it:
+  - **The holder-side deadline.** Every `Lease` releases its key at a
+    deadline of `LEASE_TTL_SECONDS` (10 s) after it was acquired, whether
+    or not its holder is finished, hung or still heartbeating. A watchdog
+    task owned by the `Lease` takes hiqlite's `Lock` out of the handle and
+    drops it at the deadline; hiqlite's `Drop` stops the heartbeat and then
+    releases, so a waiter queued for the key is granted it at once (D-7: 4.00
+    s for a 4 s deadline, debug and release) and mints a strictly greater
+    token, and the hung holder's next `fenced_txn` is refused with
+    `Conflict`. `Lease::release` and `Drop` before the deadline cancel the
+    watchdog. The deadline is a constant, not a parameter, and a lease is
+    not renewed (D-7 says why).
+  - **What that keeps true.** 012 B-1's bound ("ten seconds, not
+    configurable, not renewable") holds for every live holder, now enforced
+    by the holder rather than the server, and 045 D-5's reason a work claim
+    is an application row ("a ten-second, non-renewable lease") holds
+    unchanged; work.rs's critical sections were written to fit it. What
+    changes is the dead-holder bound: a holder whose process died frees the
+    key after `LOCK_VALID_SECONDS` plus the sweep (D-3: 10.99 s release,
+    2.99 s debug), and 045 D-22's wait after a restart becomes that window.
+    012 and 045 are amended only there.
+  - `Lease::is_held()` is added, answering hiqlite's `Lock::is_locked()`
+    and false once the deadline has passed, so a long-running holder stops
+    early rather than learning it only from a `Conflict`.
+  - **An abandoned ask.** A `lock()` future dropped while it is queued (a
+    caller's timeout, or an HTTP request whose client went away, through
+    015's `Governed::lease`) leaves its claim in hiqlite's queue; when the
+    key is next released that claim is granted, nobody heartbeats it, and
+    the next real waiter waits one full lease window (D-7: 11.78 s release,
+    2.78 s debug, against 0.65 ms with no abandoned ask). `StoreHandle::lease`
+    therefore acquires on a task of its own, so dropping the caller's
+    future does not abandon the ask, and a lock that task is granted after
+    its caller has gone is released at once.
+
+### Log durability
+
+- **B-16 (an acknowledged write is on disk).** hiqlite 0.17.0 offers three
+  log sync modes (`hiqlite_wal::LogSync`): `Immediate` flushes the WAL with
+  a blocking `msync(MS_SYNC)` before it calls back openraft, and openraft
+  commits, so answers the client, only on that callback; `ImmediateAsync`
+  calls back after starting the writeback, and `IntervalMillis(n)` before
+  any flush, leaving it to a ticker. Only `Immediate` acknowledges after
+  the entry is on disk (D-6). rahi uses `Immediate` for both stores at every
+  topology:
+  - `rahi-store` sets `wal_sync` to `LogSync::Immediate` for a single voter
+    as well as a cluster, which amends 044 D-11's single-voter
+    `ImmediateAsync`.
+  - The supervisor and `first-boot` render `HQL_LOG_SYNC=immediate` for
+    Rauthy. hiqlite 0.17.0 reads that variable (Rauthy 0.38.0 through its
+    config's `log_sync`/`HQL_LOG_SYNC`), which closes 044's recorded limit
+    that Rauthy's cluster kept `ImmediateAsync` because no release read the
+    setting. Without it Rauthy 0.38.0 would run hiqlite's default,
+    `IntervalMillis(200)`, weaker than the patched build's.
+  - Why: rahi's promise is the acknowledged write: a ledgered decision, a
+    receipt, a claim. A power loss under `ImmediateAsync` can lose what the
+    caller was told is recorded; 048 B-8's replay then rebuilds a smaller
+    truth and nothing says so. The measured price (D-6) is a fraction of a
+    millisecond per write off the target volume; the figure on the target
+    volume class is recorded at build and is a condition of ratification.
+  - What it does not claim: a device or hypervisor that acknowledges a
+    flush it has not persisted is outside rahi's reach, and the SQLite
+    state machine is rebuilt from snapshot and log (B-14), not synced per
+    write.
 
 ## 4. Functional requirements
 
@@ -351,7 +396,10 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   shutdown record; refusal without consent; a crossing interrupted at each
   recorded step resumes to the same end state; the crossed volume serves
   every row, chain record and revocation it held; a 0.14-era volume is
-  refused with exit `2`.
+  refused with exit `2`; on a patched-era volume without B-11 (c)'s record,
+  `serve`, `supervise` and the crossing's own later steps refuse before any
+  Rauthy 0.38.0 process starts (a stub Rauthy records whether it was ever
+  executed), and with the record they proceed.
 - **FR-010.** `crates/rahi-cli/tests/unclean_stop.rs` SIGKILLs `serve`
   while acknowledged writes commit, in at least five runs at different
   points, and asserts: the next boot exits `3`, names the unclean stop and
@@ -360,12 +408,22 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   048's lifecycle tests and 043's `stop_outcome.rs` expect this refusal in
   place of the fork's error.
 - **FR-011.** `crates/rahi-store/tests/lock.rs` replaces the TTL takeover
-  with B-15's three cases: a live holder keeps the key past
-  `LEASE_TTL_SECONDS` and `is_held()` stays true; a holder whose process is
-  killed is superseded, with a strictly greater token, within
-  `LOCK_VALID_SECONDS` plus the sweep plus one second; a waiter queued
-  before the expiry is woken. `receipt_recovery.rs` waits the debug-build
-  window, not `LEASE_TTL_SECONDS`.
+  with B-15's cases: a holder whose task hangs while its runtime heartbeats
+  loses the key at the deadline, a waiter queued before it is granted the
+  key within one second of the deadline with a strictly greater token,
+  the hung holder's `is_held()` is false and its next `fenced_txn` returns
+  `Conflict`; a holder that releases before the deadline hands over at
+  once and its watchdog does not fire later; a holder whose process is
+  killed is superseded within `LOCK_VALID_SECONDS` plus the sweep plus one
+  second; a `lease` future dropped while queued does not delay the next
+  waiter past one second after the release. `receipt_recovery.rs` waits
+  the debug-build window, not `LEASE_TTL_SECONDS`.
+- **FR-012.** A `rahi-store` unit test asserts `wal_sync` is
+  `LogSync::Immediate` for one, two and three peers; a `rahi-ops` test
+  asserts the rendered Rauthy environment carries `HQL_LOG_SYNC=immediate`.
+  The build records the per-write cost of `Immediate` against
+  `ImmediateAsync` on an `hcloud-volumes` claim
+  (`docs/design/evidence/053-probes/unclean-stop/tests/sync_cost.rs`).
 - **FR-009.** The live workflow's upgrade leg (037, 043 `upgrade-live.sh`)
   starts the last patched release image on a fresh volume, writes state,
   stops it cleanly, crosses with this release's image, and asserts the
@@ -387,6 +445,8 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
 - **AC-6.** `cargo test -p rahi-cli --locked --test unclean_stop` passes.
 - **AC-7.** `cargo test -p rahi-store --locked --test lock` passes with
   FR-011's cases.
+- **AC-8.** FR-012's tests pass, and the `hcloud-volumes` cost figure is
+  recorded in this spec before it flips `complete`.
 
 ## 6. Out of scope
 
@@ -411,7 +471,7 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   an intermediate release carrying Rauthy 0.37.2, on the condition that
   the owner confirms no volume outside the qualification cluster needs an
   in-place crossing; until that confirmation P-3 stays open and B-11 (c)
-  is written for either branch.
+  is written for either branch. D-5 records the second round.
 - **D-2 (2026-11-30, evidence for B-14).** Two reproductions on hiqlite
   0.17.0. (i) `docs/design/evidence/053-probes/unclean-stop/tests/rebuild.rs`,
   a single voter shaped like rahi's (`ImmediateAsync`, a snapshot every 50
@@ -469,6 +529,92 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   production `statecraft` cell's, in the namespace rahi sessions must not
   touch, and copying it is the owner's call.
 
+- **D-5 (2026-11-30, owner decisions, second round).** (1) Nothing is
+  built until this spec is ratified, and ratification follows the
+  real-volume result of P-3. (2) That result comes from a copy of the
+  production `statecraft` cell's volume restored into the qualification
+  namespace `rahi-qual-053`; the owner takes and restores the copy, a
+  session never touches the `statecraft` namespace or its Flux
+  kustomization, and the session runs the hop there with
+  `docs/design/evidence/053-probes/rauthy-hop/p3-hop-k8s.sh`. (3) Whether a
+  volume outside the qualification cluster needs an in-place crossing is
+  not yet answered; D-8 records what a session could see. (4) B-15 is
+  accepted with a holder-side deadline, recorded in B-15 and D-7. The log
+  sync mode is B-16 and D-6. The build starts from a fresh branch off
+  `main` through the commit gate once this spec is ratified; the spike
+  branch `spike/upstream-hiqlite` (ff1db8a) bypassed the hook and is
+  reference only, nothing from it merges as is. The Rust toolchain pin is
+  untouched (section 6).
+- **D-6 (2026-11-30, evidence for B-16).** Source, hiqlite-wal 0.17.0
+  `writer.rs`: on `Action::Append` the writer answers its owner, then by
+  mode: `Immediate` runs `flush_blocking` (the WAL's `mmap.flush()`, an
+  `msync(MS_SYNC)`) and only then the openraft callback; `ImmediateAsync`
+  starts writeback (`sync_file_range(SYNC_FILE_RANGE_WRITE)` on Linux,
+  "not a durability barrier") and calls back; `IntervalMillis` calls back
+  and leaves the flush to a ticker. Its own comment: openraft takes the
+  callback as "these entries are on disk", and only `Immediate` upholds
+  it. hiqlite 0.17.0 reads `HQL_LOG_SYNC` (`immediate`,
+  `immediate_async`, `interval_<ms>`) in both `NodeConfig::from_env` and
+  the TOML loader Rauthy uses, defaulting to `IntervalMillis(200)`. Cost,
+  `docs/design/evidence/053-probes/unclean-stop/tests/sync_cost.rs`, a
+  single voter, 1000 sequential two-statement transactions, release
+  build, mean (p50, p99):
+
+  | where | `ImmediateAsync` | `Immediate` | `IntervalMillis(200)` |
+  |---|---|---|---|
+  | macOS 26 arm64, APFS (its `msync` does not force the device cache) | 0.73 ms (0.11, 17.4) | 0.82 ms (0.16, 19.0) | 0.69 ms (0.10, 15.8) |
+  | Linux container, Docker Desktop's VM disk | 0.34 ms (0.24, 2.93) | 0.58 ms (0.46, 2.93) | 0.34 ms (0.23, 3.57) |
+  | `hcloud-volumes` claim, qualification cluster | pending | pending | pending |
+
+  A repeated `ImmediateAsync` run differed by under 5 %, so the gap is
+  the flush, not warm-up. Neither local figure is a decision figure; the
+  `hcloud-volumes` row is, and AC-8 holds the flip until it is recorded.
+- **D-7 (2026-11-30, evidence for B-15's additions).**
+  `docs/design/evidence/053-probes/unclean-stop/tests/lease.rs`, hiqlite
+  0.17.0, debug and release: (i) a holder whose task awaits a future that
+  never completes, its runtime alive, with a watchdog that owns the `Lock`
+  and drops it at a 4 s deadline: a waiter queued at 1 s is not granted
+  the key at 3.5 s (past the 2 s debug window, so the heartbeat holds it)
+  and is granted it 4.00 s after acquisition in both profiles. (ii) the
+  same holder released normally with a waiter queued: granted 6.5 ms
+  (debug) and 0.65 ms (release) after the release; with one `lock()` call
+  abandoned by a 200 ms timeout before the waiter queued: 2.78 s and
+  11.78 s, one full window, because the abandoned claim is granted first
+  and nobody heartbeats it. Why the deadline is the old TTL and fixed: it
+  keeps 012 B-1 and 045 D-5 true as written, every current caller
+  (work.rs's claim, complete and sweep, 015's `Governed::lease`) was
+  written against it, and a caller-chosen or renewable deadline would
+  re-open the liveness question the deadline closes; a caller that needs
+  longer chunks its work, as 012 B-1 already says. A longer or
+  configurable deadline is a later governed change, not this one.
+- **D-8 (2026-11-30, for owner decision 3; a session's view only).** On
+  the `statecraft` cluster, a cluster-scoped read of persistent volumes
+  finds two claims: `statecraft/data-statecraft-cell-0` (the production
+  cell; the `statecraft` repository pins rahi `=0.6.0`, so
+  `hiqlite-patched 0.15.0-patched.3` and Rauthy `0.36.2-patched.3`) and
+  `seat-hub/seat-hub-data` (statecraft-seat's hub, which does not depend
+  on rahi). Of the sibling consumers, aicortex pins rahi `=0.7.1` and has
+  no deployment manifest that exists (its 044 reference deployment is
+  unbuilt); hqgit declares no rahi crate. The legacy application in
+  `statecraft-system` (another host) is not a rahi cell. A session cannot
+  see other clusters, other machines or operators' laptops. The
+  production cell is itself a volume that needs an in-place crossing,
+  inside the qualification cluster: under P-3 (b) it runs the
+  intermediate release before this one.
+- **D-9 (2026-11-30, what P-3 (b) requires beyond Rauthy 0.37.2).** Rauthy
+  0.38.0 does not refuse a patched-era store, it aborts (D-4), and rahi
+  0.3.0 to 0.7.x record no Rauthy identity anywhere on the volume: 043's
+  transition record holds a phase, an archive digest and a move plan, and
+  043 B-10's stop record holds an outcome. So this release cannot tell a
+  volume that ran 0.37.2 from one that did not unless something wrote it
+  down. Under (b) the intermediate release therefore carries three
+  changes, not one: Rauthy 0.37.2, B-9's device-grant unit (0.37.2 panics
+  without it on a cell with a native client), and B-11 (c)'s record,
+  written after its Rauthy has served and stopped cleanly. Under (a) this
+  release's crossing writes the record itself after running its bundled
+  0.37.2. FR-008 tests the refusal either way: it is a property of this
+  release and can only be shown once it is built.
+
 ### 7.1 Proposals for the owner (2026-11-30)
 
 D-1 records the answers; P-3 awaits its condition.
@@ -488,8 +634,9 @@ D-1 records the answers; P-3 awaits its condition.
 - **P-3 (Rauthy's 0.37 hop).** Rauthy 0.38.0 refuses a database older than
   0.37.0. (a) The image carries Rauthy 0.37.2 (upstream, on hiqlite 0.15.0)
   alongside 0.38.0, and the crossing runs 0.37.2 once to migrate Rauthy's
-  store before 0.38.0 starts. (b) An intermediate rahi release whose only
-  change is Rauthy 0.37.2, which every volume must run before this one.
+  store before 0.38.0 starts. (b) An intermediate rahi release carrying
+  Rauthy 0.37.2, B-9's unit and B-11 (c)'s record (D-9), which every
+  volume must run before this one.
   Recommended: (b) if no volume outside the qualification cluster needs an
   in-place crossing; otherwise (a). Both need evidence that upstream 0.37.2
   opens a store `0.36.2-patched.3` wrote.

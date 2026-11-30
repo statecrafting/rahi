@@ -1,7 +1,7 @@
 # Probes behind spec 053
 
 Owned by `specs/053-upstream-dependency-return/spec.md`, which cites them as
-D-2, D-3 and D-4. They are probes, not rahi tests: `unclean-stop/` is a
+D-2 to D-4, D-6 and D-7. They are probes, not rahi tests: `unclean-stop/` is a
 standalone package (its own `[workspace]`, `Cargo.lock` ignored) on rahi's
 hiqlite pin under 053 B-1, so its `heal` feature (hiqlite's `auto-heal`)
 never reaches a rahi build.
@@ -14,7 +14,10 @@ cargo test --test rebuild -- --test-threads=1 --nocapture                  # no 
 cargo test --test rebuild --features heal -- --test-threads=1 --nocapture  # auto-heal
 cargo test --test lease -- --test-threads=1 --nocapture                    # debug: 2 s window
 cargo test --release --test lease -- --test-threads=1 --nocapture          # release: 10 s window
+cargo test --release --test sync_cost -- --test-threads=1 --nocapture      # D-6: per-write cost by LogSync mode
 ```
+
+`PROBE_SYNC_DIR=<dir>` puts `sync_cost`'s stores on the volume under test.
 
 Results, 2026-11-30, macOS 26 arm64, rustc 1.96.0, hiqlite 0.17.0:
 
@@ -27,6 +30,10 @@ Results, 2026-11-30, macOS 26 arm64, rustc 1.96.0, hiqlite 0.17.0:
 | `auto-heal`, same three shapes | same counts; ungated pre-snapshot read stale in 5 of 7 |
 | live holder, 12 s | never superseded, `is_locked()` true (debug and release) |
 | SIGKILLed holder, node restarted | queued waiter woken after 2.99 s (debug), 10.99 s (release) |
+| hung holder, watchdog drops the `Lock` at a 4 s deadline | waiter granted 4.00 s after acquisition (debug and release) |
+| release with a queued waiter | granted after 6.5 ms (debug), 0.65 ms (release) |
+| same, one `lock()` abandoned by a timeout first | granted after 2.78 s (debug), 11.78 s (release): one window |
+| `sync_cost`, mean per write, Linux container | `ImmediateAsync` 0.34 ms, `Immediate` 0.58 ms, `IntervalMillis(200)` 0.34 ms |
 
 ## `rauthy-hop/`: Rauthy 0.36.2-patched.3 to 0.37.2 to 0.38.0 (D-4)
 
@@ -45,3 +52,10 @@ Result, 2026-11-30, fresh volume: 0.37.2 opens the patched store with keys,
 clients and users unchanged; 0.38.0 opens what 0.37.2 left, unchanged;
 0.38.0 directly on the patched store aborts on a 6.9 EB allocation. Not yet
 run on a copy of a real volume.
+
+`p3-hop-k8s.sh <namespace> <source-pvc> <cell-image> <bin-dir>` asks the
+same questions of a restored copy of a real volume in a namespace of its
+own (053 D-5), under the cell's own image, and adds one: after a failed
+direct 0.38.0 start, does 0.37.2 still open that copy? The namespace holds
+`ghcr-pull`, `rahi-keys` and a `p3-cell-config` ConfigMap with no
+object-store key; the script refuses one that has any.
