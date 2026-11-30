@@ -357,9 +357,13 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   - Why: rahi's promise is the acknowledged write: a ledgered decision, a
     receipt, a claim. A power loss under `ImmediateAsync` can lose what the
     caller was told is recorded; 048 B-8's replay then rebuilds a smaller
-    truth and nothing says so. The measured price (D-6) is a fraction of a
-    millisecond per write off the target volume; the figure on the target
-    volume class is recorded at build and is a condition of ratification.
+    truth and nothing says so. The price is real on the target volume
+    class (D-6): on an `hcloud-volumes` claim a sequential write's median
+    rises from about 0.4 ms to 4.3 ms and its mean from 1.2 ms to 6 to
+    8 ms, so a single writer drops from about 800 to about 150 writes a
+    second. rahi pays it: a write rate that needs more is a sizing
+    question, and a lost acknowledged decision is not one an operator can
+    see or repair.
   - What it does not claim: a device or hypervisor that acknowledges a
     flush it has not persisted is outside rahi's reach, and the SQLite
     state machine is rebuilt from snapshot and log (B-14), not synced per
@@ -421,9 +425,6 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
 - **FR-012.** A `rahi-store` unit test asserts `wal_sync` is
   `LogSync::Immediate` for one, two and three peers; a `rahi-ops` test
   asserts the rendered Rauthy environment carries `HQL_LOG_SYNC=immediate`.
-  The build records the per-write cost of `Immediate` against
-  `ImmediateAsync` on an `hcloud-volumes` claim
-  (`docs/design/evidence/053-probes/unclean-stop/tests/sync_cost.rs`).
 - **FR-009.** The live workflow's upgrade leg (037, 043 `upgrade-live.sh`)
   starts the last patched release image on a fresh volume, writes state,
   stops it cleanly, crosses with this release's image, and asserts the
@@ -445,8 +446,7 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
 - **AC-6.** `cargo test -p rahi-cli --locked --test unclean_stop` passes.
 - **AC-7.** `cargo test -p rahi-store --locked --test lock` passes with
   FR-011's cases.
-- **AC-8.** FR-012's tests pass, and the `hcloud-volumes` cost figure is
-  recorded in this spec before it flips `complete`.
+- **AC-8.** FR-012's tests pass.
 
 ## 6. Out of scope
 
@@ -564,11 +564,16 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   |---|---|---|---|
   | macOS 26 arm64, APFS (its `msync` does not force the device cache) | 0.73 ms (0.11, 17.4) | 0.82 ms (0.16, 19.0) | 0.69 ms (0.10, 15.8) |
   | Linux container, Docker Desktop's VM disk | 0.34 ms (0.24, 2.93) | 0.58 ms (0.46, 2.93) | 0.34 ms (0.23, 3.57) |
-  | `hcloud-volumes` claim, qualification cluster | pending | pending | pending |
+  | `hcloud-volumes` 10 Gi claim, `statecraft` cluster (CX23, amd64), run 1 | 1.30 ms (0.48, 22.8) | 8.35 ms (4.38, 46.2) | 1.56 ms (0.33, 24.2) |
+  | same claim, run 2 | 1.35 ms (0.41, 22.7) | 6.40 ms (4.31, 21.9) | 1.44 ms (0.39, 25.5) |
+  | same pod, node-local disk | 0.54 ms (0.33, 5.48) | 1.06 ms (0.92, 4.48) | 0.44 ms (0.24, 4.97) |
 
-  A repeated `ImmediateAsync` run differed by under 5 %, so the gap is
-  the flush, not warm-up. Neither local figure is a decision figure; the
-  `hcloud-volumes` row is, and AC-8 holds the flip until it is recorded.
+  The `hcloud-volumes` rows are the decision figures; the probe ran in
+  `rahi-qual-053`, its maximum single `Immediate` write was 634 ms in both
+  runs. A repeated `ImmediateAsync` run in each place differed by under
+  10 %, so the gap is the flush, not warm-up. Sequential writes are the
+  worst case: concurrent writers share an append batch and its flush,
+  which this probe does not measure.
 - **D-7 (2026-11-30, evidence for B-15's additions).**
   `docs/design/evidence/053-probes/unclean-stop/tests/lease.rs`, hiqlite
   0.17.0, debug and release: (i) a holder whose task awaits a future that

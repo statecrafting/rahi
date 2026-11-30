@@ -34,6 +34,7 @@ Results, 2026-11-30, macOS 26 arm64, rustc 1.96.0, hiqlite 0.17.0:
 | release with a queued waiter | granted after 6.5 ms (debug), 0.65 ms (release) |
 | same, one `lock()` abandoned by a timeout first | granted after 2.78 s (debug), 11.78 s (release): one window |
 | `sync_cost`, mean per write, Linux container | `ImmediateAsync` 0.34 ms, `Immediate` 0.58 ms, `IntervalMillis(200)` 0.34 ms |
+| `sync_cost`, `hcloud-volumes` claim (053 D-6) | `ImmediateAsync` 1.3 ms (p50 0.4), `Immediate` 6.4 to 8.3 ms (p50 4.3), `IntervalMillis(200)` 1.5 ms |
 
 ## `rauthy-hop/`: Rauthy 0.36.2-patched.3 to 0.37.2 to 0.38.0 (D-4)
 
