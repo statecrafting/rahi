@@ -471,7 +471,8 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   an intermediate release carrying Rauthy 0.37.2, on the condition that
   the owner confirms no volume outside the qualification cluster needs an
   in-place crossing; until that confirmation P-3 stays open and B-11 (c)
-  is written for either branch. D-5 records the second round.
+  is written for either branch. D-5 records the second round; D-10
+  changes P-3 to (a).
 - **D-2 (2026-11-30, evidence for B-14).** Two reproductions on hiqlite
   0.17.0. (i) `docs/design/evidence/053-probes/unclean-stop/tests/rebuild.rs`,
   a single voter shaped like rahi's (`ImmediateAsync`, a snapshot every 50
@@ -604,8 +605,9 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   `statecraft-system` (another host) is not a rahi cell. A session cannot
   see other clusters, other machines or operators' laptops. The
   production cell is itself a volume that needs an in-place crossing,
-  inside the qualification cluster: under P-3 (b) it runs the
-  intermediate release before this one.
+  inside the qualification cluster: under P-3 (a) (D-10) it crosses in
+  place with this release. D-10 does not answer this decision; the owner
+  answers it in person, and until then it stays open.
 - **D-9 (2026-11-30, what P-3 (b) requires beyond Rauthy 0.37.2).** Rauthy
   0.38.0 does not refuse a patched-era store, it aborts (D-4), and rahi
   0.3.0 to 0.7.x record no Rauthy identity anywhere on the volume: 043's
@@ -619,10 +621,43 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   release's crossing writes the record itself after running its bundled
   0.37.2. FR-008 tests the refusal either way: it is a property of this
   release and can only be shown once it is built.
+- **D-10 (2026-11-30, owner decisions, third round; relayed by the
+  owner's coordinating session, the owner to confirm in person before
+  ratification).** (1) P-3 is (a): one release carries the hop, bundling
+  Rauthy 0.37.2 beside 0.38.0 and writing B-11 (c)'s record itself (D-9),
+  on the condition that the real-copy run of `p3-hop-k8s.sh` passes. The
+  production cell crosses in place; no intermediate release is cut. This
+  replaces D-1's choice of (b). (2) B-15's fixed holder-side deadline of
+  `LEASE_TTL_SECONDS` is accepted, and the build includes the spawned-task
+  acquisition so an abandoned `lease` call does not cost the next waiter
+  a window (D-7). (3) B-16 is accepted: `LogSync::Immediate` for both
+  stores at every N, and `HQL_LOG_SYNC=immediate` rendered for Rauthy, at
+  D-6's measured cost. Not decided here: owner decision 3 (D-8) stays
+  open. Nothing is ratified or built by this entry; ratification stays the
+  owner's act after the hop result. The owner also required that no pod in
+  `rahi-qual-053` can reach outside the namespace while it serves a copy
+  of production identity and configuration: D-11 records it.
+- **D-11 (2026-11-30, evidence: the qualification namespace has no
+  egress).** `rahi-qual-053` carries the NetworkPolicy `p3-deny-egress`
+  (every pod, `policyTypes: [Egress]`, no egress rule); the cluster's k3s
+  runs its embedded network-policy controller (no
+  `--disable-network-policy` on either server). A probe pod in the
+  namespace tried TCP connections to the internet (1.1.1.1:443), the
+  object-store endpoint (`nbg1.your-objectstorage.com`, 88.198.120.0:443),
+  cluster DNS (10.43.0.10:53), the API server (10.43.0.1:443) and the
+  production cell's pod (10.244.3.13:8443), and a name lookup of
+  `example.com`. Without the policy all six reached; with it, all six were
+  blocked, both in the pod that existed before the policy and in a fresh
+  one. `p3-hop-k8s.sh` applies the same policy and repeats the probe
+  before it copies or serves anything, and stops with exit `2` if any
+  target is reached. Image pulls are the node's and port-forward enters
+  through the kubelet, so neither needs a rule. After the hop the owner
+  deletes the namespace and the local tar of the production volume.
 
 ### 7.1 Proposals for the owner (2026-11-30)
 
-D-1 records the answers; P-3 awaits its condition.
+D-1 records the answers; D-10 sets P-3 to (a), conditional on the
+real-copy run.
 
 
 - **P-1 (notify).** (a) In-process broadcast in rahi-store, hiqlite built

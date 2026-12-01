@@ -23,7 +23,7 @@
 # The namespace must already hold the Secrets `ghcr-pull` and `rahi-keys` and
 # the ConfigMap `p3-cell-config` (the cell's configuration with every
 # object-store key removed, so no run can reach the production bucket).
-# Needs kubectl (KUBECONFIG set), curl and jq. Prints PASS or FAIL per check;
+# Needs kubectl (KUBECONFIG set), curl, jq and dig. Prints PASS or FAIL per check;
 # logs land in $P3_OUT (default: a new directory under ${TMPDIR:-/tmp}).
 set -eu
 
@@ -98,6 +98,63 @@ copy_pvc() {
   pvc "$2" "$size"
   with_pod "p3-copy-$2" "$1:/from:true $2:/to:false" 'cp -a /from/. /to/ && sync'
 }
+
+# Every pod here runs on a copy of production identity and configuration,
+# so the namespace gets no egress at all: not the internet, not the bucket,
+# not cluster DNS, not the API server, not the production cell. Image pulls
+# are the node's, not a pod's, and port-forward enters through the kubelet,
+# so neither needs a rule. The policy is applied first and then proven: a
+# probe pod must fail every connection below, or the run stops before any
+# copy of the volume is served.
+k apply -f - >/dev/null <<'EOF'
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: p3-deny-egress }
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress: []
+EOF
+# targets: "<label> <ip> <port>" per line; P3_EGRESS_TARGETS replaces the
+# list, P3_EGRESS_EXTRA adds lines (the production cell's pod IP, say).
+egress_targets="${P3_EGRESS_TARGETS:-internet 1.1.1.1 443
+object-store $(dig +short nbg1.your-objectstorage.com 2>/dev/null | tail -1) 443
+cluster-dns 10.43.0.10 53
+api-server 10.43.0.1 443}"
+[ -z "${P3_EGRESS_EXTRA:-}" ] || egress_targets="$egress_targets
+$P3_EGRESS_EXTRA"
+k delete pod p3-egress-probe --ignore-not-found --wait >/dev/null
+k apply -f - >/dev/null <<'EOF'
+apiVersion: v1
+kind: Pod
+metadata: { name: p3-egress-probe }
+spec:
+  restartPolicy: Never
+  containers:
+    - { name: c, image: "debian:bookworm-slim", command: ["sh", "-c", "sleep 600"] }
+EOF
+k wait --for=condition=Ready pod/p3-egress-probe --timeout=300s >/dev/null
+reached=0
+printf '%s\n' "$egress_targets" > "$out/egress-targets.txt"
+while read -r label ip port; do
+  [ -n "${ip:-}" ] || { say "egress target $label has no address; refusing"; exit 2; }
+  if k exec p3-egress-probe -- timeout 5 bash -c "</dev/tcp/$ip/$port" 2>/dev/null; then
+    say "egress REACHED $label $ip:$port"; reached=1
+    echo "reached $label $ip:$port" >> "$out/egress.txt"
+  else
+    echo "blocked $label $ip:$port" >> "$out/egress.txt"
+  fi
+done <<EOF
+$egress_targets
+EOF
+if k exec p3-egress-probe -- timeout 5 getent hosts example.com >/dev/null 2>&1; then
+  say "egress REACHED dns lookup"; reached=1; echo "reached dns lookup example.com" >> "$out/egress.txt"
+else
+  echo "blocked dns lookup example.com" >> "$out/egress.txt"
+fi
+k delete pod p3-egress-probe --wait >/dev/null
+if [ "$reached" -ne 0 ]; then fail "deny-all egress holds in $ns"; say "refusing to serve a copy with egress open"; exit 2; fi
+pass "deny-all egress holds in $ns ($(wc -l < "$out/egress.txt" | tr -d ' ') targets blocked)"
 
 # Upload the binaries once.
 pvc p3-tools 10Gi

@@ -60,3 +60,13 @@ own (053 D-5), under the cell's own image, and adds one: after a failed
 direct 0.38.0 start, does 0.37.2 still open that copy? The namespace holds
 `ghcr-pull`, `rahi-keys` and a `p3-cell-config` ConfigMap with no
 object-store key; the script refuses one that has any.
+
+Before it copies or serves anything, the script applies a deny-all egress
+NetworkPolicy (`p3-deny-egress`) to the namespace and proves it: a probe
+pod must fail TCP to the internet, the object-store endpoint, cluster DNS
+and the API server, and a name lookup; `P3_EGRESS_EXTRA` adds targets
+(`"prod-cell <pod-ip> 8443"`). Any reached target stops the run with exit
+2. Result, 2026-11-30, in `rahi-qual-053` (053 D-11): without the policy
+all six targets (those five and the production cell's pod) reached; with
+it all six were blocked, in a pod that predated the policy and in a fresh
+one.
