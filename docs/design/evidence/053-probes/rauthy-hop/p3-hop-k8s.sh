@@ -190,7 +190,7 @@ else
   echo "blocked dns lookup example.com" >> "$out/egress.txt"
 fi
 k delete pod p3-egress-probe --wait >/dev/null
-if [ "$reached" -ne 0 ]; then fail "deny-all egress does not hold in $ns: $reached target(s) reached"; say "refusing to serve a copy with egress open"; exit 2; fi
+if [ "$reached" -ne 0 ]; then fail "deny-all egress does not hold in $ns (see the REACHED lines above)"; say "refusing to serve a copy with egress open"; exit 2; fi
 pass "deny-all egress holds in $ns ($(wc -l < "$out/egress.txt" | tr -d ' ') targets blocked)"
 
 # Upload the binaries once.
