@@ -378,7 +378,11 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
 - **FR-002.** Every image reference, version assertion and binary hash of
   B-2 is identical across `docker/Dockerfile`, `docker/runtime.Dockerfile`,
   `deploy/n3-split/rauthy.yaml`, `crates/rahi-ops/src/binding.rs` and
-  `crates/rahi-cli/tests/binding.rs`.
+  `crates/rahi-cli/tests/binding.rs`. When P-3 places Rauthy 0.37.2 in
+  the tree, its image reference, version assertion and binary hash are
+  held to the same rule across every file that carries them, the crossing
+  code and `tests/upstream_crossing.rs` included, and the same test that
+  asserts B-2's identity asserts them.
 - **FR-003.** `crates/rahi-store/tests/dependency_identity.rs` asserts B-1
   (names, versions, checksums, registry source, both targets) and B-3 (no
   `[patch]`, no fork name in the manifest, lock file, `docker/` and
@@ -709,6 +713,10 @@ real-copy run.
   facts, or before it on the patched build's. Recommended: after.
 
 ## Verification
+
+These commands are the acceptance gate. AC-4 is the live workflow's
+upgrade leg (FR-009), observable only in CI on the pull request that flips
+this spec `complete`, and is not run here.
 
 ```verify:cli
 cargo test -p rahi-store --locked --test dependency_identity
