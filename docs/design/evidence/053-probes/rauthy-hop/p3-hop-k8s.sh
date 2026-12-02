@@ -38,6 +38,22 @@ failures=0
 k() { kubectl -n "$ns" "$@"; }
 say() { printf '%s\n' "$*" >&2; }
 pass() { say "PASS  $1"; }
+
+# Every value below reaches a generated manifest, so each is checked against
+# its own grammar before any YAML is written: no newline, no quote, no flow
+# punctuation can reach a pod spec.
+dns_label() { printf '%s' "$1" | grep -Eq '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'; }
+image_ref() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,254}$'; }
+quantity() { printf '%s' "$1" | grep -Eq '^[0-9]+(Ki|Mi|Gi|Ti)$'; }
+case "$(printf '%s%s%s%s%s' "$ns" "$src" "$image" "$storage_class" "$size" | wc -l | tr -d ' ')" in
+  0) ;;
+  *) say "an argument carries a newline; refusing"; exit 2 ;;
+esac
+dns_label "$ns" || { say "namespace '$ns' is not a DNS label; refusing"; exit 2; }
+dns_label "$src" || { say "source pvc '$src' is not a DNS label; refusing"; exit 2; }
+image_ref "$image" || { say "cell image '$image' is not an image reference; refusing"; exit 2; }
+dns_label "$storage_class" || { say "storage class '$storage_class' is not a DNS label; refusing"; exit 2; }
+quantity "$size" || { say "size '$size' is not a binary quantity such as 10Gi; refusing"; exit 2; }
 fail() { say "FAIL  $1"; failures=$((failures + 1)); }
 say "logs: $out"
 
