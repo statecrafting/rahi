@@ -689,6 +689,13 @@ real-copy run.
   store before 0.38.0 starts. (b) An intermediate rahi release carrying
   Rauthy 0.37.2, B-9's unit and B-11 (c)'s record (D-9), which every
   volume must run before this one.
+  Either way, Rauthy 0.37.2 is pinned exactly as B-2 pins 0.38.0, since
+  the step that runs it opens the cell's identity store:
+  `ghcr.io/sebadob/rauthy:0.37.2@sha256:d733b7580f53c1601c286b5504853b2774e70245f5f9427d9bcda32496b753ee`
+  (the multi-architecture index digest, read 2026-12-02), a build-time
+  assertion that the binary prints `rauthy 0.37.2`, and its per-platform
+  binary hash recorded at build, identical everywhere it is referenced
+  (FR-002's rule). A tag alone never names it.
   Recommended: (b) if no volume outside the qualification cluster needs an
   in-place crossing; otherwise (a). Both need evidence that upstream 0.37.2
   opens a store `0.36.2-patched.3` wrote.
