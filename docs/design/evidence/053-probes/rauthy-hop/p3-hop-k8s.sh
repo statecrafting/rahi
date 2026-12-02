@@ -181,9 +181,7 @@ while read -r label ip port; do
   else
     echo "blocked $label $ip:$port" >> "$out/egress.txt"
   fi
-done <<EOF
-$egress_targets
-EOF
+done < "$out/egress-targets.txt"
 if k exec p3-egress-probe -- timeout 5 getent hosts example.com >/dev/null 2>&1; then
   say "egress REACHED dns lookup"; reached=1; echo "reached dns lookup example.com" >> "$out/egress.txt"
 else
