@@ -1,7 +1,12 @@
 # Probes behind spec 053
 
-Owned by `specs/053-upstream-dependency-return/spec.md`, which cites them as
-D-2 to D-4, D-6 and D-7. They are probes, not rahi tests: `unclean-stop/` is a
+Evidence gathered for spec 053 (the return to upstream hiqlite 0.17.0 and
+Rauthy 0.38.0), a draft proposed in its own change and not yet on `main`.
+This directory lands first and stands on its own: each probe below says
+what it measures and how to run it, without the spec. Once the spec lands,
+`specs/053-upstream-dependency-return/spec.md` references this directory
+and cites the probes as D-2 to D-4, D-6 and D-7. They are probes, not rahi
+tests: `unclean-stop/` is a
 standalone package (its own `[workspace]`, `Cargo.lock` ignored) on rahi's
 hiqlite pin under 053 B-1, so its `heal` feature (hiqlite's `auto-heal`)
 never reaches a rahi build. The node's raft and API secrets and its
