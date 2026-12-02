@@ -19,8 +19,8 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use axum::Router;
-use axum::body::{Body, to_bytes};
-use axum::http::{HeaderMap, Request, StatusCode, header};
+use axum::body::Body;
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Request, StatusCode, header};
 use axum::routing::{get, post};
 use rahi_cli::serve::{csrf_exemption, with_identity_layers};
 use rahi_edge::{AppState, Edge};
@@ -33,7 +33,6 @@ use rahi_ledger::{Ledger, LedgerSigner};
 use rahi_store::{EncKey, EncKeys, Store, StoreConfig, StoreSecrets};
 use rahi_types::{Config, Sub};
 use serde_json::{Value, json};
-use tower::ServiceExt as _;
 
 /// The app's client id at the stub.
 const CLIENT_ID: &str = "hello-cell";
@@ -317,22 +316,99 @@ impl Answer {
     }
 }
 
+/// Serves the composed router on a loopback listener and sends `request`
+/// over one HTTP/1.1 connection: the cell's own transport, with no
+/// dependency beyond what the crate already has (051 D-9).
 async fn send(router: &Router, request: Request<Body>) -> Answer {
-    let response = router
-        .clone()
-        .oneshot(request)
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
-        .expect("the router is infallible");
-    let status = response.status();
-    let headers = response.headers().clone();
-    let bytes = to_bytes(response.into_body(), 1 << 20)
-        .await
-        .expect("a readable body");
+        .expect("a loopback listener");
+    let addr = listener.local_addr().expect("the listener's address");
+    let app = router.clone();
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let mut head = format!(
+        "{} {} HTTP/1.1\r\nHost: {addr}\r\nContent-Length: 0\r\nConnection: close\r\n",
+        request.method(),
+        request.uri()
+    );
+    for (name, value) in request.headers() {
+        head.push_str(&format!(
+            "{name}: {}\r\n",
+            value.to_str().expect("a fixture header is visible ASCII")
+        ));
+    }
+    head.push_str("\r\n");
+    let raw = tokio::task::spawn_blocking(move || {
+        use std::io::{Read as _, Write as _};
+        let mut stream = std::net::TcpStream::connect(addr).expect("a connection to the cell");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .expect("a read timeout");
+        stream
+            .write_all(head.as_bytes())
+            .expect("the request is sent");
+        let mut raw = Vec::new();
+        stream.read_to_end(&mut raw).expect("the answer is read");
+        raw
+    })
+    .await
+    .expect("the exchange completes");
+    server.abort();
+    parse(&raw)
+}
+
+/// One HTTP/1.1 answer: status line, headers, and a body that is either
+/// whole or chunked.
+fn parse(raw: &[u8]) -> Answer {
+    let split = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .expect("an answer with a header block");
+    let head = String::from_utf8_lossy(&raw[..split]).into_owned();
+    let mut lines = head.split("\r\n");
+    let status_line = lines.next().expect("a status line");
+    let status = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse::<u16>().ok())
+        .and_then(|code| StatusCode::from_u16(code).ok())
+        .expect("a status code");
+    let mut headers = HeaderMap::new();
+    for line in lines {
+        let (name, value) = line.split_once(':').expect("a header line");
+        headers.append(
+            HeaderName::from_bytes(name.trim().as_bytes()).expect("a header name"),
+            HeaderValue::from_str(value.trim()).expect("a header value"),
+        );
+    }
+    let mut body = raw[split + 4..].to_vec();
+    let chunked = headers
+        .get(header::TRANSFER_ENCODING)
+        .is_some_and(|value| value.as_bytes().eq_ignore_ascii_case(b"chunked"));
+    if chunked {
+        body = dechunk(&body);
+    }
     Answer {
         status,
         headers,
-        body: String::from_utf8_lossy(&bytes).into_owned(),
+        body: String::from_utf8_lossy(&body).into_owned(),
     }
+}
+
+fn dechunk(mut raw: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    while let Some(line) = raw.windows(2).position(|w| w == b"\r\n") {
+        let size = usize::from_str_radix(String::from_utf8_lossy(&raw[..line]).trim(), 16)
+            .expect("a chunk size");
+        if size == 0 {
+            break;
+        }
+        out.extend_from_slice(&raw[line + 2..line + 2 + size]);
+        raw = &raw[line + 4 + size..];
+    }
+    out
 }
 
 fn store_config(data_dir: &std::path::Path) -> StoreConfig {

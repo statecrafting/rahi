@@ -6,7 +6,7 @@ kind: feature
 domain: identity
 created: "2026-11-24"
 authors: ["Bartek Kus"]
-implementation: complete
+implementation: in-progress
 risk: high
 wave: 3
 depends_on:
@@ -31,7 +31,6 @@ establishes:
   - "crates/rahi-cli/tests/anonymous_challenge.rs"
 extends:
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: amending }
-  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/Cargo.toml", nature: additive }
   - { spec: "025-api-tokens-and-resource-server", unit: "crates/rahi-idp/src/bearer.rs", nature: additive }
   - { spec: "025-api-tokens-and-resource-server", unit: "crates/rahi-idp/tests/bearer.rs", nature: additive }
   - { spec: "020-edge-server", unit: "crates/rahi-edge/src/middleware/csrf.rs", nature: amending }
@@ -256,9 +255,28 @@ to the product that speaks MCP (025 section 6).
   stored bytes are misread. That type is spec 010's and the defect is not
   this spec's to fix; the fixture gives its principal an email, the shape
   rauthy sends for a person, and the defect is reported for its own change.
+- **D-9 (2026-12-02, review; no new dependency, and AC-3 holds the flip).**
+  Two departures from this build, both from the pull request's review.
+  First, `tower` is no longer a dev-dependency (superseding that part of
+  D-5): a `Cargo.toml` and `Cargo.lock` are policy paths, and governance
+  refuses a pull request that changes them beside source, tests and a spec
+  that does not own the manifest (030 does). FR-004's test now serves the
+  router `serve` composes on a loopback listener with `axum::serve` and
+  sends each request over one HTTP/1.1 connection, the cell's own
+  transport; it still fails with `403` `csrf` against the replaced
+  predicate. The `extends` edge on 030's `Cargo.toml` goes with it.
+  Second, `implementation` returns to `in-progress` (superseding D-7):
+  AGENTS.md's backlog rule keeps a spec in progress while a criterion waits
+  on external state, and AC-3 waits on a release and an MCP client's run. A
+  release carries merged code whatever this field says, so AC-3 can still
+  run after the merge; the flip to `complete` follows the recorded run. The
+  cost D-7 named stands: 052 depends on this spec and waits for that flip
+  unless the owner decides otherwise.
 
 ## Status
 
+- **2026-12-02 (in-progress, D-9).** AC-1 and AC-2 pass; AC-3 is the one
+  criterion left, and the flip to `complete` waits on its recorded run.
 - **2026-11-27 (implemented; AC-3 open).** AC-1 and AC-2 pass locally (the
   `verify:cli` block). FR-004's test fails against the replaced predicate
   with exactly the refusal an MCP client met, `403` `csrf`, and passes with
