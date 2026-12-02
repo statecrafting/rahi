@@ -281,7 +281,18 @@ state() {
   port=$((20000 + $$ % 10000))
   k port-forward "pod/$name" "$port:8443" >/dev/null 2>&1 &
   pf=$!
-  sleep 3
+  # Wait for the forward itself, up to 30 s, so a slow forward reads as
+  # what it is and never as a failed hop.
+  i=0
+  until curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$port/"; do
+    i=$((i + 1))
+    if [ "$i" -ge 30 ] || ! kill -0 "$pf" 2>/dev/null; then
+      kill "$pf" 2>/dev/null
+      say "the port-forward to $name never answered; the hop's state was not read"
+      return 1
+    fi
+    sleep 1
+  done
   host="$(k get configmap p3-cell-config -o jsonpath='{.data.RAHI_PUBLIC_URL}' | sed 's|^https\{0,1\}://||; s|/.*||')"
   # Both header values come from the cluster, so each is checked before it
   # reaches curl: one line, a host name with an optional port, and an API
