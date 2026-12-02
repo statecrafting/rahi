@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rendered by Statecraft from profile github-actions-rust revision 29.
+# Rendered by Statecraft from profile github-actions-rust revision 31.
 # The policy-isolation guard (spec 044 section 3.3): a pull request that
 # changes a dependency or supply-chain policy file and anything else must be
 # split, so a dependency change is never reviewed inside a feature.
@@ -13,9 +13,12 @@
 #   policy     deny.toml, .cargo/audit.toml, anything under supply-chain/, any
 #              Cargo.toml or Cargo.lock at any depth, spec-spine.toml and
 #              docs/adoption/spec-spine.md;
-#   generated  anything under .statecraft/derived/, and
+#   generated  anything under the derived directory, and
 #              .statecraft/environment.json, which their own freshness checks
-#              guard; the guard ignores them;
+#              guard; the guard ignores them. (revision 31, spec 077) The
+#              derived directory is the derived_dir of the [layout] table of
+#              spec-spine.toml at the merge base, never at the head, and
+#              .derived when the merge base declares none;
 #   version    (revision 27, spec 071) a Cargo.toml or Cargo.lock present at
 #              both revisions whose only change is the version of a workspace
 #              package: Cargo.toml's [package] or [workspace.package] version,
@@ -43,8 +46,8 @@
 #
 # Exit 0 when policy and other paths did not both change; 1 when they did,
 # listing each class's paths; 2 when the guard cannot decide (bad usage, a
-# revision that does not resolve, no merge base). It never fetches, so it
-# cannot hang or half-decide.
+# revision that does not resolve, no merge base, a derived_dir it does not
+# support). It never fetches, so it cannot hang or half-decide.
 #
 # The exit and merge-base rule are adapted from preloop-ci's
 # supply-chain/guard-policy-files.sh. That part: MIT License, Copyright (c)
@@ -92,6 +95,42 @@ git rev-parse --is-inside-work-tree > /dev/null 2>&1 || undecided "not inside a 
 base=$(git rev-parse --verify --quiet "$1^{commit}") || undecided "the base revision $1 does not resolve (was it fetched?)"
 head=$(git rev-parse --verify --quiet "$2^{commit}") || undecided "the head revision $2 does not resolve (was it fetched?)"
 merge_base=$(git merge-base "$base" "$head") || undecided "$1 and $2 have no merge base"
+
+# Revision 31 (spec 077): the derived directory the target declares. It is
+# read from spec-spine.toml at the merge base and never from the head or the
+# work tree, so a change cannot declare its own paths generated: the first
+# line of the [layout] table of the form derived_dir = "<value>", with
+# optional spaces and an optional trailing comment. No file, no [layout]
+# table or no such line is .derived, spec-spine's own default. One trailing
+# slash is dropped. The value is only ever compared as a literal prefix, and
+# one that is not a plain relative path is refused.
+derived_dir=".derived"
+unsupported() {
+  # printf, so the value is named byte for byte whatever it holds.
+  printf '%s\n' "guard-policy-files.sh: spec-spine.toml at the merge base declares derived_dir \"$derived_dir\", which $1; the guard cannot decide, and fails closed" >&2
+  leave 2
+}
+if git cat-file -e "$merge_base:spec-spine.toml" 2> /dev/null; then
+  declared=$(git show "$merge_base:spec-spine.toml" | awk '
+    /^[ \t]*\[/ { t = $0; gsub(/[ \t]/, "", t); sub(/#.*/, "", t); table = t; next }
+    table == "[layout]" && /^[ \t]*derived_dir[ \t]*=[ \t]*"[^"]*"[ \t]*(#.*)?$/ {
+      v = $0; sub(/^[^"]*"/, "", v); sub(/".*$/, "", v); print "=" v; exit
+    }
+  ')
+  if [ -n "$declared" ]; then
+    derived_dir=${declared#=}
+    case "$derived_dir" in
+      "") unsupported "is empty" ;;
+      /*) unsupported "is absolute" ;;
+      *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._/-]*)
+        unsupported "has a character outside ASCII letters, digits, '.', '_', '-' and '/'" ;;
+    esac
+    case "/$derived_dir/" in
+      */../*) unsupported "has a '..' segment" ;;
+    esac
+    derived_dir=${derived_dir%/}
+  fi
+fi
 
 # No renames: a renamed path counts as both its old and its new path, so a
 # move into or out of a policy path is seen on both sides.
@@ -416,8 +455,9 @@ done)
 # One pass over the paths, so the guard is linear in their number. A path git had to quote is unquoted only enough to
 # classify it: the class depends on its directory prefix and its final name.
 rc=0
-printf '%s\n' "$changed" | VERSION_ONLY="$version_only" OWNING="$owning_specs" NEW_CRATE="$new_crate" awk '
+printf '%s\n' "$changed" | VERSION_ONLY="$version_only" OWNING="$owning_specs" NEW_CRATE="$new_crate" DERIVED="$derived_dir/" awk '
   BEGIN {
+    derived = ENVIRON["DERIVED"]
     k = split(ENVIRON["NEW_CRATE"], c, "\n"); for (i = 1; i <= k; i++) if (c[i] != "") nc[c[i]] = 1
     k = split(ENVIRON["VERSION_ONLY"], v, "\n"); for (i = 1; i <= k; i++) if (v[i] != "") vo[v[i]] = 1
     k = split(ENVIRON["OWNING"], w, "\n"); for (i = 1; i <= k; i++) if (w[i] != "") os[w[i]] = 1
@@ -428,7 +468,7 @@ printf '%s\n' "$changed" | VERSION_ONLY="$version_only" OWNING="$owning_specs" N
     if (p ~ /^".*"$/) p = substr(p, 2, length(p) - 2)
     n = split(p, part, "/")
     name = part[n]
-    if (p ~ /^\.statecraft\/derived\// || p == ".statecraft/environment.json") {
+    if (index(p, derived) == 1 || p == ".statecraft/environment.json") {
       class = "generated"
     } else if ($0 in vo) {
       class = "version"
