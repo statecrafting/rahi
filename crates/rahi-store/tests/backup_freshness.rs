@@ -192,7 +192,7 @@ fn slow_hiqlite_and_queued_callers_are_bounded() {
             store.execute("CREATE TABLE slow (n INTEGER)", vec![]).await.unwrap();
             let writer = store.handle();
             let slow = tokio::spawn(async move {
-                writer.execute("WITH RECURSIVE count(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM count WHERE n<30000000) INSERT INTO slow SELECT sum(n) FROM count", vec![]).await
+                writer.execute("WITH RECURSIVE count(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM count WHERE n<5000000) INSERT INTO slow SELECT sum(n) FROM count", vec![]).await
             });
             tokio::time::sleep(Duration::from_millis(100)).await;
             assert!(!slow.is_finished(), "the real writer must still be occupied");

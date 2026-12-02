@@ -546,6 +546,22 @@ D-7 stands.
   now publishes a default-port issuer and refuses any other redirect URI
   as rauthy does, and `tests/backup.rs` reproduces the rollout's refusal
   against the old code. No requirement text changed.
+- **D-12 (2026-12-01, test fix; the slow-writer backup case).**
+  `tests/backup_freshness.rs`'s `slow_hiqlite_and_queued_callers_are_bounded`
+  occupied hiqlite's writer with a 30,000,000-row recursive insert inside a
+  child process that the parent kills at 30 s. On the live runner the child
+  took 18 to 29 s and was killed at 30 s on 2026-11-27 and 2026-12-01, on a
+  commit whose three nightly runs between them passed: a budget flake, not
+  a regression. The occupation only has to outlast two 80 ms backup callers,
+  so the insert is now 5,000,000 rows (about 2 s of writer time locally,
+  6.9 s for the whole case against 15.4 s before). Load lengthens it, which
+  only strengthens the still-occupied assertions. Every assertion and the
+  30 s watchdog are unchanged. Rejected: raising the watchdog, which bounds
+  a hang and should stay tight. Found and left open: under heavy local
+  oversubscription the first caller's budget can expire before its trigger
+  is sent, so no orphaned backup exists and the 3 s settle wait fails; it
+  reproduces identically at 30,000,000 rows and has not been seen on CI. No
+  requirement text changed.
 
 ### Evidence and proposals (2026-09-12)
 
