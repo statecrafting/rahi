@@ -26,7 +26,8 @@
       "012-store-coordination",
       "032-cluster-topology",
       "044-n3-split-composition",
-      "045-store-receipts-and-work-claims"
+      "045-store-receipts-and-work-claims",
+      "048-store-clean-shutdown"
     ],
     "dependsOn": [
       "010-workspace-and-core-types",
@@ -619,5 +620,5 @@
     "specStatus": "draft"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "d040f3e6904830255feffeccd69d16a91af6b56bb295f420337bad5f2dd2bec9"
+  "shardHash": "e9ef87cad3f1f0a5b0e2886104c37ec4d3961347e852b05c1da86d0ab0ec4b2e"
 }
