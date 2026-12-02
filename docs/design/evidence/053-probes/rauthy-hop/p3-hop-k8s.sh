@@ -37,6 +37,8 @@ size="${P3_SIZE:-10Gi}"
 failures=0
 k() { kubectl -n "$ns" "$@"; }
 say() { printf '%s\n' "$*" >&2; }
+# A value with no line break in it, so it can be one header or one argument.
+one_line() { [ "$(printf '%s' "$1" | wc -l | tr -d ' ')" = 0 ] && ! printf '%s' "$1" | grep -q "$(printf '\r')"; }
 pass() { say "PASS  $1"; }
 
 # Every value below reaches a generated manifest, so each is checked against
@@ -281,6 +283,13 @@ state() {
   pf=$!
   sleep 3
   host="$(k get configmap p3-cell-config -o jsonpath='{.data.RAHI_PUBLIC_URL}' | sed 's|^https\{0,1\}://||; s|/.*||')"
+  # Both header values come from the cluster, so each is checked before it
+  # reaches curl: one line, a host name with an optional port, and an API
+  # key of visible ASCII. No CR, LF or space can start another header.
+  one_line "$host" && printf '%s' "$host" | grep -Eq '^[A-Za-z0-9.-]+(:[0-9]{1,5})?$' \
+    || { kill "$pf" 2>/dev/null; say "RAHI_PUBLIC_URL's host is not a host name; refusing"; return 1; }
+  one_line "$key" && printf '%s' "$key" | grep -Eq '^API-Key [!-~]+$' \
+    || { kill "$pf" 2>/dev/null; say "the bootstrap API key is not one header value; refusing"; return 1; }
   hdr="Host: $host"
   {
     curl -fsS -H "$hdr" -H "X-Forwarded-Proto: https" "http://127.0.0.1:$port/auth/v1/oidc/certs" | jq -c '[.keys[].kid] | sort'

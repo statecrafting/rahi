@@ -69,6 +69,10 @@ api_key() {
 # clients and its users (ids only).
 state() {
   key="$1"
+  # The key is read from the volume, so it is checked before it reaches
+  # curl: one line of visible ASCII, which cannot start another header.
+  [ "$(printf '%s' "$key" | wc -l | tr -d ' ')" = 0 ] && printf '%s' "$key" | grep -Eq '^API-Key [!-~]+$' \
+    || { say "the bootstrap API key is not one header value; refusing"; return 1; }
   {
     curl -fsS "http://localhost:${port}/auth/v1/oidc/certs" | jq -c '[.keys[].kid] | sort'
     curl -fsS -H "Authorization: ${key}" "http://localhost:${port}/auth/v1/clients" | jq -c '[.[].id] | sort'
