@@ -184,6 +184,33 @@ token types (022); any I/O.
   The ignore is removed when age moves off elliptic-curve 0.13.
   Alternative rejected: dropping `p256` by feature selection, which age
   0.12 cannot do: `p256` is an unconditional dependency of the crate.
+- **D-9 (2026-12-01, maintenance session, owner to confirm the
+  libsqlite3-sys path).** Two advisories turned `supply-chain` red on
+  `main` on 2026-11-27. RUSTSEC-2026-0620 (curve25519-dalek AVX-512
+  backend, patched in 5.1.0): the 5.x copy under `rahi-ledger ->
+  attest-ledger-core -> ed25519-dalek 3` moves 5.0.0 to 5.1.0 in the
+  lockfile and is fixed, not ignored. The 4.1.3 copy under `rahi-ops ->
+  age 0.12 -> x25519-dalek 2` has no fixed 4.x; on 4.0.0 to 4.1.3 the
+  backend is compiled in only on nightly, and `rust-toolchain.toml` pins
+  stable (B-2), so `deny.toml` ignores the advisory, dated. A move to a
+  nightly toolchain voids the ignore and removes it in the same change;
+  it is removed when age reaches curve25519-dalek >= 5.1.0.
+  RUSTSEC-2026-0459 (bundled SQLite before 3.54.0 can return
+  uninitialized page-cache memory when a database is opened with a
+  crafted sibling `-wal`): the fix is libsqlite3-sys 0.39 with rusqlite
+  0.41, which `hiqlite-patched` 0.15's `rusqlite ^0.40` cannot reach.
+  `deny.toml` ignores it, dated, on the assumption that every SQLite file
+  this process opens is on the cell's own volume and written by the cell:
+  restore resets `state_machine/db` and writes the archived database
+  alone, and its version read opens a copy written alone into a fresh
+  temporary directory, so an archive cannot supply a `-wal` sibling.
+  Removal trigger: spec 053's move to hiqlite 0.17.0, which requires
+  rusqlite ^0.43 (libsqlite3-sys 0.40); cargo-deny flags the ignore as
+  unused once the lock no longer carries 0.38. Alternatives rejected: a
+  `hiqlite-patched` release on rusqlite 0.41, which grows the fork spec
+  053 removes; and linking the system SQLite, which moves the exposure to
+  the image's library version and changes the build. No requirement
+  changes.
 
 ## Verification
 
