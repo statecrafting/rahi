@@ -267,6 +267,9 @@
     "docs/design/evidence/048-probes/README.md": {
       "contentHash": "c2bf67e41938adbc7c441214c9af5fcea3fe29b73c5f6d9e892e2abd15afb4e6"
     },
+    "docs/design/evidence/053-probes/README.md": {
+      "contentHash": "918c441b2e10503f9d71502f3b6a7209e1b48a6f2360f06f089bb467c12171c3"
+    },
     "rust-toolchain.toml": {
       "contentHash": "5948d33d665cb64976d3babc36fd8d53e356753f2e3ee521488f459da7f4d1d4"
     },

@@ -11,11 +11,6 @@
         "code": "W-001",
         "message": "spec '053-upstream-dependency-return' file unit 'crates/rahi-cli/tests/unclean_stop.rs' does not exist",
         "path": "crates/rahi-cli/tests/unclean_stop.rs"
-      },
-      {
-        "code": "W-002",
-        "message": "spec '053-upstream-dependency-return' directory unit 'docs/design/evidence/053-probes' is not a directory",
-        "path": "docs/design/evidence/053-probes"
       }
     ]
   },
@@ -599,7 +594,11 @@
         }
       },
       {
-        "locations": [],
+        "locations": [
+          {
+            "file": "docs/design/evidence/053-probes"
+          }
+        ],
         "ownership": false,
         "sourceField": "references",
         "unit": {
