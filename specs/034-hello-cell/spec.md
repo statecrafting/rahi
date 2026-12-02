@@ -215,6 +215,16 @@ own manifests, migrations, and routes in their own repositories.
   and its entry from the allowance. That is the one edit to a complete
   spec in this change, and it removes a claim on a file both specs said
   this spec would delete; no requirement of 010 changes.
+- **D-11 (2026-12-02, maintenance session; ahead of the toolchain pin's
+  move to 1.100.1).** `clippy` 1.100.1 reports `result_large_err` on the
+  four note handlers, whose
+  signature is `Result<_, Response>`. The module allows the lint, with the
+  reason in a comment. Both arms of a handler's result are the response
+  axum sends; boxing the refusal would add an allocation to every refused
+  request to shrink a value returned once per request, and it would make
+  the reference app teach a form no axum handler uses. Alternative
+  rejected: a workspace-wide allow, which would hide the finding in
+  library code where an error type's size is a real cost.
 
 ## 8. Status
 

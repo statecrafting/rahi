@@ -7,6 +7,11 @@
 //! the ceiling this crate observes off its source and hold the manifest to
 //! it at build (FR-002).
 
+// A handler answers `Result<_, Response>`: both arms are the response axum
+// sends, and boxing the error arm would cost an allocation on every refusal
+// to shrink a value that is returned once per request.
+#![allow(clippy::result_large_err)]
+
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
