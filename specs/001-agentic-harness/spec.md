@@ -1122,6 +1122,23 @@ a regex-only allowlist, which would exempt hex-shaped secrets everywhere;
 renaming 052's heading, which leaves the next such title to fail the same
 way.
 
+D-29 (2026-12-02, owner-directed rollout; profile upgrade). Adopt
+Statecraft profile revision 31 (renderer identity `7f85278c1a50`, plan
+`744e70a29c9bd002a3c9a1024174dd9c617b1aa348189874160ad0a505727a83`)
+rendered by statecraft-cli `8266f611`, over the 0.32.0 pin D-24 landed.
+Revision 30 retries a transient pinned tool download (an HTTP 408, 429,
+5xx or 6xx answer or a transport failure) at most five times and verifies
+the pinned digest once (statecraft-cli spec 076). Revision 31 makes the
+policy-isolation guard's generated class the `derived_dir` of
+`spec-spine.toml`'s `[layout]` read at the merge base, `.derived` here,
+instead of the literal `.statecraft/derived/` (statecraft-cli spec 077).
+Under revision 29 a policy file, its owning spec and that spec's
+regenerated shards read as policy mixed with other paths, so no split of
+the 2026-12-01 advisory fix passed: pull request #180 merged by a one-time
+owner bypass. No recorded setup parameter changes, and the change touches
+no policy path. This upgrade changes no spec approval or implementation
+state.
+
 ## Verification
 
 ```verify:cli
@@ -1187,7 +1204,7 @@ sh -c '! grep -rq -- "--include-uncommitted" .github/workflows/'
 # D-21: the exact released pin and profile revision are recorded once.
 grep -qx 'required_version = "=0.32.0"' spec-spine.toml
 sh -c "printf '%s\n' 'print-spine-version:;@echo \$(SPEC_SPINE_VERSION)' | make -s -f Makefile -f - print-spine-version | grep -qx '0.32.0'"
-grep -q 'statecraft-setup:github-actions-rust@29' .statecraft/environment.json
+grep -q 'statecraft-setup:github-actions-rust@31' .statecraft/environment.json
 grep -q '"require_ratified": true' .statecraft/setup/github-actions-rust.json
 python3 -c 'import json; a = json.load(open(".claude/settings.json"))["attribution"]; assert a == {"commit": "", "pr": "", "sessionUrl": False}, a'
 grep -q -- '--identity BASE HEAD' scripts/check-authored-content.sh

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Spec 053 B-9 as the build will render it: the device-grant refresh
+# lifetime carries its unit. Everything else is passed through unchanged.
+case "${DEVICE_GRANT_REFRESH_TOKEN_LIFETIME:-}" in
+  ''|*[!0-9]*) ;;
+  *) DEVICE_GRANT_REFRESH_TOKEN_LIFETIME="${DEVICE_GRANT_REFRESH_TOKEN_LIFETIME}h"; export DEVICE_GRANT_REFRESH_TOKEN_LIFETIME ;;
+esac
+exec /opt/up/rauthy-0.37.2 "$@"

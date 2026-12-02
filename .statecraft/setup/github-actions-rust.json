@@ -91,58 +91,58 @@
   },
   "files": [
     {
-      "digest": "7f550e9945639db1fc2785e781815226f81135cf85ca1012a85364a510b9fb96",
+      "digest": "67847a49affc49d14f973285ee4bb7c8867c2d129ef67475f76173339eea42f2",
       "path": ".github/workflows/statecraft-ci.yml",
       "role": "workflow"
     },
     {
-      "digest": "2483206ee19e9d9bec3282943644d88a60c6064aa40390d94dadd4b2232b6420",
+      "digest": "bbb261e8669b1520e2e52b69e9e7e87fdec5ce5f291fabed737dd30463571428",
       "path": ".github/workflows/statecraft-ai-review.yml",
       "role": "workflow"
     },
     {
-      "digest": "6729a5e9f190c546f2d4d068ee4e3caa01bca0b4b44e3c697b4fb86824d8ad20",
+      "digest": "b4367ffa553df6e0a8490db41407003d689f78a7660a7ae239d4229164f19181",
       "path": "scripts/statecraft/install-spec-spine.sh",
       "role": "script"
     },
     {
-      "digest": "000e1b66a4985e8429514708651e0455f253dd2c1b941f1b0d3677ae1916effe",
+      "digest": "457d2f01b6a99796689961c881dbbcaa8653b4812e815a7f78d9afd0781923ef",
       "path": "scripts/statecraft/gate.sh",
       "role": "script"
     },
     {
-      "digest": "c4d31c92835518d3fc14fde23f0d444e3764a523f712419c7526c5d480fe0cc7",
+      "digest": "41d159b5db2fae64e5ae7c7b98666363f621c54c77a1f10b5d089b0f4004c5be",
       "path": "scripts/statecraft/ci-gate.sh",
       "role": "script"
     },
     {
-      "digest": "e440ec148734bb8f57c1b16836d0c908ad609d20b1a7343c8922b1115abca16b",
+      "digest": "5505d8318ad689e115725f189b8197e410f36f1e5797f9ea5ed7529ec1b53528",
       "path": "scripts/statecraft/ai-review.sh",
       "role": "script"
     },
     {
-      "digest": "6f3daebdbd3c24ed808b6a5bf0ad08fd6fc465bd6f6703b6961101a25764f6ee",
+      "digest": "4e5579d74548d4bc3da213ceed005121b481743981fae8b7bb86fac8bb9cd59c",
       "path": "scripts/statecraft/guard-policy-files.sh",
       "role": "script"
     },
     {
-      "digest": "79de5eed4801afc3a872f0fa2fb78b2ff075332796a2d400894ea4a28e69ef81",
+      "digest": "9886b494e6df30832d0007f8ca9f68a618fe895bcbafdc7e5c91008d82abace6",
       "path": "scripts/statecraft/verify-action-pins.sh",
       "role": "script"
     },
     {
-      "digest": "483cd08159b2e9a2448c906ba8de2d743cb3bd14bcfb15e1197a935743b1a226",
+      "digest": "7763b706eb998626ea5c07162f64240b6b53d150b9297649e0d0bb4cc10eabf4",
       "path": ".statecraft/REVIEW.md",
       "role": "guide"
     },
     {
-      "digest": "c06613cd0dfa594dc3b560c5a898f860d544a78beccddb6aff69bff4b6fd6efa",
+      "digest": "7b119421176ef0d952d8c5d6d2647ae46fa7ddf265d32431ba7c14081fb230c8",
       "path": ".statecraft/setup/github-actions-rust.remote.json",
       "role": "remote-state"
     }
   ],
   "id": "github-actions-rust",
-  "identity": "9d5bb0e25975598a07bcb7ed7f0466a25dd725508cd050dbdbbec6f4950dcebe",
+  "identity": "7f85278c1a505d42df02a37b6ffe772a53fe4b8e291fbfa27b3b5336c2be8870",
   "jobs": {
     "ai-review": {
       "merge_group": "recorded-review",
@@ -291,6 +291,8 @@
     "revision 27: the policy-isolation guard gives a Cargo.toml or Cargo.lock a fourth class, version-only, when both revisions hold it and it is unchanged once every workspace package's version is masked (Cargo.toml's [package] or [workspace.package] version and the version of an inline table that also names a path; Cargo.lock's version of a [[package]] without a source); like generated paths it is ignored, so a release bump beside its changelog and re-blessed fixtures is one pull request, while any dependency, source or lockfile-format change keeps the file policy (spec 071)",
     "revision 28: the policy-isolation guard ignores spec-spine.toml as version-only when both revisions hold it, its only change is required_version, and the head pins the version its root Cargo.toml declares for the workspace (a repository that pins itself), and ignores a spec.md whose front matter names, quoted, a policy path the change also changes (the owning spec the coupling gate requires beside it); a consumer's pin move and every other path keep their class. The obligations no longer ask for branches up to date, and the gate's comments no longer assume merge commits (spec 072)",
     "revision 29: the policy-isolation guard ignores, as new-crate, a Cargo.toml in a directory the merge base holds nothing in whose every table is one a crate needs (no workspace, patch, replace or profile table, no links key) and whose every dependency is a single line inheriting from the workspace or a path to a workspace crate, and a Cargo.lock whose header and every block with a source are unchanged after revision 27's mask, whose existing sourceless blocks differ at most in their dependency lists, and whose added blocks are sourceless and named by such a manifest; a new crate that adds no package lands in one pull request, and any registry or git package change keeps the file policy (spec 073)",
+    "revision 30: every pinned tool download of the supply-chain, workflow-lint, sg-scan and secret-scan jobs goes through one rendered function that makes at most five attempts, pausing 5, 10, 20 and 40 seconds, retries a transport failure and an HTTP 408, 429, 5xx or 6xx answer, fails at once on any other answer such as 403 or 404, and verifies the pinned SHA-256 once after the attempt that succeeded, never retrying a mismatch; the tools, versions, digests and URLs are unchanged, and this changes no required remote check or branch-protection authority (spec 076)",
+    "revision 31: the policy-isolation guard's generated class is every path under the derived directory, and .statecraft/environment.json; the derived directory is the derived_dir of the [layout] table of spec-spine.toml at the merge base, never at the head, so a change cannot declare its own paths generated, and .derived, spec-spine's default, when the merge base holds no spec-spine.toml, no [layout] table or no such line; a value that is empty, absolute, has a .. segment or a character outside ASCII letters, digits, '.', '_', '-' and '/' makes the guard exit 2 naming it; a target that declares .statecraft/derived gets revision 30's answer for every change, and this changes no required remote check or branch-protection authority (spec 077)",
     "a repository that already runs these checks by hand keeps them by setting governance.enforce_coverage (index coverage --fail-on-untraced), governance.authored_content (the script's path; absent or not executable refuses), governance.authored_content_text (the title, the body and every commit message), governance.gate_each_commit (each commit's tree passes the gate and cargo fmt) and governance.require_signed_commits (each commit verified as signed by GitHub) (revision 4)"
   ],
   "review": {
@@ -324,5 +326,5 @@
     "tool": "claude-code",
     "tool_version": "2.1.116"
   },
-  "revision": 29
+  "revision": 31
 }
