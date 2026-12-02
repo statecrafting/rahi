@@ -1,5 +1,5 @@
-# Rendered by Statecraft from profile github-actions-rust revision 29
-# (identity 9d5bb0e25975598a07bcb7ed7f0466a25dd725508cd050dbdbbec6f4950dcebe). A managed file and a member of this
+# Rendered by Statecraft from profile github-actions-rust revision 31
+# (identity 7f85278c1a505d42df02a37b6ffe772a53fe4b8e291fbfa27b3b5336c2be8870). A managed file and a member of this
 # repository's authority set: an edit here changes the gate that judges every
 # pull request, and `statecraft doctor` names it. The policy the aggregate gate
 # enforces is .statecraft/setup/github-actions-rust.json, read at the base.
@@ -410,8 +410,37 @@ jobs:
         run: |
           dir="${RUNNER_TEMP}/statecraft-tools"
           mkdir -p "$dir"
+          # Revision 30 (spec 076): at most five attempts; a transport failure and a
+          # 408, 429, 5xx or 6xx answer are retried, any other fails at once; the
+          # digest is verified once, after the attempt that succeeded.
           fetch() {
-            curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$dir/$1" "$2"
+            n=1
+            while :; do
+              rc=0
+              code="$(curl --proto '=https' --tlsv1.2 -sSL --connect-timeout 30 --max-time 300 -o "$dir/$1" -w '%{http_code}' "$2")" || rc=$?
+              case "$rc:$code" in
+                0:2??) break ;;
+                0:408 | 0:429 | 0:5?? | 0:6??) why="HTTP $code" ;;
+                0:*)
+                  rm -f "$dir/$1"
+                  echo "fetch: $2 answered HTTP $code, which is not retried" >&2
+                  return 1 ;;
+                5:* | 6:* | 7:* | 18:* | 28:* | 35:* | 52:* | 55:* | 56:* | 92:*) why="curl exit $rc" ;;
+                *)
+                  rm -f "$dir/$1"
+                  echo "fetch: $2 failed with curl exit $rc, which is not retried" >&2
+                  return 1 ;;
+              esac
+              rm -f "$dir/$1"
+              if [ "$n" -ge 5 ]; then
+                echo "fetch: $2 failed on attempt 5 of 5 with $why" >&2
+                return 1
+              fi
+              pause=$((5 << (n - 1)))
+              echo "fetch: $2: $why on attempt $n of 5; retrying in ${pause}s" >&2
+              sleep "$pause"
+              n=$((n + 1))
+            done
             echo "$3  $dir/$1" | sha256sum -c -
           }
           fetch cargo-deny.tar.gz https://github.com/EmbarkStudios/cargo-deny/releases/download/0.20.2/cargo-deny-0.20.2-x86_64-unknown-linux-musl.tar.gz 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
@@ -466,8 +495,40 @@ jobs:
         run: |
           dir="${RUNNER_TEMP}/statecraft-tools"
           mkdir -p "$dir"
-          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$dir/zizmor.tar.gz" https://github.com/zizmorcore/zizmor/releases/download/v1.31.1/zizmor-x86_64-unknown-linux-gnu.tar.gz
-          echo "d185f726bdaf92df78273217dfdd24ebcd6b0ef48cf3ce776ff5762b6e138c99  $dir/zizmor.tar.gz" | sha256sum -c -
+          # Revision 30 (spec 076): at most five attempts; a transport failure and a
+          # 408, 429, 5xx or 6xx answer are retried, any other fails at once; the
+          # digest is verified once, after the attempt that succeeded.
+          fetch() {
+            n=1
+            while :; do
+              rc=0
+              code="$(curl --proto '=https' --tlsv1.2 -sSL --connect-timeout 30 --max-time 300 -o "$dir/$1" -w '%{http_code}' "$2")" || rc=$?
+              case "$rc:$code" in
+                0:2??) break ;;
+                0:408 | 0:429 | 0:5?? | 0:6??) why="HTTP $code" ;;
+                0:*)
+                  rm -f "$dir/$1"
+                  echo "fetch: $2 answered HTTP $code, which is not retried" >&2
+                  return 1 ;;
+                5:* | 6:* | 7:* | 18:* | 28:* | 35:* | 52:* | 55:* | 56:* | 92:*) why="curl exit $rc" ;;
+                *)
+                  rm -f "$dir/$1"
+                  echo "fetch: $2 failed with curl exit $rc, which is not retried" >&2
+                  return 1 ;;
+              esac
+              rm -f "$dir/$1"
+              if [ "$n" -ge 5 ]; then
+                echo "fetch: $2 failed on attempt 5 of 5 with $why" >&2
+                return 1
+              fi
+              pause=$((5 << (n - 1)))
+              echo "fetch: $2: $why on attempt $n of 5; retrying in ${pause}s" >&2
+              sleep "$pause"
+              n=$((n + 1))
+            done
+            echo "$3  $dir/$1" | sha256sum -c -
+          }
+          fetch zizmor.tar.gz https://github.com/zizmorcore/zizmor/releases/download/v1.31.1/zizmor-x86_64-unknown-linux-gnu.tar.gz d185f726bdaf92df78273217dfdd24ebcd6b0ef48cf3ce776ff5762b6e138c99
           tar -xzf "$dir/zizmor.tar.gz" -C "$dir" zizmor
           echo "$dir" >> "$GITHUB_PATH"
       - name: zizmor
@@ -511,8 +572,40 @@ jobs:
           fi
           dir="${RUNNER_TEMP}/statecraft-tools"
           mkdir -p "$dir"
-          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$dir/ast-grep.zip" https://github.com/ast-grep/ast-grep/releases/download/0.51.0/app-x86_64-unknown-linux-gnu.zip
-          echo "a7eead5552d3a8daad70f5d50d935da44bd0c138e946b5b0a96b1d38169fa639  $dir/ast-grep.zip" | sha256sum -c -
+          # Revision 30 (spec 076): at most five attempts; a transport failure and a
+          # 408, 429, 5xx or 6xx answer are retried, any other fails at once; the
+          # digest is verified once, after the attempt that succeeded.
+          fetch() {
+            n=1
+            while :; do
+              rc=0
+              code="$(curl --proto '=https' --tlsv1.2 -sSL --connect-timeout 30 --max-time 300 -o "$dir/$1" -w '%{http_code}' "$2")" || rc=$?
+              case "$rc:$code" in
+                0:2??) break ;;
+                0:408 | 0:429 | 0:5?? | 0:6??) why="HTTP $code" ;;
+                0:*)
+                  rm -f "$dir/$1"
+                  echo "fetch: $2 answered HTTP $code, which is not retried" >&2
+                  return 1 ;;
+                5:* | 6:* | 7:* | 18:* | 28:* | 35:* | 52:* | 55:* | 56:* | 92:*) why="curl exit $rc" ;;
+                *)
+                  rm -f "$dir/$1"
+                  echo "fetch: $2 failed with curl exit $rc, which is not retried" >&2
+                  return 1 ;;
+              esac
+              rm -f "$dir/$1"
+              if [ "$n" -ge 5 ]; then
+                echo "fetch: $2 failed on attempt 5 of 5 with $why" >&2
+                return 1
+              fi
+              pause=$((5 << (n - 1)))
+              echo "fetch: $2: $why on attempt $n of 5; retrying in ${pause}s" >&2
+              sleep "$pause"
+              n=$((n + 1))
+            done
+            echo "$3  $dir/$1" | sha256sum -c -
+          }
+          fetch ast-grep.zip https://github.com/ast-grep/ast-grep/releases/download/0.51.0/app-x86_64-unknown-linux-gnu.zip a7eead5552d3a8daad70f5d50d935da44bd0c138e946b5b0a96b1d38169fa639
           unzip -q -o "$dir/ast-grep.zip" ast-grep -d "$dir"
           "$dir/ast-grep" scan
           echo "- ast-grep 0.51.0: scanned with sgconfig.yml" >> "$GITHUB_STEP_SUMMARY"
@@ -537,8 +630,40 @@ jobs:
         run: |
           dir="${RUNNER_TEMP}/statecraft-tools"
           mkdir -p "$dir"
-          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$dir/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
-          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $dir/gitleaks.tar.gz" | sha256sum -c -
+          # Revision 30 (spec 076): at most five attempts; a transport failure and a
+          # 408, 429, 5xx or 6xx answer are retried, any other fails at once; the
+          # digest is verified once, after the attempt that succeeded.
+          fetch() {
+            n=1
+            while :; do
+              rc=0
+              code="$(curl --proto '=https' --tlsv1.2 -sSL --connect-timeout 30 --max-time 300 -o "$dir/$1" -w '%{http_code}' "$2")" || rc=$?
+              case "$rc:$code" in
+                0:2??) break ;;
+                0:408 | 0:429 | 0:5?? | 0:6??) why="HTTP $code" ;;
+                0:*)
+                  rm -f "$dir/$1"
+                  echo "fetch: $2 answered HTTP $code, which is not retried" >&2
+                  return 1 ;;
+                5:* | 6:* | 7:* | 18:* | 28:* | 35:* | 52:* | 55:* | 56:* | 92:*) why="curl exit $rc" ;;
+                *)
+                  rm -f "$dir/$1"
+                  echo "fetch: $2 failed with curl exit $rc, which is not retried" >&2
+                  return 1 ;;
+              esac
+              rm -f "$dir/$1"
+              if [ "$n" -ge 5 ]; then
+                echo "fetch: $2 failed on attempt 5 of 5 with $why" >&2
+                return 1
+              fi
+              pause=$((5 << (n - 1)))
+              echo "fetch: $2: $why on attempt $n of 5; retrying in ${pause}s" >&2
+              sleep "$pause"
+              n=$((n + 1))
+            done
+            echo "$3  $dir/$1" | sha256sum -c -
+          }
+          fetch gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
           tar -xzf "$dir/gitleaks.tar.gz" -C "$dir" gitleaks
           echo "$dir" >> "$GITHUB_PATH"
       - name: gitleaks
