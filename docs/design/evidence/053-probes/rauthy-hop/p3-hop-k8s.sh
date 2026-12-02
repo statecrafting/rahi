@@ -246,12 +246,18 @@ ready_within() {
 # bootstrap API key.
 state() {
   name="$1"
-  envf="$(k exec "$name" -- sh -c 'for f in /data/rauthy-env/rauthy.env /data/rauthy/rauthy.env; do [ -f "$f" ] && { echo "$f"; break; }; done')"
-  key="$(k exec "$name" -- sh -c "
-    BOOTSTRAP_API_KEY=\$(sed -n 's/^BOOTSTRAP_API_KEY=//p' $envf | tr -d '\"')
-    BOOTSTRAP_API_KEY_SECRET=\$(sed -n 's/^BOOTSTRAP_API_KEY_SECRET=//p' $envf | tr -d '\"')
-    n=\$(printf %s \"\$BOOTSTRAP_API_KEY\" | base64 -d | sed -n 's/.*\"name\":\"\\([^\"]*\\)\".*/\\1/p')
-    printf 'API-Key %s\$%s' \"\$n\" \"\$BOOTSTRAP_API_KEY_SECRET\"")"
+  # The env file is chosen inside the pod, in one single-quoted script:
+  # nothing the pod prints is interpolated into a later command.
+  key="$(k exec "$name" -- sh -c '
+    envf=""
+    for f in /data/rauthy-env/rauthy.env /data/rauthy/rauthy.env; do
+      [ -f "$f" ] && { envf="$f"; break; }
+    done
+    [ -n "$envf" ] || exit 1
+    BOOTSTRAP_API_KEY=$(sed -n "s/^BOOTSTRAP_API_KEY=//p" "$envf" | tr -d "\"")
+    BOOTSTRAP_API_KEY_SECRET=$(sed -n "s/^BOOTSTRAP_API_KEY_SECRET=//p" "$envf" | tr -d "\"")
+    n=$(printf %s "$BOOTSTRAP_API_KEY" | base64 -d | sed -n "s/.*\"name\":\"\([^\"]*\)\".*/\1/p")
+    printf "API-Key %s\$%s" "$n" "$BOOTSTRAP_API_KEY_SECRET"')" || return 1
   port=$((20000 + $$ % 10000))
   k port-forward "pod/$name" "$port:8443" >/dev/null 2>&1 &
   pf=$!
