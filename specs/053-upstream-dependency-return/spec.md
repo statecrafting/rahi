@@ -24,7 +24,7 @@ depends_on:
   - "044-n3-split-composition"
   - "045-store-receipts-and-work-claims"
   - "048-store-clean-shutdown"
-amends: ["043-patched-dependency-adoption", "011-store-hiqlite", "012-store-coordination", "032-cluster-topology", "044-n3-split-composition", "045-store-receipts-and-work-claims", "048-store-clean-shutdown"]
+amends: ["010-workspace-and-core-types", "011-store-hiqlite", "012-store-coordination", "030-operational-verbs", "031-single-container-packaging", "032-cluster-topology", "039-release-and-out-of-tree-packaging", "040-runtime-identity-and-binding-surface", "043-patched-dependency-adoption", "044-n3-split-composition", "045-store-receipts-and-work-claims", "048-store-clean-shutdown"]
 summary: >
   Spec 043 D-1 suspended 011 B-6 ("the released crate from the registry,
   never a fork or a patch") for two downstream artifacts, hiqlite-patched
