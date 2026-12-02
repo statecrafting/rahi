@@ -11,6 +11,9 @@ run's temporary directory, and gone with it; none is written in the source.
 
 ## `unclean-stop/`: a SIGKILLed single voter, and leases (D-2, D-3)
 
+The package manifest, `unclean-stop/Cargo.toml`, lands in its own change: the
+policy-isolation guard keeps any `Cargo.toml` apart from other paths.
+
 ```sh
 cd docs/design/evidence/053-probes/unclean-stop
 cargo test --test rebuild -- --test-threads=1 --nocapture                  # no auto-heal: panic, then 048 B-8
