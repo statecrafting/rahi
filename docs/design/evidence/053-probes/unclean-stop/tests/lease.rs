@@ -42,13 +42,21 @@ async fn a_live_holder_keeps_the_lease_past_the_old_ttl() {
     let held = client.lock("guarded").await.unwrap();
     let asked = Instant::now();
     let second = tokio::time::timeout(Duration::from_secs(12), client.lock("guarded")).await;
+    // Three outcomes, told apart: a grant, a lock error, or still waiting.
+    let outcome = match &second {
+        Ok(Ok(_)) => "GRANTED",
+        Ok(Err(_)) => "FAILED with an error",
+        Err(_) => "still waiting",
+    };
     eprintln!(
-        "@@ live holder: second asker after {:?}: {}; holder still is_locked={}",
+        "@@ live holder: second asker after {:?}: {outcome}; holder still is_locked={}",
         asked.elapsed(),
-        if second.is_ok() { "GRANTED" } else { "still waiting" },
         held.is_locked()
     );
-    assert!(second.is_err(), "a live holder's lease was taken over");
+    assert!(
+        second.is_err(),
+        "a live holder's lease was not kept from the second asker: {outcome}"
+    );
     assert!(held.is_locked());
     drop(held);
     drop(second);
@@ -116,12 +124,20 @@ async fn a_lock_held_at_a_kill_is_taken_over_after_restart_and_the_queued_waiter
     client.wait_until_healthy_db().await;
     let asked = Instant::now();
     let got = tokio::time::timeout(Duration::from_secs(90), client.lock("guarded")).await;
+    // Only a grant counts: a lock error is not a woken waiter.
+    let outcome = match &got {
+        Ok(Ok(_)) => "GRANTED",
+        Ok(Err(_)) => "FAILED with an error",
+        Err(_) => "NOT woken",
+    };
     eprintln!(
-        "@@ dead holder after restart: queued waiter {} after {:?}",
-        if got.is_ok() { "GRANTED" } else { "NOT woken" },
+        "@@ dead holder after restart: queued waiter {outcome} after {:?}",
         asked.elapsed()
     );
-    assert!(got.is_ok(), "the queued waiter was never woken");
+    assert!(
+        matches!(got, Ok(Ok(_))),
+        "the queued waiter was not granted the key: {outcome}"
+    );
     drop(got);
     client.shutdown().await.unwrap();
 }
