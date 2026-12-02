@@ -4,8 +4,8 @@
     "warnings": [
       {
         "code": "W-001",
-        "message": "spec '053-upstream-dependency-return' file unit 'crates/rahi-cli/tests/upstream_crossing.rs' does not exist",
-        "path": "crates/rahi-cli/tests/upstream_crossing.rs"
+        "message": "spec '053-upstream-dependency-return' file unit 'crates/rahi-cli/tests/patched_volume_refused.rs' does not exist",
+        "path": "crates/rahi-cli/tests/patched_volume_refused.rs"
       },
       {
         "code": "W-001",
@@ -46,6 +46,10 @@
       "048-store-clean-shutdown"
     ],
     "implementingPaths": [
+      {
+        "path": ".github/workflows/live.yml",
+        "source": "spec-edge"
+      },
       {
         "path": "CHANGELOG.md",
         "source": "spec-edge"
@@ -178,7 +182,7 @@
         "sourceField": "establishes",
         "unit": {
           "kind": "file",
-          "path": "crates/rahi-cli/tests/unclean_stop.rs"
+          "path": "crates/rahi-cli/tests/patched_volume_refused.rs"
         }
       },
       {
@@ -187,7 +191,20 @@
         "sourceField": "establishes",
         "unit": {
           "kind": "file",
-          "path": "crates/rahi-cli/tests/upstream_crossing.rs"
+          "path": "crates/rahi-cli/tests/unclean_stop.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": ".github/workflows/live.yml"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": ".github/workflows/live.yml"
         }
       },
       {
@@ -624,5 +641,5 @@
     "specStatus": "draft"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "a88868a183611b9cb9ca915b6925b7e55e1a591b421cd02e0b97f2415250e953"
+  "shardHash": "b7a08befe8ab9d5bc218e349c6852d2c282812cacf730de1b2e5eaec87025f1f"
 }
