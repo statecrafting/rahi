@@ -58,9 +58,9 @@ ready_within() {
 # The rendered API key's header value, read from the volume.
 api_key() {
   docker run --rm -v "${1}:/data" --entrypoint sh "$cell" -c '
-    . /dev/stdin <<EOF
-$(grep -E "^BOOTSTRAP_API_KEY(_SECRET)?=" /data/rauthy-env/rauthy.env)
-EOF
+    # Read as data, never sourced: a value is text, not shell.
+    BOOTSTRAP_API_KEY=$(sed -n "s/^BOOTSTRAP_API_KEY=//p" /data/rauthy-env/rauthy.env | tr -d "\"")
+    BOOTSTRAP_API_KEY_SECRET=$(sed -n "s/^BOOTSTRAP_API_KEY_SECRET=//p" /data/rauthy-env/rauthy.env | tr -d "\"")
     name=$(printf %s "$BOOTSTRAP_API_KEY" | base64 -d | sed -n "s/.*\"name\":\"\([^\"]*\)\".*/\1/p")
     printf "API-Key %s\$%s" "$name" "$BOOTSTRAP_API_KEY_SECRET"'
 }

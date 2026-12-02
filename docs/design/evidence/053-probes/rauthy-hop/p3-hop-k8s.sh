@@ -117,8 +117,12 @@ spec:
 EOF
 # targets: "<label> <ip> <port>" per line; P3_EGRESS_TARGETS replaces the
 # list, P3_EGRESS_EXTRA adds lines (the production cell's pod IP, say).
+if [ -z "${P3_EGRESS_TARGETS:-}" ]; then
+  object_store_ip="$(dig +short nbg1.your-objectstorage.com 2>/dev/null | tail -1)"
+  [ -n "$object_store_ip" ] || { say "the object store's address did not resolve; set P3_EGRESS_TARGETS to name it, or the deny-all check is unproven"; exit 2; }
+fi
 egress_targets="${P3_EGRESS_TARGETS:-internet 1.1.1.1 443
-object-store $(dig +short nbg1.your-objectstorage.com 2>/dev/null | tail -1) 443
+object-store ${object_store_ip:-} 443
 cluster-dns 10.43.0.10 53
 api-server 10.43.0.1 443}"
 [ -z "${P3_EGRESS_EXTRA:-}" ] || egress_targets="$egress_targets
