@@ -1,0 +1,23 @@
+# Spec 053's unclean-stop probe: what a single voter on upstream hiqlite
+# 0.17.0 does after a SIGKILL, with and without `auto-heal`, and whether
+# spec 048 B-8's manual procedure recovers it. A standalone package, not a
+# workspace member: the `heal` feature turns on hiqlite's `auto-heal`, which
+# must never reach a rahi build (Cargo features are additive).
+[package]
+name = "probe-unclean-stop"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+heal = ["hiqlite/auto-heal"]
+
+[dependencies]
+# rahi's pin and feature set under spec 053 B-1.
+hiqlite = { version = "=0.17.0", default-features = false, features = ["sqlite", "cache", "counters", "dlock", "macros", "ring", "backup", "s3"] }
+tokio = { version = "1", features = ["full"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[workspace]
