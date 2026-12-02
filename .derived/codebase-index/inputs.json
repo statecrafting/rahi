@@ -205,7 +205,7 @@
       "contentHash": "a4b4d73979c39bb36f20b8fb21d0827a8d088221dc26ad4d0cb5b42e772979f1"
     },
     "docker/Dockerfile": {
-      "contentHash": "31e20d8619bb47a30a19f8fe5f2084b6140e4a2a188badebd10192cc2b086a61"
+      "contentHash": "1e7a7dc544aad1b73bb1c15ed7cd7fc3929d87b6fc7142c66ab282fd1a508f7c"
     },
     "docker/compose.yml": {
       "contentHash": "9d852e142a464b6df1376fb9ce7da13e8ff5b957edc32b88cdfdf0cb531728a9"
@@ -271,7 +271,7 @@
       "contentHash": "918c441b2e10503f9d71502f3b6a7209e1b48a6f2360f06f089bb467c12171c3"
     },
     "rust-toolchain.toml": {
-      "contentHash": "5948d33d665cb64976d3babc36fd8d53e356753f2e3ee521488f459da7f4d1d4"
+      "contentHash": "130674fc9b2d383a382a60e762d49fc55d88f2d60cd8f665c64601b9a165aca8"
     },
     "scripts/check-authored-content.sh": {
       "contentHash": "f29ecfab602778e37107e96e8e5dd9e5891529179d7f48669c41adea2954b89f"

@@ -249,6 +249,10 @@ for development (033).
   same template, the same placeholders, the same destination
   `/data/rauthy/rauthy.env`, compiled into the binary as before, and
   `spec-spine.toml` hashes it at its new path. Spec 039 claims the file.
+- **D-10 (2026-12-02, maintenance session).** `ARG RUST_VERSION` moves to
+  `1.100.1` with the workspace pin (spec 010 D-10). The argument exists to
+  build the image with the toolchain `rust-toolchain.toml` names, so it
+  follows the pin and is not a separate choice.
 
 ## Verification
 
