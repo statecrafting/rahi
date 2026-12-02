@@ -184,8 +184,8 @@ token types (022); any I/O.
   The ignore is removed when age moves off elliptic-curve 0.13.
   Alternative rejected: dropping `p256` by feature selection, which age
   0.12 cannot do: `p256` is an unconditional dependency of the crate.
-- **D-9 (2026-12-01, maintenance session, owner to confirm the
-  libsqlite3-sys path).** Two advisories turned `supply-chain` red on
+- **D-9 (2026-12-01, maintenance session; the libsqlite3-sys ignore
+  confirmed by the owner 2026-12-02).** Two advisories turned `supply-chain` red on
   `main` on 2026-11-27. RUSTSEC-2026-0620 (curve25519-dalek AVX-512
   backend, patched in 5.1.0): the 5.x copy under `rahi-ledger ->
   attest-ledger-core -> ed25519-dalek 3` moves 5.0.0 to 5.1.0 in the
@@ -197,8 +197,8 @@ token types (022); any I/O.
   it is removed when age reaches curve25519-dalek >= 5.1.0.
   RUSTSEC-2026-0459 (bundled SQLite before 3.54.0 can return
   uninitialized page-cache memory when a database is opened with a
-  crafted sibling `-wal`): the fix is libsqlite3-sys 0.39 with rusqlite
-  0.41, which `hiqlite-patched` 0.15's `rusqlite ^0.40` cannot reach.
+  crafted sibling `-wal`): the first fixed release is libsqlite3-sys 0.39,
+  reached with rusqlite 0.41, which `hiqlite-patched` 0.15's `rusqlite ^0.40` cannot reach.
   `deny.toml` ignores it, dated, on the assumption that every SQLite file
   this process opens is on the cell's own volume and written by the cell:
   restore resets `state_machine/db` and writes the archived database

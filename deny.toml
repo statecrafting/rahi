@@ -33,8 +33,8 @@ ignore = [
   # and needs no ignore. Remove when age moves to curve25519-dalek >= 5.1.0.
   { id = "RUSTSEC-2026-0620", reason = "2026-12-01: curve25519-dalek 4.1.3 AVX-512 backend is nightly-only; holds while builds use the pinned stable toolchain; remove when age reaches curve25519-dalek >= 5.1.0" },
   # libsqlite3-sys 0.38.2 (bundled SQLite 3.53.2) under rusqlite 0.40 ->
-  # hiqlite-patched 0.15, ignored 2026-12-01 (spec 010 D-9). The fix is
-  # libsqlite3-sys 0.39 with rusqlite 0.41, which hiqlite-patched's rusqlite
+  # hiqlite-patched 0.15, ignored 2026-12-01 (spec 010 D-9). The first fixed
+  # release is libsqlite3-sys 0.39, reached with rusqlite 0.41, which hiqlite-patched's rusqlite
   # ^0.40 cannot reach. Exposure needs a database file opened together with a
   # sibling -wal that a less trusted party wrote. Assumption: every SQLite
   # file this process opens is on the cell's own volume, written by the cell
