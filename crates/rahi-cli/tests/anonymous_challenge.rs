@@ -405,8 +405,11 @@ fn dechunk(mut raw: &[u8]) -> Vec<u8> {
         if size == 0 {
             break;
         }
-        out.extend_from_slice(&raw[line + 2..line + 2 + size]);
-        raw = &raw[line + 4 + size..];
+        let chunk = raw
+            .get(line + 2..line + 2 + size)
+            .unwrap_or_else(|| panic!("a chunk declares {size} bytes but the answer ends first"));
+        out.extend_from_slice(chunk);
+        raw = raw.get(line + 4 + size..).unwrap_or_default();
     }
     out
 }
