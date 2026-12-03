@@ -211,6 +211,23 @@ token types (022); any I/O.
   053 removes; and linking the system SQLite, which moves the exposure to
   the image's library version and changes the build. No requirement
   changes.
+- **D-10 (2026-12-02, maintenance session; owner direction).** The pin
+  moves from `1.96.0` to `1.100.1`, the newest stable release, on the
+  owner's direction that the family builds with the newest stable
+  toolchain; the rest of the family is on 1.100.1 and
+  `rust:1.100.1-bookworm` is published. B-2 is unchanged: one exact
+  version, never a channel name. `rust-version` stays `1.96`: it is the
+  floor a cell built on the chassis may rely on (design note 01), and
+  raising it is a separate decision. D-1's "current stable at build time"
+  described the day it was written, not a rule; the rule from here is that
+  the pin follows the newest stable release, by a decision entry like this
+  one. The move needed one source change, landed first (spec 034 D-11),
+  and one packaging change (spec 031 D-10). D-9's RUSTSEC-2026-0620 ignore
+  still holds: it rests on a stable pin, and 1.100.1 is stable; the
+  `deny.toml` comment that names 1.96.0 is a policy path, so it is
+  corrected in its own change. Alternative rejected: staying at 1.96.0
+  until a dependency forces the move, which is how upstream `hiqlite` came
+  to need a cargo (1.99) this workspace could not run.
 
 ## Verification
 

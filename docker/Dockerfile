@@ -18,7 +18,7 @@ ARG RAUTHY_VERSION="rauthy 0.36.2-patched.3"
 ARG RAUTHY_SHA256_AMD64=809aa9eb97e7f0b331279719a37de9191fd8e66bfc051f84997221c9a303a188
 ARG RAUTHY_SHA256_ARM64=d30f38213465acd4db132d3af2d9ba85a68ff9567eaec4c371b0c9b7e23ad257
 # The toolchain rust-toolchain.toml pins (spec 010 B-2).
-ARG RUST_VERSION=1.96.0
+ARG RUST_VERSION=1.100.1
 # The package and binary that become the cell: the empty cell until an app
 # (spec 034) names its own.
 ARG RAHI_PACKAGE=rahi-cli
