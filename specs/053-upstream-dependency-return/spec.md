@@ -1,6 +1,6 @@
 ---
 id: "053-upstream-dependency-return"
-title: "Upstream dependency return: the cell builds on the registry release of upstream hiqlite 0.17.0 and runs the upstream Rauthy 0.38.0 image, with no fork, patch section or vendored copy left in the tree, and crosses from a patched-dependency volume through one fenced, consented, backed-up step"
+title: "Upstream dependency return: the cell builds on the registry release of upstream hiqlite 0.17.0 and runs the upstream Rauthy 0.38.0 image, with no fork, patch section or vendored copy left in the tree, and refuses a volume a patched-dependency release wrote instead of crossing it"
 status: draft
 kind: feature
 domain: ops
@@ -34,15 +34,17 @@ summary: >
   the lock-handler fix, the startup-replay gate and the replay-done probes
   the forks existed for. This spec ends the exception: it pins exactly those
   two upstream releases, removes every fork reference, patch section and
-  vendored copy, adapts the chassis to the upstream APIs that changed, and
-  defines the one-way crossing from a volume the patched builds wrote. It
-  also states what upstream changed underneath the chassis: a node that
+  vendored copy, and adapts the chassis to the upstream APIs that changed.
+  It carries no crossing: the owner retired compatibility with the volumes
+  the patched builds wrote (D-13), so this release starts only on a fresh
+  volume or one it wrote itself, and refuses a patched-era volume before it
+  opens any store or starts Rauthy. It also states what upstream changed underneath the chassis: a node that
   stops without a shutdown is refused until an operator recovers it (B-14),
   a lease's server-side expiry now follows its holder's heartbeat, which
   rahi bounds with a holder-side deadline (B-15), and every acknowledged
   write's log entry is on disk before the answer, in both stores (B-16).
 establishes:
-  - "crates/rahi-cli/tests/upstream_crossing.rs"
+  - "crates/rahi-cli/tests/patched_volume_refused.rs"
   - "crates/rahi-cli/tests/unclean_stop.rs"
 extends:
   - { spec: "010-workspace-and-core-types", unit: "Cargo.toml", nature: amending }
@@ -74,6 +76,7 @@ extends:
   - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-ops/tests/upgrade.rs", nature: amending }
   - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-store/tests/dependency_identity.rs", nature: amending }
   - { spec: "043-patched-dependency-adoption", unit: "docker/upgrade-live.sh", nature: amending }
+  - { spec: "037-identity-recovery-and-live-proof", unit: ".github/workflows/live.yml", nature: amending }
   - { spec: "044-n3-split-composition", unit: "deploy/n3-split/", nature: amending }
   - { spec: "032-cluster-topology", unit: "deploy/README.md", nature: amending }
 references:
@@ -105,8 +108,10 @@ What made the forks necessary is now released upstream:
 The return is not a version bump. hiqlite 0.17.0 and Rauthy 0.38.0 are
 one-way upgrades with no downgrade and no rolling upgrade, and both name a
 minimum version a volume must have been started on first. This spec says
-what the chassis changes, what it removes, and how a volume a patched
-release wrote crosses to this one.
+what the chassis changes and what it removes. It does not carry a volume a
+patched release wrote across: the patched releases were the proof of
+concept rahi now leaves, and the owner retired compatibility with their
+volumes (D-13). Such a volume is refused, whole, before anything opens it.
 
 ## 2. Territory
 
@@ -117,12 +122,13 @@ supervisor send to Rauthy and the environment they render for it (030, 031,
 amending); both Dockerfiles' Rauthy pin and the N=3 split's image (031,
 039, 044, amending); the binding surface's dependency identity list (040,
 amending); 043's dependency-identity test, cell lock, transition verb and
-live upgrade leg (043, amending); the operator README (032, amending); the
+live upgrade leg, and the live workflow's upgrade job (043, 037, amending); the operator README (032, amending); the
 lease's documented contract and its tests (012, 045, amending); the
 unclean-stop refusal at open and its tests (048, 043, amending); the log
 sync mode of both stores (044, amending; B-16); two new
-tests, the crossing (`crates/rahi-cli/tests/upstream_crossing.rs`) and the
-unclean stop (`crates/rahi-cli/tests/unclean_stop.rs`). The probes behind
+tests, the patched-era refusal
+(`crates/rahi-cli/tests/patched_volume_refused.rs`) and the unclean stop
+(`crates/rahi-cli/tests/unclean_stop.rs`). The probes behind
 B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
 
 ## 3. Behavior
@@ -204,44 +210,39 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   this spec. 043 B-3's refusal of `HQL_DANGER_RAFT_STATE_RESET` and
   `HQL_BACKUP_RESTORE` in rahi's own environment stands.
 
-### Crossing from a patched volume
+### A patched-era volume
 
-- **B-10 (who may cross).** A volume whose app store was last opened by a
-  rahi release on `hiqlite-patched 0.15.0-patched.3` with its Rauthy on
-  `0.36.2-patched.3` (rahi 0.3.0 to 0.7.x) may cross, once, to this
-  release. A volume an older release wrote (a 0.14 cache, the legacy
-  `<data>/hiqlite` path still a store rather than 043's fence) is refused
-  with exit `2` and a message naming the release it must first be started
-  on, because hiqlite 0.17.0 states that a direct upgrade from below 0.15
-  breaks the cluster and rahi adds nothing that bypasses it.
-- **B-11 (the crossing is consented, backed up and fenced).** No
-  store-opening verb of this release opens a patched-era volume until the
-  crossing has completed. The crossing (P-2 decides its shape) MUST:
-  (a) refuse unless the previous release's clean-shutdown record (048) is
-  present, since hiqlite requires the 0.15 node to have been started and
-  stopped cleanly; (b) take and verify one backup archive of both stores
-  under the previous identities before anything is written, since neither
-  upstream release can be downgraded; (c) carry Rauthy's store across
-  0.37 first: Rauthy 0.38.0 started on a store the patched build wrote does
-  not refuse it, it aborts on an impossible allocation while loading the
-  Raft membership from the log (D-4), so the crossing, not Rauthy, enforces
-  the order (P-3). Nothing on a patched-era volume says which Rauthy last
-  opened its store (neither 043's transition record nor 043 B-10's stop
-  record carries an identity, D-9), so the step that runs Rauthy 0.37.2
-  writes a durable record naming it after 0.37.2 has served and stopped
-  cleanly, and no verb of this release starts Rauthy 0.38.0 on a
-  patched-era volume without that record; (d) record completion durably, so a second run is a no-op and an
-  interrupted run resumes; and (e) leave the cache groups to hiqlite, which
-  drops incompatible cache data once on first start (nothing durable lives
-  there, constitution IX; 043 B-6's revocations are SQL rows and survive).
+- **B-10 (a patched-era volume is refused).** A volume a rahi release
+  before this one wrote (rahi 0.7.x and older, on `hiqlite-patched` and
+  Rauthy `0.36.2-patched.3` or earlier) is not supported (D-13). Every
+  store-opening verb, `serve`, `supervise` and `first-boot` included,
+  refuses it with exit `2` before it opens either store or starts Rauthy,
+  with a message that names this spec, says the volume was written by a
+  patched-dependency release, and says this release starts only on a
+  fresh volume. The volume is left exactly as found. A patched-era volume is
+  one that holds an app store, a Rauthy store, 043's fence or 043's
+  transition record and was not first started by this release or a later
+  one; the durable mark this release leaves on a volume it creates, and
+  the exact test, are recorded as D-n at build. The refusal is required,
+  not a courtesy: Rauthy 0.38.0 started on a store the patched build wrote
+  does not refuse it, it aborts on an impossible allocation (D-4).
+- **B-11 (no crossing).** This release carries no crossing verb, no
+  bundled Rauthy 0.37.2 and no migration of either store. An operator who
+  needs a patched-era volume's data keeps running the release that wrote
+  it; moving that data elsewhere is outside rahi. The production
+  `statecraft` cell (D-8) is not crossed: moving it to this release is the
+  owner's act, on a fresh volume.
 - **B-12 (043's 0.14 transition).** `rahi upgrade-cache` crossed 0.14 to
   0.15 and its step T3 opens the node with the running binary, which is now
   0.17.0, the direct jump hiqlite forbids. It is retired from this release:
   the verb parses and answers exit `2` naming the last release that carries
-  it (P-4).
+  it (P-4). `docker/upgrade-live.sh` and the live workflow's upgrade job,
+  which start a v0.2.0 cell and cross it with the change under test, are
+  removed with it; nothing they exercised exists in this release.
 - **B-13 (N=3).** hiqlite 0.17.0 and Rauthy 0.38.0 allow no rolling
-  upgrade. A split cell (044) crosses with every pod stopped and is started
-  pod by pod on the new release; `deploy/README.md` states it. Rauthy's
+  upgrade, and B-10 refuses a patched-era volume in every pod. A split cell
+  (044) on this release starts on fresh volumes; `deploy/README.md` states
+  it. Rauthy's
   learner marker moves from `HQL_LEARNER_ONLY` to the node line, and
   `HQL_INIT_REQUIRE_PEERS` is left at its default unless D-n records
   otherwise. Qualification scope is both topologies (D-1).
@@ -378,11 +379,8 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
 - **FR-002.** Every image reference, version assertion and binary hash of
   B-2 is identical across `docker/Dockerfile`, `docker/runtime.Dockerfile`,
   `deploy/n3-split/rauthy.yaml`, `crates/rahi-ops/src/binding.rs` and
-  `crates/rahi-cli/tests/binding.rs`. When P-3 places Rauthy 0.37.2 in
-  the tree, its image reference, version assertion and binary hash are
-  held to the same rule across every file that carries them, the crossing
-  code and `tests/upstream_crossing.rs` included, and the same test that
-  asserts B-2's identity asserts them.
+  `crates/rahi-cli/tests/binding.rs`. No Rauthy other than B-2's appears
+  in any of them.
 - **FR-003.** `crates/rahi-store/tests/dependency_identity.rs` asserts B-1
   (names, versions, checksums, registry source, both targets) and B-3 (no
   `[patch]`, no fork name in the manifest, lock file, `docker/` and
@@ -400,19 +398,16 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
 - **FR-007.** The supervisor and the ops client probe `/auth/v1/health`;
   a test with a stub Rauthy that answers 200 on `/ready` and 503 on
   `/health` holds the cell unready.
-- **FR-008.** `upstream_crossing.rs` drives B-10 and B-11 against a volume
-  fixture written by the last patched release: refusal without the clean
-  shutdown record; refusal without consent; a crossing interrupted at each
-  recorded step resumes to the same end state; the crossed volume serves
-  every row, chain record and revocation it held; a 0.14-era volume is
-  refused with exit `2`; on a patched-era volume without B-11 (c)'s record,
-  `serve`, `supervise` and the crossing's own later steps refuse before any
-  Rauthy 0.38.0 process starts (a stub Rauthy records whether it was ever
-  executed), and with the record they proceed.
-- **FR-009.** The live workflow's upgrade leg (037, 043 `upgrade-live.sh`)
-  starts the last patched release image on a fresh volume, writes state,
-  stops it cleanly, crosses with this release's image, and asserts the
-  state and a full login against Rauthy 0.38.0.
+- **FR-008.** `patched_volume_refused.rs` drives B-10 against volume
+  fixtures shaped as rahi 0.7.x leaves them (an app store, a Rauthy store,
+  043's fence and its transition record, each alone and together): `serve`,
+  `supervise`, `first-boot` and every other store-opening verb exit `2`
+  with B-10's message, no store is opened, no Rauthy process starts (a
+  stub Rauthy records whether it was ever executed), and the volume's tree
+  and file contents are unchanged; a fresh volume, and one this release
+  created and stopped, start.
+- **FR-009.** `docker/upgrade-live.sh` and the live workflow's upgrade job
+  are removed (B-12); the live workflow's suite runs against B-2's Rauthy.
 - **FR-010.** `crates/rahi-cli/tests/unclean_stop.rs` SIGKILLs `serve`
   while acknowledged writes commit, in at least five runs at different
   points, and asserts: the next boot exits `3`, names the unclean stop and
@@ -442,10 +437,10 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
 - **AC-2.** `cargo test -p rahi-store --locked --test dependency_identity`
   passes, and `grep -rn -E 'hiqlite-patched|rauthy-patched|bartekus/(hiqlite|rauthy)'
   Cargo.toml Cargo.lock deny.toml docker deploy crates` finds nothing.
-- **AC-3.** `cargo test -p rahi-cli --locked --test upstream_crossing`
+- **AC-3.** `cargo test -p rahi-cli --locked --test patched_volume_refused`
   passes.
-- **AC-4.** The live workflow's upgrade leg (FR-009) is green on the PR
-  that flips this spec `complete`.
+- **AC-4.** The live workflow, without its upgrade job (FR-009), is green
+  against B-2's Rauthy on the PR that flips this spec `complete`.
 - **AC-5.** `make ci` passes and `cargo deny check` reports no hiqlite or
   Rauthy exception.
 - **AC-6.** `cargo test -p rahi-cli --locked --test unclean_stop` passes.
@@ -464,6 +459,8 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
 - Re-validating spec 052's premises (Rauthy's handling of a dynamic
   client's RFC 8707 `resource`) on Rauthy 0.38.0; P-6 orders the two.
 - Telling downstream projects; consumers move with the release notes (039).
+- Carrying any existing volume's data to this release, the production
+  `statecraft` cell's included (B-11, D-13).
 
 ## 7. Resolved decisions
 
@@ -670,10 +667,24 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   implied; the probes moved to their own change, with run-time secrets and
   an address and port format check in `p3-hop-k8s.sh`.
 
+- **D-13 (2026-12-02, owner decisions; the crossing is retired).** The
+  owner answered decision 3 (D-8), verbatim: "no", and added: "Actually I
+  honestly think these are inconsequential, rahi is Rauthy and hiqlite
+  based. We don't care about backward compatibility with a POC that we now
+  transition out of", then chose to amend this spec before ratifying it.
+  Consequences: B-10 refuses a patched-era volume instead of crossing it;
+  B-11 states there is no crossing; P-2 and P-3 are withdrawn, so D-1's
+  P-2 (a), D-10 (1) and D-12's P-3 confirmation no longer bind, and the
+  real-copy run of `p3-hop-k8s.sh` (D-5 (2)) is no longer a condition of
+  ratification; D-4, D-9 and D-11 stay as the record of why a patched-era
+  store must be refused rather than opened. B-12's retirement of
+  `upgrade-cache` stands and takes 043's live upgrade leg with it. B-14 to
+  B-16, and D-10 (2) and (3), are unchanged. Ratification stays the
+  owner's act, in its own change.
+
 ### 7.1 Proposals for the owner (2026-11-30)
 
-D-1 records the answers; D-10 sets P-3 to (a), conditional on the
-real-copy run.
+D-1 records the answers; D-10 set P-3 to (a); D-13 withdraws P-2 and P-3.
 
 
 - **P-1 (notify).** (a) In-process broadcast in rahi-store, hiqlite built
@@ -681,13 +692,13 @@ real-copy run.
   `listen_notify`, accept cluster-wide delivery and the `/listen` route on
   hiqlite's API port behind `secret_api`, and amend 011 B-6 and 012 B-3.
   Recommended: (a); it keeps both specs' text true and removes a route.
-- **P-2 (shape of the crossing).** (a) An explicit verb, `rahi
+- **P-2 (shape of the crossing; withdrawn, D-13).** (a) An explicit verb, `rahi
   upgrade-store --backup <archive>`, consented and resumable like 043's
   B-4, with `serve` and `supervise` refusing a patched-era volume until it
   has run. (b) Automatic on first boot, with the backup taken
   unconditionally. Recommended: (a); a one-way step with no downgrade
   should be an operator act.
-- **P-3 (Rauthy's 0.37 hop).** Rauthy 0.38.0 refuses a database older than
+- **P-3 (Rauthy's 0.37 hop; withdrawn, D-13).** Rauthy 0.38.0 refuses a database older than
   0.37.0. (a) The image carries Rauthy 0.37.2 (upstream, on hiqlite 0.15.0)
   alongside 0.38.0, and the crossing runs 0.37.2 once to migrate Rauthy's
   store before 0.38.0 starts. (b) An intermediate rahi release carrying
@@ -714,8 +725,8 @@ real-copy run.
 
 ## Verification
 
-These commands are the acceptance gate. AC-4 is the live workflow's
-upgrade leg (FR-009), observable only in CI on the pull request that flips
+These commands are the acceptance gate. AC-4 is the live workflow
+(FR-009), observable only in CI on the pull request that flips
 this spec `complete`, and is not run here.
 
 ```verify:cli
@@ -725,6 +736,6 @@ cargo test -p rahi-cli --locked --test unclean_stop
 cargo test -p rahi-store --locked
 cargo test -p rahi-ops --locked
 cargo test -p rahi-cli --locked --test binding
-cargo test -p rahi-cli --locked --test upstream_crossing
+cargo test -p rahi-cli --locked --test patched_volume_refused
 cargo deny check
 ```
