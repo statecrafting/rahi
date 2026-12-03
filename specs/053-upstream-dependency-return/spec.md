@@ -681,11 +681,15 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   `upgrade-cache` stands and takes 043's live upgrade leg with it. B-14 to
   B-16, and D-10 (2) and (3), are unchanged. Ratification stays the
   owner's act, in its own change.
-- **D-14 (2026-12-02, owner decision; approval).** The owner chose, on
-  2026-12-02, to amend this spec and then ratify it (D-13); the amendment
-  merged and this entry records the approval. The contract is approved as
-  amended, with D-1 to D-13 as its resolved choices and P-2 and P-3
-  withdrawn. No B-n, FR or AC text changed in this change.
+- **D-14 (2026-12-02, owner decision; approval).** Asked whether to
+  ratify spec 053 as written or to amend it first ("Drop the crossing ...
+  Then ratify the smaller spec"), the owner answered, verbatim: "Proceed
+  with Amend 053 first (recommended)." The amendment is D-13. This entry
+  flips the spec to `approved` as amended, with D-1 to D-13 as its resolved
+  choices and P-2 and P-3 withdrawn; no B-n, FR or AC text changed in this
+  change. The approval takes effect only through the owner's own act on
+  this change: the owner approves its `review-exception` run and merges it.
+  A session neither approves that run nor merges this change.
 
 ### 7.1 Proposals for the owner (2026-11-30)
 
