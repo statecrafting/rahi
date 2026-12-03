@@ -328,7 +328,7 @@
     ],
     "risk": "critical",
     "sectionDigests": {
-      "053-upstream-dependency-return": "821ec0b11c6b558e027eb3fd2dfc7f824f19277299b4bdae9328ab0458b1eaf0",
+      "053-upstream-dependency-return": "60e61458f8a4d006d189f6cb30b60a2a7c23c6e5155152eb1d9cac9dc1b8001d",
       "1-purpose": "af3d878bec2066f779472d6570e878647d0bb8a3e6ad3e61f25ba3a51112fc51",
       "2-territory": "3b4d3f74a1a3914562131e99c2211d438ce4ab443a2ca8c75c80334145954772",
       "3-behavior": "7ce94b95154b456b95b915088d112e9d52ba3458844b18e194701272d5a48e48",
@@ -336,7 +336,7 @@
       "5-acceptance-criteria": "6a14043b81c44592c6dd046ccad7528070cea38b7f0872eece3223e6d5ace120",
       "6-out-of-scope": "95655a1ae9d7492220f7da0ebb2b3705669b27b2c9b9143bb74765443e408f06",
       "7-1-proposals-for-the-owner-2026-11-30": "81895a5902c6fe5b66abf69507a65a2230e2f06bd724a2f05240674e7f4a4406",
-      "7-resolved-decisions": "8453d8a0cb56c19a73d67285457269c54ae56084c02e2b97f6bb00fc4cb7d149",
+      "7-resolved-decisions": "0764d877d6a29b466e31a2ef4cd50030a86996e471355c1c61ba93362c4f2288",
       "a-patched-era-volume": "304dcd2c4d8809212bdfaf89a8a6c17fd4afa20b0f61b4bc3e1e13fe7ebf7757",
       "adapting-to-the-upstream-apis": "6e04cb995c3b30f50b12f8a622bb553a156bd15822dd8080c457d754af2dad05",
       "identities": "53bcf3fb77a58bcfa9204afd7c22452bcf851719bb976a942a2a60edf5264a1a",
@@ -368,6 +368,6 @@
     "summary": "Spec 043 D-1 suspended 011 B-6 (\"the released crate from the registry, never a fork or a patch\") for two downstream artifacts, hiqlite-patched 0.15.0-patched.3 and rauthy-patched 0.36.2-patched.3, because the repairs rahi needed were unreleased upstream. On 2026-11-30 upstream published hiqlite 0.17.0 to crates.io and Rauthy v0.38.0 (built on it), carrying the lock-handler fix, the startup-replay gate and the replay-done probes the forks existed for. This spec ends the exception: it pins exactly those two upstream releases, removes every fork reference, patch section and vendored copy, and adapts the chassis to the upstream APIs that changed. It carries no crossing: the owner retired compatibility with the volumes the patched builds wrote (D-13), so this release starts only on a fresh volume or one it wrote itself, and refuses a patched-era volume before it opens any store or starts Rauthy. It also states what upstream changed underneath the chassis: a node that stops without a shutdown is refused until an operator recovers it (B-14), a lease's server-side expiry now follows its holder's heartbeat, which rahi bounds with a holder-side deadline (B-15), and every acknowledged write's log entry is on disk before the answer, in both stores (B-16).\n",
     "title": "Upstream dependency return: the cell builds on the registry release of upstream hiqlite 0.17.0 and runs the upstream Rauthy 0.38.0 image, with no fork, patch section or vendored copy left in the tree, and refuses a volume a patched-dependency release wrote instead of crossing it"
   },
-  "shardHash": "7e4470f7aad0905ad5d4234d19a6c3a83fc9f07c1e70fa1cde013f1b452ae605",
+  "shardHash": "6d8ed0d28dae8cea50e068cd11ef40e41bd571eed973c29ff0e47cd543f9755b",
   "specVersion": "1.11.0"
 }
