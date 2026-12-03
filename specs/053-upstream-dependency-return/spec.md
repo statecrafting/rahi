@@ -46,42 +46,41 @@ summary: >
 establishes:
   - "crates/rahi-cli/tests/patched_volume_refused.rs"
   - "crates/rahi-cli/tests/unclean_stop.rs"
-extends:
-  - { spec: "010-workspace-and-core-types", unit: "Cargo.toml", nature: amending }
-  - { spec: "010-workspace-and-core-types", unit: "deny.toml", nature: amending }
-  - { spec: "011-store-hiqlite", unit: "crates/rahi-store/src/store.rs", nature: amending }
-  - { spec: "011-store-hiqlite", unit: "crates/rahi-store/src/error.rs", nature: amending }
-  - { spec: "011-store-hiqlite", unit: "crates/rahi-store/src/query.rs", nature: amending }
-  - { spec: "011-store-hiqlite", unit: "crates/rahi-store/Cargo.toml", nature: amending }
-  - { spec: "012-store-coordination", unit: "crates/rahi-store/src/notify.rs", nature: amending }
-  - { spec: "012-store-coordination", unit: "crates/rahi-store/src/lock.rs", nature: amending }
-  - { spec: "012-store-coordination", unit: "crates/rahi-store/tests/lock.rs", nature: amending }
-  - { spec: "045-store-receipts-and-work-claims", unit: "crates/rahi-store/tests/receipt_recovery.rs", nature: amending }
-  - { spec: "048-store-clean-shutdown", unit: "crates/rahi-store/src/lifecycle.rs", nature: amending }
-  - { spec: "048-store-clean-shutdown", unit: "crates/rahi-store/tests/lifecycle.rs", nature: amending }
-  - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-cli/tests/stop_outcome.rs", nature: amending }
-  - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-cli/tests/terminal.rs", nature: amending }
-  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/lib.rs", nature: amending }
-  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: amending }
-  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/rauthy_api.rs", nature: amending }
-  - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/supervise.rs", nature: amending }
-  - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/rauthy_env.rs", nature: amending }
-  - { spec: "031-single-container-packaging", unit: "docker/Dockerfile", nature: amending }
-  - { spec: "039-release-and-out-of-tree-packaging", unit: "docker/runtime.Dockerfile", nature: amending }
-  - { spec: "039-release-and-out-of-tree-packaging", unit: "CHANGELOG.md", nature: additive }
-  - { spec: "040-runtime-identity-and-binding-surface", unit: "crates/rahi-ops/src/binding.rs", nature: amending }
-  - { spec: "040-runtime-identity-and-binding-surface", unit: "crates/rahi-cli/tests/binding.rs", nature: amending }
-  - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-ops/src/cell_lock.rs", nature: amending }
-  - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-ops/src/upgrade.rs", nature: amending }
-  - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-ops/tests/upgrade.rs", nature: amending }
-  - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-store/tests/dependency_identity.rs", nature: amending }
-  - { spec: "043-patched-dependency-adoption", unit: "docker/upgrade-live.sh", nature: amending }
-  - { spec: "037-identity-recovery-and-live-proof", unit: ".github/workflows/live.yml", nature: amending }
-  - { spec: "044-n3-split-composition", unit: "deploy/n3-split/", nature: amending }
-  - { spec: "032-cluster-topology", unit: "deploy/README.md", nature: amending }
 references:
   - { unit: { kind: file, path: "specs/043-patched-dependency-adoption/spec.md" }, role: context }
   - { unit: { kind: directory, path: "docs/design/evidence/053-probes" }, role: context }
+  - { unit: { kind: file, path: "Cargo.toml" }, role: context }
+  - { unit: { kind: file, path: "deny.toml" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-store/src/store.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-store/src/error.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-store/src/query.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-store/Cargo.toml" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-store/src/notify.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-store/src/lock.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-store/tests/lock.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-store/tests/receipt_recovery.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-store/src/lifecycle.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-store/tests/lifecycle.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-cli/tests/stop_outcome.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-cli/tests/terminal.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-cli/src/lib.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-cli/src/serve.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-ops/src/rauthy_api.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-ops/src/supervise.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-ops/src/rauthy_env.rs" }, role: context }
+  - { unit: { kind: file, path: "docker/Dockerfile" }, role: context }
+  - { unit: { kind: file, path: "docker/runtime.Dockerfile" }, role: context }
+  - { unit: { kind: file, path: "CHANGELOG.md" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-ops/src/binding.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-cli/tests/binding.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-ops/src/cell_lock.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-ops/src/upgrade.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-ops/tests/upgrade.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-store/tests/dependency_identity.rs" }, role: context }
+  - { unit: { kind: file, path: "docker/upgrade-live.sh" }, role: context }
+  - { unit: { kind: file, path: ".github/workflows/live.yml" }, role: context }
+  - { unit: { kind: directory, path: "deploy/n3-split" }, role: context }
+  - { unit: { kind: file, path: "deploy/README.md" }, role: context }
 ---
 
 # 053: Upstream dependency return
@@ -681,6 +680,15 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   `upgrade-cache` stands and takes 043's live upgrade leg with it. B-14 to
   B-16, and D-10 (2) and (3), are unchanged. Ratification stays the
   owner's act, in its own change.
+- **D-14 (2026-12-02; a draft claims no unit).** The `extends` edges this
+  spec was born with made it an owner of every unit section 2 names while
+  `draft`, and the ratification gate refuses any change to a unit a draft
+  spec owns: it refused 010's toolchain pin, whose `ARG RUST_VERSION` lives
+  in `docker/Dockerfile`, which is not this spec's work. As with 050 D-2,
+  they are `references` edges until approval; the approving change turns
+  them back into the `extends` edges section 2 describes, with the
+  natures they had (every edge amending, except 039's `CHANGELOG.md`,
+  additive). No requirement text changes.
 
 ### 7.1 Proposals for the owner (2026-11-30)
 
