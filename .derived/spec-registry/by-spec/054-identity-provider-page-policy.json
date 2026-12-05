@@ -1,0 +1,109 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2026-12-05",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "020-edge-server",
+      "021-idp-proxy-and-discovery",
+      "030-operational-verbs",
+      "034-hello-cell"
+    ],
+    "domain": "edge",
+    "extends": [
+      {
+        "nature": "amending",
+        "spec": "020-edge-server",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-edge/src/middleware/security_headers.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "020-edge-server",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-edge/src/router.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "020-edge-server",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-edge/tests/middleware.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/src/serve.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "034-hello-cell",
+        "unit": {
+          "kind": "file",
+          "path": "apps/hello-cell/tests/e2e.rs"
+        }
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "054-identity-provider-page-policy",
+    "implementation": "pending",
+    "kind": "feature",
+    "references": [
+      {
+        "role": "context",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/src/proxy.rs"
+        }
+      },
+      {
+        "role": "context",
+        "unit": {
+          "kind": "file",
+          "path": "docker/Dockerfile"
+        }
+      }
+    ],
+    "risk": "high",
+    "sectionDigests": {
+      "054-identity-provider-page-policy": "9abcac473afca2181da9bb40a2ad1f97b58cb3891feda629379e1488e2951feb",
+      "1-purpose": "877f03ed90460f6ccbc2b2e4d2fcca53fdaa8fa344f0193ec96195be3ed3eca5",
+      "2-territory": "8158436e89752c28103490cb3a7f08021ef093931f9cfec8876e8208d0ada2be",
+      "3-behavior": "f15c6d0b12f9546d72efda0d34558794f59348b894426529c18e6ca674e42f08",
+      "4-functional-requirements": "e6a17a0671aaedff9953837f225f9b7038d19ab9e5dea4901d178e8d7a0df916",
+      "5-acceptance-criteria": "8897dd75e1ca08382ef37e84f4b2b2d6483f1c671668bc46a44a0c7d0658f3eb",
+      "6-out-of-scope": "260ad4da2e7aea48e49eaf85d7a3d7981c5cbd6ce9ece59bc5c0952e4540cd6a",
+      "7-resolved-decisions": "da508bf6100b559ea50ab709fa406c58bdbd0e5c6f83b642cbee6aaafe68c654",
+      "verification": "9634af7a447cbe9366463af278cdf98444ca8e162cbccabedc55289d13cc1e1c"
+    },
+    "sectionHeadings": [
+      "054: Identity provider page policy",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "4. Functional requirements",
+      "5. Acceptance criteria",
+      "6. Out of scope",
+      "7. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/054-identity-provider-page-policy/spec.md",
+    "status": "draft",
+    "summary": "Spec 020 B-3 sets one Content-Security-Policy, default-src 'self'; frame-ancestors 'none', on every answer and overwrites whatever the inner service sent (FR-003). The rauthy proxy (021 B-2) is inside that layer, so rauthy's own pages lose their policy and gain one that refuses their inline script and style: the admin UI, the account page, the device page and the OIDC login page all render blank, and nobody can sign in through a browser on a deployed cell. This spec lets the composer mount the proxy as the identity provider's, the edge marks that mount's answers with a type no other crate can construct, and such an answer keeps the policy the provider sent with the edge's frame-ancestors 'none' appended as a further policy. An app route that sets its own policy is overwritten exactly as before.\n",
+    "title": "Identity provider page policy: an answer from the identity provider's proxy mount keeps the Content-Security-Policy the provider sent, with the edge's frame-ancestors 'none' enforced beside it, so rauthy's pages run their own inline script; every other answer keeps the fixed floor"
+  },
+  "shardHash": "a75b345518e5c47e7e13e4ca4b1cdc04addcff4a3b71c7c03ff15d958a041fbb",
+  "specVersion": "1.11.0"
+}
