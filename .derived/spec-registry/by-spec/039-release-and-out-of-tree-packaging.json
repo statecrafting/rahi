@@ -372,14 +372,14 @@
     ],
     "risk": "medium",
     "sectionDigests": {
-      "039-releases-and-out-of-tree-packaging": "5268e003cf6b4c4c5f9e6f6a13ce30fa69d0dc741328c52eff163d3a5a7a5541",
+      "039-releases-and-out-of-tree-packaging": "1a3709daa06af5d5396468d532e3c72bf152d409ce50faac93906b6fd680b855",
       "1-purpose": "b45455ae12686098976b557ea50e6bb62e54182ad4935adba6581a1676d580bb",
       "2-territory": "4105e2553002560cd6eedf3593a3a24d3fab35613010a9d406dfc556f7849e75",
       "3-behavior": "cb8a2d51109d65a308ddac3eabe60d2fbc39bdc11b5d605c63a05f52f122b4a0",
       "4-functional-requirements": "09145d07f56bee6ca0b8d2542b08d9da2ec068794c3d55c13bc9dbe46e6a78e5",
       "5-acceptance-criteria": "efac1fe9b94ee09beb91354f983d083015f77f7b5d977bc45aaa6e331b20dc02",
       "6-out-of-scope": "81d3523421696030ce9b69fca438ab5e8ace53324efe061c8b21920b3125198a",
-      "7-resolved-decisions": "1a3c6aa0bb91b397233a6e9939f6495b2e17fb91ec3a7709cc487854ba70985c",
+      "7-resolved-decisions": "433dbce11f59658a0674bbd8dbd4ae5ca0aed89ac454d788db19da4937aa8da7",
       "verification": "e472e7992ea2646eb74f7d6a20d8bdb6ded9e8223a56c059f4eb501733181826"
     },
     "sectionHeadings": [
@@ -398,6 +398,6 @@
     "summary": "The thesis says consumers depend on published crates and pin a version (002 D5), and nothing is published: no tag, no release, no crate, no image. The one route that works is a git dependency pinned to a sha. cargo package fails on rahi-ops because it includes a template from outside the crate, which also blocks rahi-cli, the crate that carries Cell. The deploy manifests name ghcr.io/bartekus/rahi:latest, a namespace and a tag no workflow produces. The image recipe builds only a package of this workspace, and a cell's static directory named under CARGO_MANIFEST_DIR does not exist in the image (hello-cell's page answers 404 there). This spec defines the version and the release, publishes the images a tag builds under the names the manifests use, adds a runtime image an out-of-tree cell builds on, makes static assets exist in the image, makes the crates packageable, and proves the consumer stanza on every release.\n",
     "title": "Releases and out-of-tree packaging: a tagged version a consumer pins, images that exist under the names the manifests use, and a runtime image a cell in another repository builds on"
   },
-  "shardHash": "5664320fd92903deb6e3a2dc28d93d5d7791ad462549cb30344b08b7a82f7c2e",
+  "shardHash": "8c0c1dfa0a34e0954297a29a5702943ebd6956a7fe524e2006c8f2ffe54999d5",
   "specVersion": "1.11.0"
 }
