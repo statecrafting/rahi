@@ -696,6 +696,22 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   pull request and the tag names its squash merge (D-18). No GitHub
   Release object is created.
 
+- **D-25 (2026-12-06, release coordination under B-1 and B-2; 0.9.0
+  opens).** The owner's instruction of 2026-12-06 authorizes "whatever is
+  required to release version 0.9.0 as soon as possible and for it to be
+  completly [sic] based on Rauthy 0.38.2, built on hiqlite 0.17.0", the tag and
+  publication included. This pull request opens the cycle on a quiet
+  `main`: all nine versions and internal requirements move to 0.9.0 and
+  nothing else. 0.9.0 is a minor bump under B-1: spec 053 replaces
+  `hiqlite-patched` with upstream hiqlite 0.17.0 and the patched Rauthy
+  with upstream 0.38.2, refuses a volume or archive a patched-dependency
+  release wrote (exit `2`, 053 B-10), and retires `upgrade-cache` (053
+  B-12). Spec 053 lands in its own pull requests on this version; the
+  CHANGELOG, README, consumer contract and the `newTag` of both overlays
+  follow in one release-notes pull request once it has, and the tag names
+  that pull request's squash merge after exact-merge CI (D-18). No GitHub
+  Release object is created.
+
 ## Verification
 
 ```verify:cli
