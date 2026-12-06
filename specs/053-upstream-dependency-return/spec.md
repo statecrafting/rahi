@@ -1,7 +1,7 @@
 ---
 id: "053-upstream-dependency-return"
-title: "Upstream dependency return: the cell builds on the registry release of upstream hiqlite 0.17.0 and runs the upstream Rauthy 0.38.0 image, with no fork, patch section or vendored copy left in the tree, and refuses a volume a patched-dependency release wrote instead of crossing it"
-status: draft
+title: "Upstream dependency return: the cell builds on the registry release of upstream hiqlite 0.17.0 and runs the upstream Rauthy 0.38.2 image, with no fork, patch section or vendored copy left in the tree, and refuses a volume a patched-dependency release wrote instead of crossing it"
+status: approved
 kind: feature
 domain: ops
 created: "2026-11-30"
@@ -32,8 +32,9 @@ summary: >
   rahi needed were unreleased upstream. On 2026-11-30 upstream published
   hiqlite 0.17.0 to crates.io and Rauthy v0.38.0 (built on it), carrying
   the lock-handler fix, the startup-replay gate and the replay-done probes
-  the forks existed for. This spec ends the exception: it pins exactly those
-  two upstream releases, removes every fork reference, patch section and
+  the forks existed for; Rauthy v0.38.2 (2026-12-06), still on hiqlite
+  0.17.0, is the patch level this spec pins (D-15). This spec ends the
+  exception: it pins exactly hiqlite 0.17.0 and Rauthy 0.38.2, removes every fork reference, patch section and
   vendored copy, and adapts the chassis to the upstream APIs that changed.
   It carries no crossing: the owner retired compatibility with the volumes
   the patched builds wrote (D-13), so this release starts only on a fresh
@@ -46,41 +47,42 @@ summary: >
 establishes:
   - "crates/rahi-cli/tests/patched_volume_refused.rs"
   - "crates/rahi-cli/tests/unclean_stop.rs"
+extends:
+  - { spec: "010-workspace-and-core-types", unit: "Cargo.toml", nature: amending }
+  - { spec: "010-workspace-and-core-types", unit: "deny.toml", nature: amending }
+  - { spec: "011-store-hiqlite", unit: "crates/rahi-store/src/store.rs", nature: amending }
+  - { spec: "011-store-hiqlite", unit: "crates/rahi-store/src/error.rs", nature: amending }
+  - { spec: "011-store-hiqlite", unit: "crates/rahi-store/src/query.rs", nature: amending }
+  - { spec: "011-store-hiqlite", unit: "crates/rahi-store/Cargo.toml", nature: amending }
+  - { spec: "012-store-coordination", unit: "crates/rahi-store/src/notify.rs", nature: amending }
+  - { spec: "012-store-coordination", unit: "crates/rahi-store/src/lock.rs", nature: amending }
+  - { spec: "012-store-coordination", unit: "crates/rahi-store/tests/lock.rs", nature: amending }
+  - { spec: "045-store-receipts-and-work-claims", unit: "crates/rahi-store/tests/receipt_recovery.rs", nature: amending }
+  - { spec: "048-store-clean-shutdown", unit: "crates/rahi-store/src/lifecycle.rs", nature: amending }
+  - { spec: "048-store-clean-shutdown", unit: "crates/rahi-store/tests/lifecycle.rs", nature: amending }
+  - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-cli/tests/stop_outcome.rs", nature: amending }
+  - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-cli/tests/terminal.rs", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/lib.rs", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/rauthy_api.rs", nature: amending }
+  - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/supervise.rs", nature: amending }
+  - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/rauthy_env.rs", nature: amending }
+  - { spec: "031-single-container-packaging", unit: "docker/Dockerfile", nature: amending }
+  - { spec: "039-release-and-out-of-tree-packaging", unit: "docker/runtime.Dockerfile", nature: amending }
+  - { spec: "039-release-and-out-of-tree-packaging", unit: "CHANGELOG.md", nature: additive }
+  - { spec: "040-runtime-identity-and-binding-surface", unit: "crates/rahi-ops/src/binding.rs", nature: amending }
+  - { spec: "040-runtime-identity-and-binding-surface", unit: "crates/rahi-cli/tests/binding.rs", nature: amending }
+  - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-ops/src/cell_lock.rs", nature: amending }
+  - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-ops/src/upgrade.rs", nature: amending }
+  - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-ops/tests/upgrade.rs", nature: amending }
+  - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-store/tests/dependency_identity.rs", nature: amending }
+  - { spec: "043-patched-dependency-adoption", unit: "docker/upgrade-live.sh", nature: amending }
+  - { spec: "037-identity-recovery-and-live-proof", unit: ".github/workflows/live.yml", nature: amending }
+  - { spec: "044-n3-split-composition", unit: "deploy/n3-split/", nature: amending }
+  - { spec: "032-cluster-topology", unit: "deploy/README.md", nature: amending }
 references:
   - { unit: { kind: file, path: "specs/043-patched-dependency-adoption/spec.md" }, role: context }
   - { unit: { kind: directory, path: "docs/design/evidence/053-probes" }, role: context }
-  - { unit: { kind: file, path: "Cargo.toml" }, role: context }
-  - { unit: { kind: file, path: "deny.toml" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-store/src/store.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-store/src/error.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-store/src/query.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-store/Cargo.toml" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-store/src/notify.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-store/src/lock.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-store/tests/lock.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-store/tests/receipt_recovery.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-store/src/lifecycle.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-store/tests/lifecycle.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-cli/tests/stop_outcome.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-cli/tests/terminal.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-cli/src/lib.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-cli/src/serve.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-ops/src/rauthy_api.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-ops/src/supervise.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-ops/src/rauthy_env.rs" }, role: context }
-  - { unit: { kind: file, path: "docker/Dockerfile" }, role: context }
-  - { unit: { kind: file, path: "docker/runtime.Dockerfile" }, role: context }
-  - { unit: { kind: file, path: "CHANGELOG.md" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-ops/src/binding.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-cli/tests/binding.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-ops/src/cell_lock.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-ops/src/upgrade.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-ops/tests/upgrade.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-store/tests/dependency_identity.rs" }, role: context }
-  - { unit: { kind: file, path: "docker/upgrade-live.sh" }, role: context }
-  - { unit: { kind: file, path: ".github/workflows/live.yml" }, role: context }
-  - { unit: { kind: directory, path: "deploy/n3-split" }, role: context }
-  - { unit: { kind: file, path: "deploy/README.md" }, role: context }
 ---
 
 # 053: Upstream dependency return
@@ -102,7 +104,7 @@ What made the forks necessary is now released upstream:
 | readiness after crash recovery, `Error::Recovering` (043 D-15) | hiqlite 0.17.0: the startup replay gate, `Client::is_startup_replay_done_db/cache()` (#458), `Error::Unavailable` |
 | terminal node failure, `Error::NodeFailed` (043 B-7) | hiqlite 0.17.0: `Error::RaftErrorFatalDb` / `RaftErrorFatalCache` |
 | the 0.14 cache move-aside (`HQL_CACHE_LEGACY_MOVE_ASIDE`, 043 B-3) | no longer needed: 0.17.0 drops incompatible cache data itself on first start |
-| Rauthy built on the repaired hiqlite | Rauthy v0.38.0, built on hiqlite 0.17.0 |
+| Rauthy built on the repaired hiqlite | Rauthy v0.38.0, built on hiqlite 0.17.0; pinned at its patch release v0.38.2 (D-15) |
 
 The return is not a version bump. hiqlite 0.17.0 and Rauthy 0.38.0 are
 one-way upgrades with no downgrade and no rolling upgrade, and both name a
@@ -145,9 +147,9 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   governed change moves it.
 - **B-2 (Rauthy).** Both Dockerfiles, `deploy/n3-split/rauthy.yaml` and
   the binding surface carry the identical reference
-  `ghcr.io/sebadob/rauthy:0.38.0@sha256:decf4815b13a253221000ad640e80ed2ccdecae6168e1a4a33666f37d0b9f2e5`
-  (the multi-architecture index digest, read 2026-11-30). The image build
-  asserts `rauthy --version` prints `rauthy 0.38.0` and that
+  `ghcr.io/sebadob/rauthy:0.38.2@sha256:a26b74e0df2d2f0c831f4c2e206dfc60071fec73deeff1e66d8759569e87d62d`
+  (the multi-architecture index digest, read 2026-12-06; D-15). The image
+  build asserts `rauthy --version` prints `rauthy 0.38.2` and that
   `/usr/local/bin/rauthy` hashes to the per-platform value recorded at
   build.
 - **B-3 (no fork, no patch, no vendored copy).** After this spec the tree
@@ -194,11 +196,11 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   storage-aware `/ready`. Every readiness read rahi makes of Rauthy (the
   supervisor's wait, `serve`'s dependency in 044 B-6, the ops client)
   probes `GET /auth/v1/health`, unauthenticated. The supervisor renders
-  `HEALTH_CHECK_DELAY` as the smallest value Rauthy 0.38.0 accepts, so
+  `HEALTH_CHECK_DELAY` as the smallest value Rauthy 0.38.2 accepts, so
   `/health` does not answer 200 by default during its first thirty
   seconds; the value is measured and recorded at build.
 - **B-9 (Rauthy's environment).** Every variable the supervisor and
-  `first-boot` render is checked against Rauthy 0.38.0's configuration
+  `first-boot` render is checked against Rauthy 0.38.2's configuration
   reference. `DEVICE_GRANT_REFRESH_TOKEN_LIFETIME` is rendered with its
   unit (`"{h}h"`): Rauthy 0.37.2 and 0.38.0 read a duration from the
   environment by its last character and panic on a bare number ("Invalid
@@ -238,7 +240,7 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   it (P-4). `docker/upgrade-live.sh` and the live workflow's upgrade job,
   which start a v0.2.0 cell and cross it with the change under test, are
   removed with it; nothing they exercised exists in this release.
-- **B-13 (N=3).** hiqlite 0.17.0 and Rauthy 0.38.0 allow no rolling
+- **B-13 (N=3).** hiqlite 0.17.0 and Rauthy 0.38.x allow no rolling
   upgrade, and B-10 refuses a patched-era volume in every pod. A split cell
   (044) on this release starts on fresh volumes; `deploy/README.md` states
   it. Rauthy's
@@ -350,10 +352,10 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
     as well as a cluster, which amends 044 D-11's single-voter
     `ImmediateAsync`.
   - The supervisor and `first-boot` render `HQL_LOG_SYNC=immediate` for
-    Rauthy. hiqlite 0.17.0 reads that variable (Rauthy 0.38.0 through its
+    Rauthy. hiqlite 0.17.0 reads that variable (Rauthy 0.38.2 through its
     config's `log_sync`/`HQL_LOG_SYNC`), which closes 044's recorded limit
     that Rauthy's cluster kept `ImmediateAsync` because no release read the
-    setting. Without it Rauthy 0.38.0 would run hiqlite's default,
+    setting. Without it Rauthy 0.38.2 would run hiqlite's default,
     `IntervalMillis(200)`, weaker than the patched build's.
   - Why: rahi's promise is the acknowledged write: a ledgered decision, a
     receipt, a claim. A power loss under `ImmediateAsync` can lose what the
@@ -456,7 +458,7 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   and the workspace builds on the pinned 1.96.0; the move to 1.100.1 is a
   separate 010 change.
 - Re-validating spec 052's premises (Rauthy's handling of a dynamic
-  client's RFC 8707 `resource`) on Rauthy 0.38.0; P-6 orders the two.
+  client's RFC 8707 `resource`) on Rauthy 0.38.2; P-6 orders the two.
 - Telling downstream projects; consumers move with the release notes (039).
 - Carrying any existing volume's data to this release, the production
   `statecraft` cell's included (B-11, D-13).
@@ -689,6 +691,61 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   them back into the `extends` edges section 2 describes, with the
   natures they had (every edge amending, except 039's `CHANGELOG.md`,
   additive). No requirement text changes.
+
+- **D-15 (2026-12-06, owner decision; the pin moves to Rauthy 0.38.2).**
+  The owner, 2026-12-06, verbatim: "yes, re-check 053 against Rauthy
+  0.38.2; I approve everything needed to move us from our patched version
+  to Target upstream hiqlite 0.17.0 and Rauthy 0.38.2 and do a new release
+  based on these." B-2's reference becomes
+  `ghcr.io/sebadob/rauthy:0.38.2@sha256:a26b74e0df2d2f0c831f4c2e206dfc60071fec73deeff1e66d8759569e87d62d`
+  (index digest, read 2026-12-06 with `docker buildx imagetools inspect`;
+  per-platform manifests `linux/amd64` `sha256:f2c181dc...b399` and
+  `linux/arm64` `sha256:1f551796...de874`). The re-check, against upstream
+  `v0.38.0...v0.38.2` and its release notes:
+  - **hiqlite.** Rauthy 0.38.2's `Cargo.lock` resolves `hiqlite`,
+    `hiqlite-wal` and `hiqlite-derive` at `0.17.0`, so B-1 is unchanged
+    and the two stores still run one hiqlite.
+  - **Configuration (B-8, B-9, B-16).** `config.toml` at `v0.38.2` still
+    reads `HEALTH_CHECK_DELAY` (default `30s`), `HQL_LOG_SYNC` and
+    `DEVICE_GRANT_REFRESH_TOKEN_LIFETIME` as a duration. The new
+    `REFRESH_NBF_SKEW_DURATION` and `REFRESH_NBF_SKEW_PERCENT` and
+    `PQC_SIGNATURES_ENABLED` are not rendered; their defaults hold.
+  - **Refresh `nbf` (0.38.1, #2054).** The refresh token's `nbf` moves
+    earlier, to the earlier of `exp - 150s` and `iat + 70%`. rahi renews
+    only once the assertion it minted for the access token's `expires_in`
+    has lapsed (022 B-5, `refresh::renew`), which is after either bound, so
+    no renewal becomes early. The harness's lifetime note (038 D-13) states
+    the old rule and is corrected when the build touches it.
+  - **`invalid_grant` (0.38.1, #2052, #2056).** Rejected refresh and
+    authorization-code grants answer RFC 6749 `invalid_grant`. rahi maps
+    any refused grant to `Error::Unauthorized`, which ends the session
+    (`refresh::ends_the_session`), and parses no error code.
+  - **`email_verified` (0.38.1, #2058).** The claim is set only when the
+    `email` scope is requested or default. Every rahi client requests
+    `openid profile email` (`session::SCOPES`, `native::BASE_SCOPES`), and
+    rahi reads an absent claim as false, so nothing a cell sees changes.
+  - **ML-DSA keys (0.38.1, #2053).** Off by default and never enabled by
+    rahi, so the JWKS carries no `AKP` key rahi's verifier would meet.
+  - **0.38.2 (#2064)** fixes a sponsor-reminder scheduler that sent mail
+    every ten minutes; rahi renders no SMTP, so it changed nothing rahi
+    observes beyond log noise.
+  D-2, D-3, D-6 and D-7 were measured on hiqlite 0.17.0, which 0.38.2
+  still uses, and stand. D-4's hop evidence named 0.38.0 and is history
+  under D-13. The image's binary hash per platform is recorded at build
+  (B-2), as for 0.38.0. Spec 054's page policy rests on what Rauthy sends
+  (054 D-1); 054 AC-2's live page check runs against this pin on the
+  building pull request.
+
+- **D-16 (2026-12-06, owner ratification).** On the same instruction
+  (D-15) and the owner's "I authorize you to proceed with whatever is
+  required to release version 0.9.0 as soon as possible and for it to be
+  completly based on Rauthy 0.38.2, built on hiqlite 0.17.0", this spec
+  moves from `draft` to `approved`. As D-14 required, the approving change
+  turns its `references` edges back into the `extends` edges section 2
+  describes, with their natures (every edge amending, except 039's
+  `CHANGELOG.md`, additive). The approval itself is the owner's
+  `statecraft-review-exception` approval on this change's run; this entry
+  records the instruction, it does not substitute for that approval.
 
 ### 7.1 Proposals for the owner (2026-11-30)
 
