@@ -677,6 +677,24 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   lands as one pull request and the tag names its squash merge (D-18). No
   GitHub Release object is created.
 
+- **D-24 (2026-12-06, release coordination under B-1 and B-2; 0.8.0).**
+  The owner's request of 2026-12-06 ("Prepare release Rahi 0.8.0 prepare
+  the bump pull request") is taken as the grant to prepare the release
+  pull request; the tag and publication wait on the owner's separate
+  authorization once the pull request has merged green. 0.8.0 carries
+  spec 044 complete (D-14's `Parallel` start and node-1-only backup-admin
+  provisioning), spec 051 and spec 054 built at `implementation:
+  in-progress` (each has a consumer criterion, AC-3, that only a cell on
+  this release can discharge), 040 D-8's snippet-free ingress closure,
+  010 D-10's toolchain 1.100.1, and the lockfile and advisory fixes since
+  v0.7.1. The version is 0.8.0, a minor bump: `rahi_idp`, `rahi_edge` and
+  `rahi_cli` gain public items, and two HTTP answers change (an anonymous
+  bearer-route write is `401` where it was `403`, and a Rauthy page keeps
+  its own policy), which B-1 allows only at a minor bump. `deploy/k8s`
+  and `deploy/n3-split` move to `newTag: 0.8.0`. The release lands as one
+  pull request and the tag names its squash merge (D-18). No GitHub
+  Release object is created.
+
 ## Verification
 
 ```verify:cli

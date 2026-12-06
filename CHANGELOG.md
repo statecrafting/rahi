@@ -10,6 +10,70 @@ Every chassis crate carries one version, and a release is an annotated tag
 `vX.Y.Z` on a `main` commit whose `make ci` passed. Pre-1.0, a minor bump may
 change the consumer contract and a patch bump may not.
 
+## 0.8.0, release candidate 2026-12-06
+
+Every change since `v0.7.1`. All nine chassis crates move together. It is a
+minor bump under 039 B-1: two HTTP answers change (an anonymous write on a
+bearer route, and the policy of a Rauthy page), and `rahi_idp`,
+`rahi_edge` and `rahi_cli` gain public items. A cell that calls only
+`rahi_cli::run` needs no code change. The hiqlite pin is unchanged,
+`0.15.0-patched.3`, and the pinned Rauthy is unchanged.
+
+- **An anonymous bearer-route write is challenged, not refused (spec
+  051).** An unsafe request on a declared bearer route that carries no
+  session cookie is now exempt from the CSRF check, so it reaches the
+  authentication layers and is answered `401` with the RFC 9728
+  `WWW-Authenticate` challenge instead of `403 {"error":"csrf"}`. This is
+  the first request of every MCP client. A request with a session cookie
+  is checked as before. New public items: `rahi_idp::bearer::csrf_exempt`,
+  `rahi_cli::serve::csrf_exemption` and
+  `rahi_cli::serve::with_identity_layers`. AC-3, an MCP client's run
+  against a cell on this release, is still to be recorded.
+- **Rauthy's pages keep their own policy (spec 054).** The edge's header
+  layer replaced Rauthy's `Content-Security-Policy` with `default-src
+  'self'; frame-ancestors 'none'`, which refuses the inline script every
+  Rauthy page carries, so the login, admin, account and device pages
+  rendered blank in a browser and no person could sign in on a deployed
+  cell. The composer now mounts the proxy with
+  `rahi_edge::EdgeBuilder::mount_identity_provider`: an answer from that
+  mount that brings a policy keeps it, and the edge appends
+  `frame-ancestors 'none'`
+  (`rahi_edge::middleware::security_headers::PROVIDER_FRAME_POLICY`) as a
+  further policy. Every other answer keeps the fixed floor, and an app
+  route cannot bring its own policy. AC-3, a browser login on a deployed
+  cell on this release, is still to be recorded.
+- **The split N=3 overlay starts both StatefulSets in `Parallel` (spec
+  044 D-14).** Under `OrderedReady` neither StatefulSet recovered from a
+  full stop. `scripts/k8s-validate.sh` refuses any other policy, and only
+  node 1 provisions spec 037's backup admin, so two replicas cannot
+  interleave it. 044 is complete on AC-3 and AC-4 evidence from v0.7.1 (044
+  D-16, `docs/design/evidence/044-qualification/`).
+- **`/metrics` and `/binding` are closed without a `server-snippet` (spec
+  040 D-8).** ingress-nginx 1.9 and later refuse snippet annotations, so
+  both `deploy/k8s` and `deploy/n3-split` now carry a second Ingress,
+  `rahi-edge-closed`, that denies both paths as `Exact`. They answer `403`
+  from outside the cluster where they answered `404`.
+- **Toolchain.** The pinned toolchain and the image's build toolchain move
+  to Rust 1.100.1 (spec 010 D-10). `rust-version` stays 1.96.
+- **Dependencies and advisories.** `nix` 0.32; lockfile moves for
+  `rustls-webpki`, `webpki-root-certs`, `tokio`, `url`, `quinn-udp`,
+  `rustix`, `curve25519-dalek` 5.1.0, `opentelemetry_sdk` and
+  `opentelemetry-otlp` 0.33.1, and `pin-project-lite` off a yanked
+  release. RUSTSEC-2026-0382, -0383, -0386, -0538, -0592 and the 5.x copy
+  of -0620 are fixed. Three are dated ignores in `deny.toml`:
+  RUSTSEC-2026-0387 and the 4.x copy of -0620, reached only through
+  `age` paths rahi does not use (spec 010 D-8, D-9), and -0459, the
+  bundled SQLite under `hiqlite-patched`'s rusqlite 0.40, which opens only
+  files the cell wrote on its own volume (010 D-9; removed when spec 053
+  moves to hiqlite 0.17.0).
+- **Known limitations.** Those of 0.7.1, with N=3 now evidenced by 044
+  AC-3 and AC-4. Two items stay open from 044 (#168): one replica's
+  terminal store exit after a full stop is undiagnosed, and the node-1
+  provisioning gate has not run on a cluster. A split cell's coherent
+  export and archive identity are spec 050, still a draft. A principal with
+  no email cannot be read back from the session cache (found in 051 D-8,
+  unfixed).
+
 ## 0.7.1, release candidate 2026-10-16
 
 A patch release on 0.7.0. The consumer contract is unchanged: no public
