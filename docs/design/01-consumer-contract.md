@@ -1,11 +1,13 @@
 # The consumer contract, as built
 
-**Current release candidate, 2026-10-16:** 0.7.1 under approved spec 039.
-It carries spec **041** complete and spec **044**'s built half (remote
-identity and the split N=3 overlay, unqualified) on top of 0.6.0, and
-0.7.1 provisions a split cell's backup admin (044 D-13). Section
+**Current release candidate, 2026-12-06:** 0.8.0 under approved spec 039.
+It carries spec **044** complete (the split N=3 overlay, evidenced on
+v0.7.1, with both StatefulSets started in `Parallel`), spec **051**'s
+anonymous bearer challenge and spec **054**'s identity provider page
+policy, both built and awaiting their release-time consumer checks, on top
+of 0.7.1. Section
 2.0 is the current consumer guidance; the dated readings below remain
-historical evidence. The release identity is the annotated `v0.7.1` tag
+historical evidence. The release identity is the annotated `v0.8.0` tag
 once created: it names the tested squash merge
 on `main` (039 B-2, D-18), and
 this document is updated to that commit. A version declaration is not
@@ -78,7 +80,50 @@ nothing in the chassis distributes jobs to workers.
 
 ## 2. Consuming today
 
-### 2.0 The 0.7.1 release and its compatibility boundary
+### 2.0 The 0.8.0 release and its compatibility boundary
+
+All nine inherited chassis versions and internal requirements are 0.8.0.
+It is a minor bump under 039 B-1. Two HTTP answers change. An unsafe
+request on a declared bearer route with no session cookie is no longer
+refused `403 {"error":"csrf"}`: it reaches authentication and, without a
+token, is answered `401` with the RFC 9728 challenge (spec 051), which is
+how an MCP client bootstraps. A Rauthy page under `/auth/*` keeps its own
+`Content-Security-Policy`, with the edge's `frame-ancestors 'none'` added
+as a further policy (spec 054); every other answer keeps the fixed floor.
+New public items: `rahi_idp::bearer::csrf_exempt`,
+`rahi_edge::EdgeBuilder::mount_identity_provider`,
+`rahi_edge::middleware::security_headers::PROVIDER_FRAME_POLICY`,
+`rahi_cli::serve::csrf_exemption` and
+`rahi_cli::serve::with_identity_layers`. A cell that calls only
+`rahi_cli::run` needs no code change. On Kubernetes, both overlays close
+`/metrics` and `/binding` with a second Ingress instead of a
+`server-snippet` (403 where it was 404, 040 D-8), and the split overlay
+starts both StatefulSets in `Parallel` with only node 1 provisioning the
+backup admin (044 D-14). The toolchain pin is Rust 1.100.1;
+`rust-version` stays 1.96. The full list is in
+[CHANGELOG.md](../../CHANGELOG.md#080-release-candidate-2026-12-06).
+
+Once `consumer-registry` passes for the tag, the registry stanza is:
+
+```toml
+[dependencies]
+rahi-cli    = "=0.8.0"
+rahi-edge   = "=0.8.0"
+rahi-idp    = "=0.8.0"
+rahi-kernel = "=0.8.0"
+rahi-ledger = "=0.8.0"
+rahi-ops    = "=0.8.0"
+rahi-store  = "=0.8.0"
+rahi-types  = "=0.8.0"
+
+[dev-dependencies]
+rahi-harness = "=0.8.0"
+```
+
+The hiqlite pin and the limits of sections 2.0-0.7.1, 2.0-0.6.0 and
+2.0-0.5.0 below are unchanged.
+
+### 2.0-0.7.1 The 0.7.1 release and its compatibility boundary (historical)
 
 All nine inherited chassis versions and internal requirements are 0.7.1.
 0.7.1 is a patch on 0.7.0 and changes no part of the consumer contract: a
