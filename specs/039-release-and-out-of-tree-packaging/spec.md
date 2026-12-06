@@ -682,8 +682,9 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   the bump pull request") is taken as the grant to prepare the release
   pull request; the tag and publication wait on the owner's separate
   authorization once the pull request has merged green. 0.8.0 carries
-  spec 044 complete (D-14's `Parallel` start and node-1-only backup-admin
-  provisioning), spec 051 and spec 054 built at `implementation:
+  spec 044 complete (flipped on `main` by #167, `b510259`, after v0.7.1:
+  044 D-14's `Parallel` start and node-1-only backup-admin provisioning,
+  on 044 D-16's AC-3 and AC-4 evidence), spec 051 and spec 054 built at `implementation:
   in-progress` (each has a consumer criterion, AC-3, that only a cell on
   this release can discharge), 040 D-8's snippet-free ingress closure,
   010 D-10's toolchain 1.100.1, and the lockfile and advisory fixes since

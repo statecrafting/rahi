@@ -46,8 +46,9 @@ bearer route, and the policy of a Rauthy page), and `rahi_idp`,
   044 D-14).** Under `OrderedReady` neither StatefulSet recovered from a
   full stop. `scripts/k8s-validate.sh` refuses any other policy, and only
   node 1 provisions spec 037's backup admin, so two replicas cannot
-  interleave it. 044 is complete on AC-3 and AC-4 evidence from v0.7.1 (044
-  D-16, `docs/design/evidence/044-qualification/`).
+  interleave it. 044 was flipped to `complete` on `main` by #167 after
+  v0.7.1 was tagged, on AC-3 and AC-4 evidence from v0.7.1 (044 D-16,
+  `docs/design/evidence/044-qualification/`).
 - **`/metrics` and `/binding` are closed without a `server-snippet` (spec
   040 D-8).** ingress-nginx 1.9 and later refuse snippet annotations, so
   both `deploy/k8s` and `deploy/n3-split` now carry a second Ingress,

@@ -22,7 +22,8 @@ the code it specifies. Spec ordinals are the build order, and each spec is
 bounded to one driven session's territory. Specs 036 to 049 are
 `implementation: complete`, spec 043 with the owner's waivers recorded in
 its D-36, and spec 044 (the split N=3 composition) on its qualification
-evidence from v0.7.1. Specs 051 and 054 are built and `implementation:
+evidence from v0.7.1 (flipped to `complete` on `main` by #167, `b510259`,
+after v0.7.1 was tagged). Specs 051 and 054 are built and `implementation:
 in-progress`, each waiting on a consumer check run against this release.
 The split cell's coherent export and archive identity are spec 050, a
 draft.
