@@ -913,9 +913,11 @@ impl Assembly {
             edge = edge.static_slot(dir.clone());
         }
         if let Some(identity) = identity {
+            // Spec 054 B-1: the proxy is mounted as the identity provider's,
+            // so rauthy's pages keep the policy that admits their own inline
+            // script; nothing else this composer mounts is.
             edge = edge
-                .mount("/", identity.proxy)
-                .expose(Route::new(AUTH_PREFIX, RouteClass::Proxy))
+                .mount_identity_provider(AUTH_PREFIX, identity.proxy)
                 .mount_public(SESSION_PREFIX, identity.sessions)
                 .mount("/", identity.revoke)
                 .mount("/", identity.resource)
