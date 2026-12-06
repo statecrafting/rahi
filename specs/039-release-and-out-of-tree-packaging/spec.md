@@ -699,7 +699,7 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
 - **D-25 (2026-12-06, release coordination under B-1 and B-2; 0.9.0
   opens).** The owner's instruction of 2026-12-06 authorizes "whatever is
   required to release version 0.9.0 as soon as possible and for it to be
-  completly based on Rauthy 0.38.2, built on hiqlite 0.17.0", the tag and
+  completly [sic] based on Rauthy 0.38.2, built on hiqlite 0.17.0", the tag and
   publication included. This pull request opens the cycle on a quiet
   `main`: all nine versions and internal requirements move to 0.9.0 and
   nothing else. 0.9.0 is a minor bump under B-1: spec 053 replaces
