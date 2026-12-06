@@ -100,10 +100,10 @@
       "Verification"
     ],
     "specPath": "specs/054-identity-provider-page-policy/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Spec 020 B-3 sets one Content-Security-Policy, default-src 'self'; frame-ancestors 'none', on every answer and overwrites whatever the inner service sent (FR-003). The rauthy proxy (021 B-2) is inside that layer, so rauthy's own pages lose their policy and gain one that refuses their inline script and style: the admin UI, the account page, the device page and the OIDC login page all render blank, and nobody can sign in through a browser on a deployed cell. This spec lets the composer mount the proxy as the identity provider's, the edge marks that mount's answers with a type no other crate can construct, and such an answer keeps the policy the provider sent with the edge's frame-ancestors 'none' appended as a further policy. An app route that sets its own policy is overwritten exactly as before.\n",
     "title": "Identity provider page policy: an answer from the identity provider's proxy mount keeps the Content-Security-Policy the provider sent, with the edge's frame-ancestors 'none' enforced beside it, so rauthy's pages run their own inline script; every other answer keeps the fixed floor"
   },
-  "shardHash": "a75b345518e5c47e7e13e4ca4b1cdc04addcff4a3b71c7c03ff15d958a041fbb",
+  "shardHash": "ce501534cde6dadd3a6c9a4770a6ddb0fa6f4f3626f07d75b32798b83016ef3b",
   "specVersion": "1.11.0"
 }

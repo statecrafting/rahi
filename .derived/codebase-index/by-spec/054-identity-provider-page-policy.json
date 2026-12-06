@@ -122,8 +122,8 @@
       }
     ],
     "specId": "054-identity-provider-page-policy",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "a75b345518e5c47e7e13e4ca4b1cdc04addcff4a3b71c7c03ff15d958a041fbb"
+  "shardHash": "ce501534cde6dadd3a6c9a4770a6ddb0fa6f4f3626f07d75b32798b83016ef3b"
 }
