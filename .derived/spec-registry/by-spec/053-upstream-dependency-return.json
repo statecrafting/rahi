@@ -46,6 +46,264 @@
         "path": "crates/rahi-cli/tests/unclean_stop.rs"
       }
     ],
+    "extends": [
+      {
+        "nature": "amending",
+        "spec": "010-workspace-and-core-types",
+        "unit": {
+          "kind": "file",
+          "path": "Cargo.toml"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "010-workspace-and-core-types",
+        "unit": {
+          "kind": "file",
+          "path": "deny.toml"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "011-store-hiqlite",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/store.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "011-store-hiqlite",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/error.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "011-store-hiqlite",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/query.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "011-store-hiqlite",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/Cargo.toml"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "012-store-coordination",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/notify.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "012-store-coordination",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/lock.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "012-store-coordination",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/tests/lock.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "045-store-receipts-and-work-claims",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/tests/receipt_recovery.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "048-store-clean-shutdown",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/lifecycle.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "048-store-clean-shutdown",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/tests/lifecycle.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "043-patched-dependency-adoption",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/tests/stop_outcome.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "043-patched-dependency-adoption",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/tests/terminal.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/src/lib.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/src/serve.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/rauthy_api.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "031-single-container-packaging",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/supervise.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "031-single-container-packaging",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/rauthy_env.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "031-single-container-packaging",
+        "unit": {
+          "kind": "file",
+          "path": "docker/Dockerfile"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "039-release-and-out-of-tree-packaging",
+        "unit": {
+          "kind": "file",
+          "path": "docker/runtime.Dockerfile"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "039-release-and-out-of-tree-packaging",
+        "unit": {
+          "kind": "file",
+          "path": "CHANGELOG.md"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "040-runtime-identity-and-binding-surface",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/binding.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "040-runtime-identity-and-binding-surface",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/tests/binding.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "043-patched-dependency-adoption",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/cell_lock.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "043-patched-dependency-adoption",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/upgrade.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "043-patched-dependency-adoption",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/tests/upgrade.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "043-patched-dependency-adoption",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/tests/dependency_identity.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "043-patched-dependency-adoption",
+        "unit": {
+          "kind": "file",
+          "path": "docker/upgrade-live.sh"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "037-identity-recovery-and-live-proof",
+        "unit": {
+          "kind": "file",
+          "path": ".github/workflows/live.yml"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "044-n3-split-composition",
+        "unit": {
+          "kind": "file",
+          "path": "deploy/n3-split/"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "032-cluster-topology",
+        "unit": {
+          "kind": "file",
+          "path": "deploy/README.md"
+        }
+      }
+    ],
     "extraFrontmatter": {
       "wave": 3
     },
@@ -66,248 +324,24 @@
           "kind": "directory",
           "path": "docs/design/evidence/053-probes"
         }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "Cargo.toml"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "deny.toml"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-store/src/store.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-store/src/error.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-store/src/query.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-store/Cargo.toml"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-store/src/notify.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-store/src/lock.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-store/tests/lock.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-store/tests/receipt_recovery.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-store/src/lifecycle.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-store/tests/lifecycle.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-cli/tests/stop_outcome.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-cli/tests/terminal.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-cli/src/lib.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-cli/src/serve.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-ops/src/rauthy_api.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-ops/src/supervise.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-ops/src/rauthy_env.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "docker/Dockerfile"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "docker/runtime.Dockerfile"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "CHANGELOG.md"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-ops/src/binding.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-cli/tests/binding.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-ops/src/cell_lock.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-ops/src/upgrade.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-ops/tests/upgrade.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-store/tests/dependency_identity.rs"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "docker/upgrade-live.sh"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": ".github/workflows/live.yml"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "directory",
-          "path": "deploy/n3-split"
-        }
-      },
-      {
-        "role": "context",
-        "unit": {
-          "kind": "file",
-          "path": "deploy/README.md"
-        }
       }
     ],
     "risk": "critical",
     "sectionDigests": {
-      "053-upstream-dependency-return": "4dadb0ee21eda7e3d02fb939a837862f286a53781c44e47c7a70ac9c6140c5c0",
-      "1-purpose": "af3d878bec2066f779472d6570e878647d0bb8a3e6ad3e61f25ba3a51112fc51",
+      "053-upstream-dependency-return": "a177cd834e227cf1b58eae91b0bf34a9cc77ce49378fb15b3723b562b04d3a26",
+      "1-purpose": "caa77c90d994d2c12a3402089ee33348dfb3e6c1f1babe999d5d6f86a7d85df6",
       "2-territory": "3b4d3f74a1a3914562131e99c2211d438ce4ab443a2ca8c75c80334145954772",
-      "3-behavior": "7ce94b95154b456b95b915088d112e9d52ba3458844b18e194701272d5a48e48",
+      "3-behavior": "46e12b48e0cb70c5049ef46df2c61134d30372d242d337f25b5d8d67e7b95749",
       "4-functional-requirements": "4e0d89f9699598dbb770c8a6d2d79effc04c3e2e515d280d071f557b44f2140f",
       "5-acceptance-criteria": "6a14043b81c44592c6dd046ccad7528070cea38b7f0872eece3223e6d5ace120",
-      "6-out-of-scope": "95655a1ae9d7492220f7da0ebb2b3705669b27b2c9b9143bb74765443e408f06",
+      "6-out-of-scope": "0c85329b911a24f4aa03e24fcf3f7eea62f737899c76c2e9bfaafe35b36ad109",
       "7-1-proposals-for-the-owner-2026-11-30": "81895a5902c6fe5b66abf69507a65a2230e2f06bd724a2f05240674e7f4a4406",
-      "7-resolved-decisions": "8055ecec762ea59ef2abdd43b5c8f17dd05a414e593ddf9ebcbe25422eff78bd",
-      "a-patched-era-volume": "304dcd2c4d8809212bdfaf89a8a6c17fd4afa20b0f61b4bc3e1e13fe7ebf7757",
-      "adapting-to-the-upstream-apis": "6e04cb995c3b30f50b12f8a622bb553a156bd15822dd8080c457d754af2dad05",
-      "identities": "53bcf3fb77a58bcfa9204afd7c22452bcf851719bb976a942a2a60edf5264a1a",
+      "7-resolved-decisions": "c0710d6d2524b3f3d56a7a2d24f69f672058a31e1a244c67e39b8950d2186d5c",
+      "a-patched-era-volume": "8f29a9778cda9bb1b179bed898d25f58411baffcace6e7324be86516580a6531",
+      "adapting-to-the-upstream-apis": "562c01fa3a37c8da96803212a3a1aca0be208364d2a12e50340e3da598912dd4",
+      "identities": "a4020a48718bb4b234a63f9aaf94b861a28706b0c39c4248c80347ce0c501356",
       "leases": "5df0eca5454c717493c384a2c553847e6ef0d02be93f856c08bc7aca0e6499cc",
-      "log-durability": "9525cfd877955eaf54086b396d4990eeb2757b23cc0a3d2fd77ec276ae169e51",
+      "log-durability": "b2a5270860de155c948e1a6dad5842d01a562df350fa8e620fc3a216373bb707",
       "unclean-stop": "ff3f9a6c3967aaea5da58379fdaff78c726e32cf3e10919c32451afe94177a74",
       "verification": "c179d2ac285330de1b29459eb43a5d0400e9bbb4fdc3852865ef46e6250fbfea"
     },
@@ -330,10 +364,10 @@
       "Verification"
     ],
     "specPath": "specs/053-upstream-dependency-return/spec.md",
-    "status": "draft",
-    "summary": "Spec 043 D-1 suspended 011 B-6 (\"the released crate from the registry, never a fork or a patch\") for two downstream artifacts, hiqlite-patched 0.15.0-patched.3 and rauthy-patched 0.36.2-patched.3, because the repairs rahi needed were unreleased upstream. On 2026-11-30 upstream published hiqlite 0.17.0 to crates.io and Rauthy v0.38.0 (built on it), carrying the lock-handler fix, the startup-replay gate and the replay-done probes the forks existed for. This spec ends the exception: it pins exactly those two upstream releases, removes every fork reference, patch section and vendored copy, and adapts the chassis to the upstream APIs that changed. It carries no crossing: the owner retired compatibility with the volumes the patched builds wrote (D-13), so this release starts only on a fresh volume or one it wrote itself, and refuses a patched-era volume before it opens any store or starts Rauthy. It also states what upstream changed underneath the chassis: a node that stops without a shutdown is refused until an operator recovers it (B-14), a lease's server-side expiry now follows its holder's heartbeat, which rahi bounds with a holder-side deadline (B-15), and every acknowledged write's log entry is on disk before the answer, in both stores (B-16).\n",
-    "title": "Upstream dependency return: the cell builds on the registry release of upstream hiqlite 0.17.0 and runs the upstream Rauthy 0.38.0 image, with no fork, patch section or vendored copy left in the tree, and refuses a volume a patched-dependency release wrote instead of crossing it"
+    "status": "approved",
+    "summary": "Spec 043 D-1 suspended 011 B-6 (\"the released crate from the registry, never a fork or a patch\") for two downstream artifacts, hiqlite-patched 0.15.0-patched.3 and rauthy-patched 0.36.2-patched.3, because the repairs rahi needed were unreleased upstream. On 2026-11-30 upstream published hiqlite 0.17.0 to crates.io and Rauthy v0.38.0 (built on it), carrying the lock-handler fix, the startup-replay gate and the replay-done probes the forks existed for; Rauthy v0.38.2 (2026-12-06), still on hiqlite 0.17.0, is the patch level this spec pins (D-15). This spec ends the exception: it pins exactly hiqlite 0.17.0 and Rauthy 0.38.2, removes every fork reference, patch section and vendored copy, and adapts the chassis to the upstream APIs that changed. It carries no crossing: the owner retired compatibility with the volumes the patched builds wrote (D-13), so this release starts only on a fresh volume or one it wrote itself, and refuses a patched-era volume before it opens any store or starts Rauthy. It also states what upstream changed underneath the chassis: a node that stops without a shutdown is refused until an operator recovers it (B-14), a lease's server-side expiry now follows its holder's heartbeat, which rahi bounds with a holder-side deadline (B-15), and every acknowledged write's log entry is on disk before the answer, in both stores (B-16).\n",
+    "title": "Upstream dependency return: the cell builds on the registry release of upstream hiqlite 0.17.0 and runs the upstream Rauthy 0.38.2 image, with no fork, patch section or vendored copy left in the tree, and refuses a volume a patched-dependency release wrote instead of crossing it"
   },
-  "shardHash": "961d7897d339a3e2c9702da0f04ee7de03ec38109ce9f482a6de44e31a443a2f",
+  "shardHash": "c2c60c51a32265d48c4e1fd8610570c98a03c575243ccdd37ce5c0d32373f759",
   "specVersion": "1.11.0"
 }
