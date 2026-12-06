@@ -368,6 +368,156 @@ async fn plain_http_sends_no_transport_security() {
     cell.stop().await;
 }
 
+// ------------------------------------- the identity provider's policy (054)
+
+/// The policy the pinned rauthy sends on its HTML pages (spec 054 D-1): it
+/// forbids framing and plugins in the header and governs scripts and styles
+/// from the page's own `<meta>` policy.
+const RAUTHY_POLICY: &str = "frame-ancestors 'none'; object-src 'none';";
+
+/// A stand-in for the proxy: one page that brings its own policy, as
+/// rauthy's do, and one answer that brings none.
+fn provider() -> Router {
+    Router::new()
+        .route(
+            "/auth/v1/admin",
+            get(|| async {
+                (
+                    [(header::CONTENT_SECURITY_POLICY, RAUTHY_POLICY)],
+                    "<script>boot()</script>",
+                )
+            }),
+        )
+        .route("/auth/v1/health", get(|| async { "ok" }))
+}
+
+/// An app route that tries to set its own, looser policy.
+fn loosening() -> Router {
+    Router::new().route(
+        "/page",
+        get(|| async {
+            (
+                [(
+                    header::CONTENT_SECURITY_POLICY,
+                    "script-src 'unsafe-inline' *",
+                )],
+                "<script>anything()</script>",
+            )
+        }),
+    )
+}
+
+/// Every `Content-Security-Policy` value of `answer`, in order.
+fn policies(answer: &Answer) -> Vec<&str> {
+    answer
+        .headers
+        .get_all(header::CONTENT_SECURITY_POLICY)
+        .iter()
+        .map(|value| value.to_str().expect("a policy is ASCII"))
+        .collect()
+}
+
+/// B-2: the provider's page keeps its own policy, and the edge's framing
+/// rule is enforced beside it as the last policy; the rest of the floor is
+/// set as on any answer.
+#[tokio::test]
+async fn the_provider_keeps_its_policy_and_is_still_framed_by_nobody() {
+    let cell = boot("https://cell.example.com").await;
+    let router = Edge::builder(cell.state.clone())
+        .mount("/api", loosening())
+        .mount_identity_provider("/auth", provider())
+        .build();
+
+    let page = send(&router, get_request("/auth/v1/admin")).await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.body);
+    assert_eq!(
+        policies(&page),
+        [RAUTHY_POLICY, headers::PROVIDER_FRAME_POLICY],
+        "the provider's policy stands and frame-ancestors 'none' ends the set"
+    );
+    assert_eq!(
+        page.header(header::X_CONTENT_TYPE_OPTIONS.as_str()),
+        Some(headers::CONTENT_TYPE_OPTIONS)
+    );
+    assert_eq!(
+        page.header(header::REFERRER_POLICY.as_str()),
+        Some(headers::REFERRER_POLICY)
+    );
+    assert_eq!(
+        page.header("permissions-policy"),
+        Some(headers::PERMISSIONS_POLICY)
+    );
+    assert_eq!(
+        page.header(header::STRICT_TRANSPORT_SECURITY.as_str()),
+        Some(headers::STRICT_TRANSPORT_SECURITY)
+    );
+
+    cell.stop().await;
+}
+
+/// B-3: an app route that sets its own policy is still overwritten, even
+/// in a router that also mounts the provider.
+#[tokio::test]
+async fn an_app_route_cannot_bring_its_own_policy() {
+    let cell = boot("https://cell.example.com").await;
+    let router = Edge::builder(cell.state.clone())
+        .mount("/api", loosening())
+        .mount_identity_provider("/auth", provider())
+        .build();
+
+    let page = send(&router, get_request("/api/page")).await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.body);
+    assert_eq!(policies(&page), [headers::CONTENT_SECURITY_POLICY]);
+    assert_security_headers(&page, true, "an app page with its own policy");
+
+    // Mounted the ordinary way, the same stand-in is an app route too.
+    let plain = Edge::builder(cell.state.clone())
+        .mount("/", provider())
+        .build();
+    let page = send(&plain, get_request("/auth/v1/admin")).await;
+    assert_eq!(policies(&page), [headers::CONTENT_SECURITY_POLICY]);
+
+    cell.stop().await;
+}
+
+/// B-2: a provider answer that brings no policy gets the floor, and so does
+/// an answer the edge produced under the provider's subtree.
+#[tokio::test]
+async fn a_provider_answer_without_a_policy_gets_the_floor() {
+    let cell = boot("http://localhost:8080").await;
+    let router = Edge::builder(cell.state.clone())
+        .mount_identity_provider("/auth", provider())
+        .build();
+
+    let health = send(&router, get_request("/auth/v1/health")).await;
+    assert_eq!(health.status, StatusCode::OK, "{}", health.body);
+    assert_eq!(policies(&health), [headers::CONTENT_SECURITY_POLICY]);
+    assert_security_headers(&health, false, "a provider answer with no policy");
+
+    let missing = send(&router, get_request("/auth/v1/nothing-here")).await;
+    assert_eq!(missing.status, StatusCode::NOT_FOUND);
+    assert_eq!(policies(&missing), [headers::CONTENT_SECURITY_POLICY]);
+
+    cell.stop().await;
+}
+
+/// B-1: the provider's mount is named in the exposure table as the proxy.
+#[tokio::test]
+async fn the_provider_mount_is_exposed_as_the_proxy() {
+    let cell = boot("http://localhost:8080").await;
+    let table = Edge::builder(cell.state.clone())
+        .mount_identity_provider("/auth", provider())
+        .exposure();
+    let rendered = table.render();
+    assert!(
+        rendered
+            .lines()
+            .any(|line| line.contains("/auth") && line.contains("Proxy")),
+        "{rendered}"
+    );
+    cell.stop().await;
+}
+
 // ------------------------------------------------------------- static slot
 
 /// B-7: hashed assets are immutable, `index.html` is not, and an unknown path

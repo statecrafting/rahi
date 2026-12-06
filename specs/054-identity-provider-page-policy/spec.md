@@ -6,7 +6,7 @@ kind: feature
 domain: edge
 created: "2026-12-05"
 authors: ["Bartek Kus"]
-implementation: pending
+implementation: in-progress
 risk: high
 wave: 3
 depends_on:
@@ -223,6 +223,14 @@ the floor, not this spec. Upstream rauthy changes.
   touching `crates/` or `apps/` triggers. Locally on macOS the check is
   skipped with the rest of the rauthy-gated path; D-1's measurement and
   FR-003's unit test stand in for it until that run.
+
+## Status
+
+- **2026-12-05 (in-progress).** AC-1 passes locally. FR-003's unit test
+  passes locally, and the e2e runs with its rauthy path skipped (no Linux
+  rauthy on the build host, D-5). AC-2 waits on the `live` workflow's run on
+  the pull request, and AC-3 on a release and a browser login on a deployed
+  cell; the flip to `complete` follows AC-3's recorded run.
 
 ## Verification
 

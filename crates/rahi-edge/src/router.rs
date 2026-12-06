@@ -13,7 +13,7 @@
 use std::path::PathBuf;
 
 use axum::Router;
-use axum::middleware::{from_fn, from_fn_with_state};
+use axum::middleware::{from_fn, from_fn_with_state, map_response};
 use rahi_types::Error;
 
 use crate::client_identity;
@@ -145,6 +145,24 @@ impl EdgeBuilder {
     #[must_use]
     pub fn mount_public(self, prefix: &str, router: Router) -> Self {
         self.mount_as(prefix, router, RouteClass::Public)
+    }
+
+    /// Mount the identity provider's proxy (spec 054 B-1).
+    ///
+    /// `router` carries its own full paths and merges at the root, as the
+    /// proxy always has; `path` is the subtree it serves, named in the
+    /// exposure table as [`RouteClass::Proxy`]. The edge marks every answer
+    /// one of `router`'s routes produces, and only those: such an answer
+    /// keeps the `Content-Security-Policy` it brought, with the edge's
+    /// `frame-ancestors 'none'` enforced beside it, and every other header
+    /// of the floor is set as on any answer. An answer the edge's own layers
+    /// produce on the way (a limiter or CSRF refusal) is not marked and gets
+    /// the whole floor.
+    #[must_use]
+    pub fn mount_identity_provider(self, path: &str, router: Router) -> Self {
+        let marked = router.route_layer(map_response(security_headers::mark_provider_answer));
+        self.mount("/", marked)
+            .expose(Route::new(path, RouteClass::Proxy))
     }
 
     /// Mount `router` under `prefix` behind the operator role gate

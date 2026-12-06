@@ -128,6 +128,27 @@ async fn the_cell_end_to_end() {
     let mut decision: Option<String> = None;
     let mut alice_sub: Option<String> = None;
     if with_rauthy {
+        // Spec 054 AC-2: rauthy's own pages, as the cell's edge serves them,
+        // carry a policy set that admits their own inline script and style,
+        // and still forbid framing. Read on a client of its own, so the
+        // login cookie it is handed is not the one alice's login uses.
+        let browser = cell.client();
+        let login = browser.get("/session/login").await.unwrap();
+        let authorize = login
+            .headers()
+            .get("location")
+            .and_then(|v| v.to_str().ok())
+            .expect("the login start redirects to rauthy")
+            .to_owned();
+        let authorize = authorize
+            .find("/auth/")
+            .and_then(|at| authorize.get(at..))
+            .expect("the authorize URL is under the cell's /auth")
+            .to_owned();
+        for page in ["/auth/v1/admin", "/auth/v1/account", authorize.as_str()] {
+            assert_page_admits_its_own_inline_code(&browser, page).await;
+        }
+
         let user = alice.clone();
         cell.login_as(&client, &user).await.expect("alice logs in");
         // Her `sub` as rauthy holds it, which is the only principal id the
@@ -682,4 +703,180 @@ async fn count_notes(data_dir: &Path, cell_env: &[(String, String)]) -> i64 {
         .unwrap();
     store.shutdown().await.unwrap();
     rows.first().map_or(0, |c| c.n)
+}
+
+/// Fetch `path` as a browser would and assert that every policy the page is
+/// under, the response's `Content-Security-Policy` values and the page's own
+/// `<meta http-equiv>` ones, admits each inline script and any inline style
+/// the page carries, and that one of the header's policies forbids framing
+/// (spec 054 AC-2).
+async fn assert_page_admits_its_own_inline_code(client: &rahi_harness::Client, path: &str) {
+    let answer = client.get(path).await.unwrap();
+    assert_eq!(answer.status(), StatusCode::OK, "GET {path}");
+    let mut header_policies: Vec<String> = Vec::new();
+    for value in answer.headers().get_all("content-security-policy") {
+        let value = value.to_str().expect("a policy is ASCII");
+        header_policies.extend(value.split(',').map(|p| p.trim().to_owned()));
+    }
+    let page = answer.text().await.unwrap();
+    assert!(
+        header_policies
+            .iter()
+            .any(|policy| directive(policy, "frame-ancestors") == Some(vec!["'none'".to_owned()])),
+        "GET {path}: no policy forbids framing: {header_policies:?}"
+    );
+    let mut policies = header_policies.clone();
+    policies.extend(meta_policies(&page));
+
+    let scripts = inline_scripts(&page);
+    assert!(
+        !scripts.is_empty(),
+        "GET {path}: the page carries no inline script, so this check would prove nothing"
+    );
+    let styled = page.contains("<style") || page.contains(" style=\"");
+    for policy in &policies {
+        for script in &scripts {
+            assert!(
+                admits_inline(policy, "script-src", Some(script)),
+                "GET {path}: the policy `{policy}` refuses the page's inline script"
+            );
+        }
+        if styled {
+            assert!(
+                admits_inline(policy, "style-src", None),
+                "GET {path}: the policy `{policy}` refuses the page's inline style"
+            );
+        }
+    }
+}
+
+/// The sources of `name` in `policy`, or `None` when it has no such
+/// directive.
+fn directive(policy: &str, name: &str) -> Option<Vec<String>> {
+    policy.split(';').find_map(|part| {
+        let mut words = part.split_whitespace();
+        (words.next()?.eq_ignore_ascii_case(name)).then(|| words.map(str::to_owned).collect())
+    })
+}
+
+/// Whether `policy` lets inline code run under `kind` (`script-src` or
+/// `style-src`, falling back to `default-src` as a browser does). A hash
+/// source admits `body` when it is that body's sha256; `'unsafe-inline'`
+/// admits anything only when no hash or nonce source is listed beside it.
+fn admits_inline(policy: &str, kind: &str, body: Option<&str>) -> bool {
+    let Some(sources) = directive(policy, kind).or_else(|| directive(policy, "default-src")) else {
+        return true;
+    };
+    let hashed_or_nonced = sources
+        .iter()
+        .any(|s| s.starts_with("'sha") || s.starts_with("'nonce-"));
+    if let Some(body) = body {
+        let hash = format!(
+            "'sha256-{}'",
+            base64(&hex_bytes(&rahi_ops::archive::sha256_hex(body.as_bytes())))
+        );
+        if sources.contains(&hash) {
+            return true;
+        }
+    }
+    !hashed_or_nonced && sources.iter().any(|s| s == "'unsafe-inline'")
+}
+
+/// The `content` of every `<meta http-equiv="content-security-policy">`.
+fn meta_policies(page: &str) -> Vec<String> {
+    const OPEN: &str = "<meta http-equiv=\"content-security-policy\" content=\"";
+    page.match_indices(OPEN)
+        .filter_map(|(at, _)| {
+            let rest = page.get(at + OPEN.len()..)?;
+            rest.split('"').next().map(str::to_owned)
+        })
+        .collect()
+}
+
+/// The body of every `<script>` element without a `src` attribute.
+fn inline_scripts(page: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = page;
+    while let Some(at) = rest.find("<script") {
+        let Some(tag_end) = rest.get(at..).and_then(|r| r.find('>')) else {
+            break;
+        };
+        let tag = &rest[at..at + tag_end];
+        let body_start = at + tag_end + 1;
+        let Some(len) = rest.get(body_start..).and_then(|r| r.find("</script>")) else {
+            break;
+        };
+        if !tag.contains(" src=") {
+            out.push(rest[body_start..body_start + len].to_owned());
+        }
+        rest = &rest[body_start + len..];
+    }
+    out
+}
+
+fn hex_bytes(hex: &str) -> Vec<u8> {
+    (0..hex.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("lowercase hex"))
+        .collect()
+}
+
+/// Standard base64 with padding, which is what a CSP hash source uses.
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            chunk.get(1).copied().unwrap_or(0),
+            chunk.get(2).copied().unwrap_or(0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(char::from(ALPHABET[((n >> (18 - 6 * i)) & 63) as usize]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+/// The CSP check itself, against the measured pinned-rauthy page shape and
+/// against the floor that hid it (spec 054 D-1), so the helper is proven
+/// without a rauthy.
+#[test]
+fn the_inline_check_reads_a_page_as_a_browser_does() {
+    let script = "boot()";
+    let hash = format!(
+        "'sha256-{}'",
+        base64(&hex_bytes(&rahi_ops::archive::sha256_hex(
+            script.as_bytes()
+        )))
+    );
+    let meta = format!(
+        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval' {hash}; style-src 'self' 'unsafe-inline'"
+    );
+    let page = format!(
+        "<meta http-equiv=\"content-security-policy\" content=\"{meta}\"><script src=\"/x.js\"></script><script>{script}</script>"
+    );
+    assert_eq!(meta_policies(&page), [meta.as_str()]);
+    assert_eq!(inline_scripts(&page), [script]);
+    assert!(admits_inline(&meta, "script-src", Some(script)));
+    assert!(!admits_inline(&meta, "script-src", Some("other()")));
+    assert!(admits_inline(&meta, "style-src", None));
+    let rauthy = "frame-ancestors 'none'; object-src 'none';";
+    assert!(admits_inline(rauthy, "script-src", Some(script)));
+    let floor = rahi_edge::middleware::security_headers::CONTENT_SECURITY_POLICY;
+    assert!(
+        !admits_inline(floor, "script-src", Some(script)),
+        "the floor refuses it"
+    );
+    assert!(!admits_inline(floor, "style-src", None));
+    assert_eq!(base64(b"abcd"), "YWJjZA==");
+    assert_eq!(
+        directive(rauthy, "frame-ancestors"),
+        Some(vec!["'none'".to_owned()])
+    );
 }

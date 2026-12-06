@@ -5,6 +5,14 @@
 //! own 404 alike (FR-003). It overwrites rather than fills in: the header set
 //! is a floor the app cannot lower, and B-1 fixes the layer order precisely
 //! so that it cannot be negotiated per route.
+//!
+//! One answer keeps a policy it brought (spec 054): an answer the identity
+//! provider's proxy mount produced, marked by the edge itself on that mount
+//! with a type no other crate can construct. Such an answer keeps every
+//! `Content-Security-Policy` value the provider sent, and the edge appends
+//! its own `frame-ancestors 'none'` as a further policy, which a browser
+//! enforces alongside the provider's. Every other answer, including one an
+//! app handler gave its own policy, gets the fixed floor as before.
 
 use axum::extract::{Request, State};
 use axum::http::{HeaderName, HeaderValue, header};
@@ -14,6 +22,9 @@ use rahi_types::Config;
 
 /// `Content-Security-Policy`: same-origin everything, framed by nobody.
 pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; frame-ancestors 'none'";
+/// The policy the edge adds beside the identity provider's own (spec 054
+/// B-2): framed by nobody, whatever the provider said.
+pub const PROVIDER_FRAME_POLICY: &str = "frame-ancestors 'none'";
 /// `X-Content-Type-Options`: no MIME sniffing.
 pub const CONTENT_TYPE_OPTIONS: &str = "nosniff";
 /// `Referrer-Policy`: the origin only, and only to the same scheme.
@@ -52,6 +63,22 @@ impl SecurityHeaders {
     }
 }
 
+/// The mark the identity provider's mount puts on its answers (spec 054
+/// B-1).
+///
+/// Private to this crate on purpose: only [`mark_provider_answer`], which
+/// the edge applies to the one mount the composer declared as the provider's
+/// proxy, can put it on a response, so no app handler, header, or path can
+/// claim it.
+#[derive(Clone, Copy, Debug)]
+struct ProviderAnswer;
+
+/// Mark `response` as the identity provider's own answer (spec 054 B-1).
+pub(crate) async fn mark_provider_answer(mut response: Response) -> Response {
+    response.extensions_mut().insert(ProviderAnswer);
+    response
+}
+
 /// Set the header floor on every response.
 pub async fn apply(
     State(headers): State<SecurityHeaders>,
@@ -59,11 +86,25 @@ pub async fn apply(
     next: Next,
 ) -> Response {
     let mut response = next.run(request).await;
+    let from_provider = response
+        .extensions_mut()
+        .remove::<ProviderAnswer>()
+        .is_some();
     let out = response.headers_mut();
-    out.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(CONTENT_SECURITY_POLICY),
-    );
+    if from_provider && out.contains_key(header::CONTENT_SECURITY_POLICY) {
+        // Spec 054 B-2: the provider's policy stands, every value of it,
+        // and the edge's framing rule is enforced beside it as a policy of
+        // its own.
+        out.append(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(PROVIDER_FRAME_POLICY),
+        );
+    } else {
+        out.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(CONTENT_SECURITY_POLICY),
+        );
+    }
     out.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static(CONTENT_TYPE_OPTIONS),
