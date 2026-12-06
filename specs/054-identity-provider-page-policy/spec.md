@@ -1,7 +1,7 @@
 ---
 id: "054-identity-provider-page-policy"
 title: "Identity provider page policy: an answer from the identity provider's proxy mount keeps the Content-Security-Policy the provider sent, with the edge's frame-ancestors 'none' enforced beside it, so rauthy's pages run their own inline script; every other answer keeps the fixed floor"
-status: draft
+status: approved
 kind: feature
 domain: edge
 created: "2026-12-05"
