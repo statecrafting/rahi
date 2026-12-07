@@ -82,6 +82,7 @@ extends:
   - { spec: "032-cluster-topology", unit: "deploy/README.md", nature: amending }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/rauthy.env.template", nature: amending }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/tests/common/mod.rs", nature: additive }
+  - { spec: "037-identity-recovery-and-live-proof", unit: "crates/rahi-ops/src/rauthy_session.rs", nature: amending }
 references:
   - { unit: { kind: file, path: "specs/043-patched-dependency-adoption/spec.md" }, role: context }
   - { unit: { kind: directory, path: "docs/design/evidence/053-probes" }, role: context }
@@ -800,6 +801,16 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   (every name of the binary contains "auth"), a fingerprint file (bound to
   commit ids a squash rewrites), and a path-only allowlist (gitleaks skips
   an allowlisted path whole).
+- **D-27 (2026-12-07, build; the backup admin's login under Rauthy 0.38).**
+  The live workflow's first run against Rauthy 0.38.2 refused every backup
+  (037 B-1): a login that awaits MFA now answers a JSON array with one
+  entry per method the account holds (`[{"code": ..., "exp": 60}]` for
+  WebAuthn, Rauthy `src/api/src/lib.rs`, `AuthStep::AwaitMfa`), where the
+  patched 0.36 build answered one object carrying `code`. The session reads
+  the code from the entry that carries `exp` (the WebAuthn entry), and
+  still reads the single-object shape; an answer with no WebAuthn entry
+  asks for no assertion and is refused as before. `webauthn_start` and
+  `webauthn_finish` keep their routes and bodies in 0.38.2.
 
 ### 7.1 Proposals for the owner (2026-11-30)
 
