@@ -31,8 +31,20 @@ struct Volume {
 }
 
 impl Volume {
+    /// The volume's config. 043's crossing is exercised as the library
+    /// still carries it, behind spec 053 B-10's mark; the verb is retired
+    /// (053 B-12) and a volume without the mark is `patched_volume_refused.rs`'s.
     fn config(&self) -> Config {
-        Config::from_env(&self.env).unwrap()
+        let config = Config::from_env(&self.env).unwrap();
+        std::fs::create_dir_all(&config.data_dir).unwrap();
+        std::fs::write(
+            config
+                .data_dir
+                .join(rahi_ops::cell_lock::UPSTREAM_MARK_FILE),
+            b"fixture\n",
+        )
+        .unwrap();
+        config
     }
 }
 

@@ -1,4 +1,4 @@
-# Rauthy's StatefulSet (spec 044 A-031, A-032): the patched Rauthy image
+# Rauthy's StatefulSet (spec 044 A-031, A-032): upstream Rauthy 0.38.2
 # run directly, its environment from the `rauthy-env` Secret that
 # `rahi first-boot --export` renders in remote mode, native TLS on 8443
 # (B-2), node id from the pod ordinal (HQL_NODE_ID_FROM=k8s), peers fixed
@@ -44,8 +44,8 @@ spec:
               app.kubernetes.io/name: rauthy
       containers:
         - name: rauthy
-          # The patched release spec 043 adopts, pinned by digest.
-          image: ghcr.io/bartekus/rauthy-patched:0.36.2-patched.3@sha256:d75cac0f708f3e238c458b622fea2f0b7dda9b67e9435eeafa37698d88a2a3c8
+          # Upstream Rauthy 0.38.2, pinned by digest (spec 053 B-2).
+          image: ghcr.io/sebadob/rauthy:0.38.2@sha256:a26b74e0df2d2f0c831f4c2e206dfc60071fec73deeff1e66d8759569e87d62d
           ports:
             - name: https
               containerPort: 8443
@@ -77,7 +77,7 @@ spec:
             failureThreshold: 36
           readinessProbe:
             httpGet:
-              path: /auth/v1/ready
+              path: /auth/v1/health
               port: https
               scheme: HTTPS
             periodSeconds: 10

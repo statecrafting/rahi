@@ -194,7 +194,15 @@ pub fn write_keys(dir: &Path) -> KeySet {
 }
 
 /// A config whose volume is `data_dir` and whose rauthy is at `rauthy`.
+/// The volume carries spec 053 B-10's mark: these fixtures open stores
+/// through the library, as a volume this release created holds them.
 pub fn config(data_dir: &Path, rauthy: SocketAddr) -> Config {
+    std::fs::create_dir_all(data_dir).unwrap();
+    std::fs::write(
+        data_dir.join(rahi_ops::cell_lock::UPSTREAM_MARK_FILE),
+        b"fixture\n",
+    )
+    .unwrap();
     let data = data_dir.display().to_string();
     let api = free_addr().to_string();
     let raft = free_addr().to_string();

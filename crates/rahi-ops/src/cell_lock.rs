@@ -46,12 +46,27 @@ pub const ENV_CACHE_LEGACY_MOVE_ASIDE: &str = "HQL_CACHE_LEGACY_MOVE_ASIDE";
 /// hiqlite deletes a node's raft logs and snapshots when this is set (B-3).
 pub const ENV_DANGER_RAFT_STATE_RESET: &str = "HQL_DANGER_RAFT_STATE_RESET";
 
+/// The durable mark a release on upstream hiqlite 0.17.0 and Rauthy 0.38
+/// leaves on a volume it first starts (spec 053 B-10), relative to the data
+/// directory. A volume that holds a store, a fence or a transition record
+/// and not this mark was written by a patched-dependency release.
+pub const UPSTREAM_MARK_FILE: &str = "upstream-era";
+
+/// The mark's content: the era and the release that wrote it.
+fn upstream_mark_content() -> String {
+    format!(
+        "rahi-upstream-era hiqlite 0.17 rauthy 0.38 rahi {}\n",
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
 /// The three variables B-4a's step (1) refuses in this process's own
 /// environment, each with why.
 pub const REFUSED_ENV: [(&str, &str); 3] = [
     (
         ENV_CACHE_LEGACY_MOVE_ASIDE,
-        "the only supported crossing of the cache boundary is `rahi upgrade-cache --backup <archive>`",
+        "hiqlite 0.17.0 drops an incompatible cache itself, and a patched-era volume is refused, \
+         not crossed (spec 053 B-9)",
     ),
     (
         ENV_DANGER_RAFT_STATE_RESET,
@@ -733,6 +748,77 @@ impl Gate {
     }
 }
 
+/// What on a volume shows that a release wrote it: either store, 043's
+/// legacy fence or supervisor fence, or 043's transition record.
+fn era_evidence(config: &Config) -> Vec<PathBuf> {
+    [
+        config.hiqlite_dir(),
+        crate::rauthy_dir(config),
+        config.legacy_hiqlite_dir(),
+        crate::rauthy_env::legacy_env_path(config),
+        upgrade::state_path(config),
+    ]
+    .into_iter()
+    .filter(|p| p.symlink_metadata().is_ok())
+    .collect()
+}
+
+/// Whether the data directory carries this release's mark.
+fn has_upstream_mark(config: &Config) -> bool {
+    config.data_dir.join(UPSTREAM_MARK_FILE).is_file()
+}
+
+/// Spec 053 B-10: refuse a volume a patched-dependency release wrote, with
+/// exit `2`, leaving it exactly as found.
+///
+/// # Errors
+///
+/// [`Error::Stale`] naming the evidence when the volume holds a store, a
+/// fence or a transition record and no mark of this release.
+pub fn refuse_patched_era(config: &Config, entry: Entry) -> Result<()> {
+    if has_upstream_mark(config) {
+        return Ok(());
+    }
+    let evidence = era_evidence(config);
+    if evidence.is_empty() {
+        return Ok(());
+    }
+    let found: Vec<String> = evidence.iter().map(|p| p.display().to_string()).collect();
+    Err(Error::Stale(format!(
+        "{} refuses {}: this volume was written by a patched-dependency release (rahi 0.8.x or \
+         older, on hiqlite-patched and a patched Rauthy), which this release does not open or \
+         cross (spec 053 B-10, B-11); it holds {} and no {} mark. This release starts only on a \
+         fresh volume; keep running the release that wrote this one to use its data. Nothing \
+         was changed",
+        entry.name(),
+        config.data_dir.display(),
+        found.join(", "),
+        UPSTREAM_MARK_FILE
+    )))
+}
+
+/// Write this release's mark on a volume that has none and holds nothing a
+/// release wrote (spec 053 B-10), durably: the file and its directory are
+/// synced before anything else is created.
+fn mark_upstream_era(config: &Config) -> Result<()> {
+    if has_upstream_mark(config) {
+        return Ok(());
+    }
+    let path = config.data_dir.join(UPSTREAM_MARK_FILE);
+    let temp = config.data_dir.join(format!("{UPSTREAM_MARK_FILE}.tmp"));
+    let io =
+        |what: &str, err: std::io::Error| Error::Io(format!("{what} {}: {err}", path.display()));
+    {
+        use std::io::Write;
+        let mut file = File::create(&temp).map_err(|e| io("cannot create", e))?;
+        file.write_all(upstream_mark_content().as_bytes())
+            .map_err(|e| io("cannot write", e))?;
+        file.sync_all().map_err(|e| io("cannot sync", e))?;
+    }
+    std::fs::rename(&temp, &path).map_err(|e| io("cannot place", e))?;
+    crate::fsync_dir(&config.data_dir)
+}
+
 /// B-4a's gate for `entry`, reading this process's own environment.
 ///
 /// # Errors
@@ -776,6 +862,14 @@ pub fn gate_with_env(
         ))
     })?;
     let cell_path = config.data_dir.join(CELL_LOCK_FILE);
+    let transition_path = config.data_dir.join(TRANSITION_LOCK_FILE);
+    // Spec 053 B-10 leaves a refused volume exactly as found, so the lock
+    // files this process creates are known, and removed if it refuses.
+    let created: Vec<PathBuf> = [&cell_path, &transition_path]
+        .into_iter()
+        .filter(|p| p.symlink_metadata().is_err())
+        .cloned()
+        .collect();
     let cell = match try_lock(&cell_path, true)? {
         Some(lock) => Some(lock),
         None => match entry {
@@ -790,7 +884,6 @@ pub fn gate_with_env(
             }
         },
     };
-    let transition_path = config.data_dir.join(TRANSITION_LOCK_FILE);
     let exclusive = entry.layout_exclusive();
     let Some(transition) = try_lock(&transition_path, exclusive)? else {
         return Err(Error::Conflict(format!(
@@ -804,6 +897,18 @@ pub fn gate_with_env(
             entry.name()
         )));
     };
+
+    // (2b) Spec 053 B-10, once this process holds the locks and before the
+    // record, a fence or a store is read: a volume a patched-dependency
+    // release wrote is refused whole, and a fresh one gets this release's
+    // mark before anything else is written.
+    if let Err(refused) = refuse_patched_era(config, entry) {
+        for path in &created {
+            let _ = std::fs::remove_file(path);
+        }
+        return Err(refused);
+    }
+    mark_upstream_era(config)?;
 
     // (3) Only now: the record and the layout.
     let record = upgrade::read(config)?;

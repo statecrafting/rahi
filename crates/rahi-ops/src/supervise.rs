@@ -430,9 +430,11 @@ pub fn apply_device_grant_lifetime(command: &mut Command, manifest: &rahi_kernel
         .native_refresh_lifetime_secs()
         .saturating_div(SECONDS_PER_HOUR)
         .max(1);
+    // Rauthy 0.37 and later read a duration by its last character and panic
+    // on a bare number (spec 053 B-9), so the unit is part of the value.
     command.env(
         rauthy_env::ENV_DEVICE_GRANT_REFRESH_HOURS,
-        hours.to_string(),
+        format!("{hours}h"),
     );
 }
 

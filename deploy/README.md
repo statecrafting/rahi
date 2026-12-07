@@ -331,144 +331,49 @@ restores on node 1 and makes the other nodes delete their data and rejoin,
 and that path has not been exercised. Do not promise unattended recovery of
 a three-replica cell.
 
-## Upgrading from 0.3.x or earlier to 0.4.0 (spec 043)
+## Upgrading to 0.9.0: a fresh volume (spec 053)
 
-0.4.0 builds on `hiqlite-patched =0.15.0-patched.3` and runs the Rauthy
-build `ghcr.io/bartekus/rauthy-patched:0.36.2-patched.3` (pinned by
-digest in both Dockerfiles). hiqlite 0.15 cannot read a 0.14 cache, so the
-boundary is crossed once, by a verb, on a stopped cell. The app store moves
-from `<data>/hiqlite` to `<data>/app-store`; `<data>/hiqlite` becomes a
-permanent fence. A fresh volume gets the new layout and both fences at its
-first boot and needs none of this.
+0.9.0 runs upstream hiqlite 0.17.0 and upstream Rauthy
+`ghcr.io/sebadob/rauthy:0.38.2` (pinned by digest in both Dockerfiles and in
+`n3-split/rauthy.yaml`), in place of the patched builds 0.4.0 to 0.8.x
+carried. hiqlite 0.17.0 and Rauthy 0.38 cannot read the stores those
+releases wrote, and no crossing exists (spec 053 B-11, D-13). So:
 
-**v0.1.0 is not supported for this crossing (spec 043 D-32).** The verb
-needs a verifying archive, and a v0.1.0 cell cannot take one: Rauthy
-refuses its backup call (401), and a newer `backup` refuses its pre-037 key
-set. Move a v0.1.0 deployment by starting a fresh 0.4.0 or later cell and
-recreating its data, not by `upgrade-cache`. The crossing is supported from
-0.2.0 and 0.3.x.
+- **0.9.0 starts only on a fresh volume.** Every entry point (`supervise`,
+  `serve`, `first-boot`, `migrate`, `backup`, `restore`, `ledger`) refuses a
+  volume an earlier release wrote, with exit `2` and a message naming spec
+  053, before it opens either store or starts Rauthy, and leaves the volume
+  exactly as found. The first 0.9.0 start writes `<data>/upstream-era`; a
+  volume holding an app store, a Rauthy store, 043's fence or 043's
+  transition record without that mark is the refused one (053 B-10).
+- **An archive an earlier release wrote is refused** by `restore` with exit
+  `2`, before the volume is touched.
+- **`rahi upgrade-cache` is retired** (053 B-12): it answers exit `2`.
+  Run 0.3.x-to-0.4.0 crossings with 0.8.0, the last release that carries
+  it.
+- **The split N=3 cell (spec 044) starts on fresh claims** in both
+  StatefulSets; neither hiqlite 0.17.0 nor Rauthy 0.38 supports a rolling
+  upgrade from the patched builds (053 B-13).
 
-**Preconditions the verb cannot establish.** Establish them before you run
-it; the verb prints them before it starts:
+To move a deployment, start a 0.9.0 cell on a new volume (or new claims)
+and recreate its data there; keep the old release running on the old
+volume until you have. Rauthy's users, clients and passkeys are not
+carried: they are re-created on the new cell.
 
-1. Every old process is stopped, and the old container is removed with
-   every restart source that could bring it back disabled (a restart
-   policy, a unit file, a controller). This includes a pre-043 supervisor
-   started directly and every Rauthy it spawned.
-2. No old process on the volume, in any state, has
-   `HQL_DANGER_RAFT_STATE_RESET` or `HQL_BACKUP_RESTORE` in its
-   environment.
+### Rauthy 0.38 and an unclean stop
 
-And start no Rauthy outside the cell on the volume: a bare
-`ghcr.io/sebadob/rauthy:0.36.2` pointed at it is not excluded by anything
-here, and from the transition on Rauthy's directory is in 0.15 format,
-which a hiqlite 0.14 process can destroy.
+Rauthy's readiness is its storage-aware `/auth/v1/health`, rendered with
+`HEALTH_CHECK_DELAY=0s` so every answer is a real check (053 B-8); its
+log syncs every write before acknowledging it (`HQL_LOG_SYNC=immediate`,
+B-16). A refresh token renewed before its `nbf` (the earlier of `exp`
+minus 150 s and 70 % of its lifetime) is answered `invalid_grant`.
 
-**The procedure.**
-
-1. Take a backup with the old image while it runs (`rahi backup`), and
-   keep the archive: it is the verb's precondition and the only rollback
-   after the store has been opened by 0.15.
-2. Stop and remove the old cell (precondition 1).
-3. Run the new image's verb on the volume:
-   `rahi upgrade-cache --backup <archive>`. It verifies the archive,
-   places a guard where the old store's lock marker lives, checks that no
-   old node is live or stopped uncleanly (a `-wal` with no `-shm` beside
-   the old database is accepted only when no process holds a SQLite lock
-   on it: a last close an exit cut short, which the next open recovers;
-   spec 043 D-36), fences the old supervisor's
-   configuration path, moves the store into `<data>/app-store` (its two
-   0.14 caches go aside, under `<data>/upgrade-cache/`), raises the
-   revocation floor, and stops at `floored`. Every step is recorded in
-   `<data>/upgrade-cache.json` before and after it acts, so a rerun
-   after any interruption resumes where it stopped.
-4. Start the new image. `supervise` gives Rauthy its consent to move its
-   own cache aside (only while the record says `floored`), and `serve`'s
-   first ready answer records `done`. A later boot needs nothing.
-
-The new image refuses a volume in the old layout at every entry point,
-before it opens, writes or spawns anything, and names the verb.
-
-**The fences, and exactly what they exclude.** The guard stays as the
-fence at `<data>/hiqlite/state_machine/lock`: a pre-043 `serve`,
-`ledger verify` or node panics on it, a pre-043 `restore` and `preflight`
-refuse on it, and the old image's default entrypoint waits in its
-`migrate` step. The supervisor fence is a directory at
-`<data>/rauthy/rauthy.env`: a pre-043 `rahi supervise` whose read of that
-path opens it at or after the verb's move of the old file fails that read
-and exits before it spawns Rauthy. A supervisor that opened the file
-before that move and has not yet spawned is not stopped by it, which is
-why precondition 1 exists. Never remove either fence, including to satisfy
-an old `restore`'s "clear an unclean shutdown" message: that is
-unsupported.
-
-**Abandoning and rolling back.** Before `flooring`,
-`rahi upgrade-cache --abort` returns every moved entry to its original
-path, verified by identity, and the old image starts as before. It is not
-a byte-identical volume: `upgrade-cache.json` (state `aborted`, kept as
-history), `<data>/upgrade-cache/` with its evidence, `cell.lock`,
-`transition.lock`, `<data>/rauthy-env/` and changed directory timestamps
-remain. From `flooring` on, the app store has been opened by 0.15, and the
-only rollback is the verified pre-upgrade archive restored into a fresh
-volume with the old image. An old binary started over a 0.15 store
-without the fence can destroy its raft metadata; the volume is then not
-trusted and the archive is the recovery. An archive written by 0.4.0
-restored by an older image is unsupported.
-
-**What the upgrade costs.**
-
-- **Every bearer access token issued before the upgrade is refused** from
-  the transition on: the floor is the verb's instant, and a token whose
-  `iat` is at or before it is refused. A native client must refresh; a
-  refresh presented before the refresh token's own `nbf` (Rauthy sets it
-  to `issued_at + L - 60`) makes Rauthy end that user's sessions, so the
-  user logs in again. Browser sessions keep their Rauthy session and pay
-  one renewal round trip.
-- **The floor assumes the wall clock did not step backwards** between the
-  last token the old cell issued or revoked and the verb's instant. If it
-  did, by Δ seconds, a revocation that lived only in the old cache stops
-  protecting a token whose `iat` falls in that gap, which is then admitted
-  until its own expiry: at most Δ + L + 60 seconds after the upgrade. No
-  signing-key rotation closes this (spec 043 D-12 (a)). Mitigation: check the host clock is monotonic across
-  the upgrade (NTP slewing, not stepping), and keep the manifest's lifetime
-  L short.
-- **Rauthy's cache-only state is lost** when Rauthy moves its cache aside:
-  authorization and ToS-await codes, device codes, WebAuthn and
-  MFA-modification challenges, proof-of-work challenges, DPoP nonces, every
-  IP ban (manual and automatic alike), failed-login counters,
-  credential-stuffing and rate-limit windows, upstream-provider callback
-  state, and a client's previous secret during its rotation window.
-  Logins and challenges in progress restart. Carry the bans yourself: list
-  them with `GET /auth/v1/blacklist` before the upgrade and re-apply each
-  with `POST /auth/v1/blacklist` and the same expiry after it.
-  Failed-login counters cannot be carried. Sessions, refresh tokens and
-  Rauthy's own revocations are in its database and survive.
-- **The known gap in Rauthy's own cache move.** An interruption inside
-  Rauthy's two cache renames (a crash between them) can leave a 0.14 cache
-  snapshot that its next start restores without refusal (hiqlite F-130).
-  Do not interrupt the first start after the verb; if it was interrupted,
-  restore the pre-upgrade archive into a fresh volume and run the upgrade
-  again.
-
-**Restores after the upgrade.** A restore returns both databases to the
-archive's instant. Every restore raises the revocation floor to the
-restore instant (spec 043 D-8), at the first open after it and before
-`/readyz` answers, so every bearer access token issued before the restore
-is refused. What no rahi floor stops (spec 043 D-12 (b)): Rauthy's restored database is older than the state it
-replaces, so it revives what was removed after the archive instant,
-including ended sessions and revoked refresh tokens, which can mint new
-access tokens that the floor admits because they are issued after it; it
-also revives disabled users and clients, deleted API keys and superseded
-secrets, and forgets anything created after the archive. A restore in
-place (into a volume that already holds Rauthy's cache) keeps that cache,
-and a cached session copy wins over the restored row for up to four hours.
-Mitigation: restore into a fresh volume; after a restore, revoke again
-every session, refresh token, user, client and key you revoked or removed
-after the archive was taken, and rotate the credentials you superseded.
-
-**N=1 only.** Both patched builds are qualified for a single-node cell.
-`deploy/n3` is not qualified with them and must not be used for this
-release.
+hiqlite 0.17.0 leaves `<store>/state_machine/lock` when a process stops
+without running its shutdown (`kill -9`, an out-of-memory kill, a power
+loss). The next start refuses with exit `3`, naming the marker and spec 048
+B-8 (053 B-14). With no process on the volume, move
+`state_machine/db` and `state_machine/lock` aside and start again: the node
+rebuilds its state machine from its own log. Or restore a backup.
 
 ## Token lifetimes and revocation
 
