@@ -1429,8 +1429,11 @@ fn every_verb_locks_before_it_reads_opens_or_spawns() {
         let run = Run::of(cmd.output().unwrap());
         assert_ne!(run.code, 0, "{verb}: refused\n{}{}", run.stdout, run.stderr);
         let said = format!("{}{}", run.stdout, run.stderr);
+        // Spec 053 B-12: the retired verb refuses before any lock, and so
+        // before it could read the record.
         assert!(
-            said.contains(rahi_ops::cell_lock::CELL_LOCK_FILE)
+            (verb == "upgrade-cache" && run.code == 2 && said.contains("spec 053 B-12"))
+                || said.contains(rahi_ops::cell_lock::CELL_LOCK_FILE)
                 || said.contains(rahi_ops::cell_lock::TRANSITION_LOCK_FILE),
             "{verb}: refused at a lock, before reading the record:\n{}{}",
             run.stdout,
@@ -1451,225 +1454,29 @@ fn every_verb_locks_before_it_reads_opens_or_spawns() {
     drop((cell, layout));
 }
 
-/// What a pre-043 node's clean stop leaves (043 D-P12): SQLite closed, so
-/// no `-wal` and no `-shm` beside the database. hiqlite's SQLite writer is
-/// a detached thread that acknowledges its shutdown before its connection
-/// closes, so a verb's process can exit while that last close is still
-/// running and leave the `-wal` behind (043 D-34). The fixture finishes the
-/// close the old node would have finished: the WAL is checkpointed into the
-/// database and the two files are removed, as in the library tests (D-19
-/// (c)).
-fn clean_stop(db: &Path) {
-    let conn = rusqlite::Connection::open(db).unwrap();
-    conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
-        .unwrap();
-    drop(conn);
-    for suffix in ["-wal", "-shm"] {
-        let path = PathBuf::from(format!("{}{suffix}", db.display()));
-        if path.exists() {
-            std::fs::remove_file(path).unwrap();
-        }
-    }
-}
-
-/// Spec 043 AC-3's shape through the binary: a volume in the pre-043 layout
-/// is refused by `serve` before anything opens; `upgrade-cache` with a
-/// verifying archive reaches `floored`; `serve` then answers ready and
-/// records `done`; a second verb run changes nothing.
+/// Spec 053 B-12: `upgrade-cache` is retired. It still parses, and on any
+/// volume it answers exit `2` naming the retirement and the last release
+/// that carries it, before it takes a lock or reads anything.
 #[test]
-fn a_pre043_volume_is_refused_then_transitioned_then_served_to_done() {
+fn upgrade_cache_is_retired_with_exit_2() {
     let volume = Volume::new();
-    let data = volume.path();
-    assert_eq!(volume.run(&["migrate"]).code, 0);
-
-    // The layout every pre-043 binary wrote: the store at <data>/hiqlite and
-    // the rendered environment at <data>/rauthy/rauthy.env.
-    std::fs::remove_dir_all(data.join("hiqlite")).unwrap();
-    std::fs::remove_dir_all(data.join("rauthy").join("rauthy.env")).unwrap();
-    std::fs::rename(data.join("app-store"), data.join("hiqlite")).unwrap();
-    std::fs::write(data.join("rauthy").join("rauthy.env"), b"OLD=1\n").unwrap();
-    let db = data.join("hiqlite").join("state_machine").join("db");
-    clean_stop(&db.join("hiqlite.db"));
-    let leftovers: Vec<String> = std::fs::read_dir(&db)
-        .unwrap()
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|n| n.ends_with("-wal") || n.ends_with("-shm"))
-        .collect();
-    assert!(
-        leftovers.is_empty(),
-        "the fixture is a pre-043 clean stop: {leftovers:?}"
-    );
-
-    let refused = volume.run(&["serve"]);
-    assert_ne!(refused.code, 0);
-    assert!(
-        refused.stderr.contains("rahi upgrade-cache"),
-        "{}",
-        refused.stderr
-    );
-    assert!(!data.join("app-store").exists(), "nothing was opened");
-
-    let keys = KeySet::at(data.join("keys"));
-    let parts = vec![
-        rahi_ops::archive::Part::new(rahi_ops::archive::APP_DIR, "a.sqlite", b"app".to_vec()),
-        rahi_ops::archive::Part::new(rahi_ops::archive::RAUTHY_DIR, "r.sqlite", b"r".to_vec()),
-        rahi_ops::archive::Part::new(rahi_ops::archive::KEYS_DIR, "ledger.key", b"k".to_vec()),
-    ];
-    let manifest =
-        rahi_ops::archive::ArchiveManifest::over(&parts, 1, "sha256:test".to_owned(), None);
-    let sealed =
-        rahi_ops::archive::seal(&parts, &manifest, &keys.backup_recipient().unwrap()).unwrap();
-    let archive = data.join("pre-upgrade.tar.age");
-    std::fs::write(&archive, sealed).unwrap();
-
-    let run = volume.run(&["upgrade-cache", "--backup", archive.to_str().unwrap()]);
-    assert_eq!(run.code, 0, "{}{}", run.stdout, run.stderr);
-    assert!(
-        run.stdout.contains("Every old process is stopped"),
-        "{}",
-        run.stdout
-    );
-    assert!(run.stdout.contains("is floored at"), "{}", run.stdout);
-
-    let record = || {
-        let text = std::fs::read_to_string(data.join(rahi_ops::upgrade::STATE_FILE)).unwrap();
-        serde_json::from_str::<serde_json::Value>(&text).unwrap()["phase"]
-            .as_str()
-            .unwrap()
-            .to_owned()
-    };
-    assert_eq!(record(), "floored");
-
-    let mut serve = Command::new(env!("CARGO_BIN_EXE_rahi"));
-    serve.arg("serve");
-    for (k, v) in &volume.env {
-        serve.env(k, v);
-    }
-    serve.env_remove(rahi_ops::RESTORE_ENV_VAR);
-    let mut child = serve
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .unwrap();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(90);
-    while record() != "done" && std::time::Instant::now() < deadline {
-        std::thread::sleep(std::time::Duration::from_millis(250));
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-    assert_eq!(record(), "done", "serve's first ready answer completes it");
-
-    let again = volume.run(&["upgrade-cache", "--backup", archive.to_str().unwrap()]);
-    assert_eq!(again.code, 0, "{}", again.stderr);
-    assert!(
-        again.stdout.contains("`done`; nothing to do"),
-        "{}",
-        again.stdout
-    );
-}
-
-/// Rebuild `volume`, after `migrate`, as a pre-043 volume with an archive
-/// the verb verifies; the archive's path. `migrate` leaves this version's
-/// layout: both fences, the supervisor fence being the directory
-/// `rauthy/rauthy.env` that holds `FENCE` (spec 043 B-5), so it goes with
-/// `remove_dir_all`, and the old rendered file takes its place.
-fn pre043_layout(volume: &Volume) -> std::path::PathBuf {
-    let data = volume.path();
-    assert_eq!(volume.run(&["migrate"]).code, 0);
-    std::fs::remove_dir_all(data.join("hiqlite")).unwrap();
-    let fence = data.join("rauthy").join("rauthy.env");
-    assert!(fence.is_dir(), "the supervisor fence is a directory");
-    std::fs::remove_dir_all(&fence).unwrap();
-    std::fs::rename(data.join("app-store"), data.join("hiqlite")).unwrap();
-    std::fs::write(&fence, b"OLD=1\n").unwrap();
-
-    let keys = KeySet::at(data.join("keys"));
-    let parts = vec![
-        rahi_ops::archive::Part::new(rahi_ops::archive::APP_DIR, "a.sqlite", b"app".to_vec()),
-        rahi_ops::archive::Part::new(rahi_ops::archive::RAUTHY_DIR, "r.sqlite", b"r".to_vec()),
-        rahi_ops::archive::Part::new(rahi_ops::archive::KEYS_DIR, "ledger.key", b"k".to_vec()),
-    ];
-    let manifest =
-        rahi_ops::archive::ArchiveManifest::over(&parts, 1, "sha256:test".to_owned(), None);
-    let sealed =
-        rahi_ops::archive::seal(&parts, &manifest, &keys.backup_recipient().unwrap()).unwrap();
-    let archive = data.join("pre-upgrade.tar.age");
-    std::fs::write(&archive, sealed).unwrap();
-    archive
-}
-
-/// Spec 043 D-21 (c): `RAHI_TEST_UPGRADE_CRASH_AT` stops the real binary at
-/// a persistent state as a crash would (exit 137, nothing after it), and a
-/// rerun of the verb resumes from there to `floored`.
-#[test]
-fn the_verb_stopped_at_a_persistent_state_resumes_to_floored() {
-    let volume = Volume::new();
-    let data = volume.path();
-    let archive = pre043_layout(&volume);
-    let phase = || {
-        let text = std::fs::read_to_string(data.join(rahi_ops::upgrade::STATE_FILE)).unwrap();
-        serde_json::from_str::<serde_json::Value>(&text).unwrap()["phase"]
-            .as_str()
-            .unwrap()
-            .to_owned()
-    };
-
-    let mut crashed = Command::new(env!("CARGO_BIN_EXE_rahi"));
-    crashed.args(["upgrade-cache", "--backup", archive.to_str().unwrap()]);
-    for (k, v) in &volume.env {
-        crashed.env(k, v);
-    }
-    crashed.env(rahi_cli::ENV_UPGRADE_CRASH_AT, "guarded");
-    let out = crashed.output().unwrap();
-    assert_eq!(out.status.code(), Some(137), "{out:?}");
-    assert_eq!(phase(), "guarded");
-
-    let run = volume.run(&["upgrade-cache", "--backup", archive.to_str().unwrap()]);
-    assert_eq!(run.code, 0, "{}{}", run.stdout, run.stderr);
-    assert_eq!(phase(), "floored");
-}
-
-/// Spec 043 D-31: `RAHI_TEST_UPGRADE_HOLD_AT` holds the real binary at a
-/// fault point, after the state it names is durable, until the harness
-/// creates `go`; the verb then continues to `floored`.
-#[test]
-fn the_verb_held_at_a_point_waits_for_go_and_then_continues() {
-    let volume = Volume::new();
-    let data = volume.path();
-    let archive = pre043_layout(&volume);
-    let phase = || {
-        let text = std::fs::read_to_string(data.join(rahi_ops::upgrade::STATE_FILE)).unwrap();
-        serde_json::from_str::<serde_json::Value>(&text).unwrap()["phase"]
-            .as_str()
-            .unwrap()
-            .to_owned()
-    };
-
-    let harness = tempfile::tempdir().unwrap();
-    let mut held = Command::new(env!("CARGO_BIN_EXE_rahi"));
-    held.args(["upgrade-cache", "--backup", archive.to_str().unwrap()]);
-    for (k, v) in &volume.env {
-        held.env(k, v);
-    }
-    held.env(
-        rahi_ops::upgrade::ENV_HOLD_AT,
-        format!("begin:{}", harness.path().display()),
-    );
-    held.stdout(std::process::Stdio::piped());
-    held.stderr(std::process::Stdio::piped());
-    let child = held.spawn().unwrap();
-    let start = std::time::Instant::now();
-    while !harness.path().join("held").exists() {
+    for args in [
+        vec!["upgrade-cache", "--backup", "/nonexistent.age"],
+        vec!["upgrade-cache", "--abort"],
+    ] {
+        let run = volume.run(&args);
+        assert_eq!(run.code, 2, "{args:?}\n{}{}", run.stdout, run.stderr);
         assert!(
-            start.elapsed() < std::time::Duration::from_secs(60),
-            "the verb never held"
+            run.stderr.contains("spec 053 B-12") && run.stderr.contains("0.8.0"),
+            "{args:?}: {}",
+            run.stderr
         );
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        assert!(
+            !volume
+                .path()
+                .join(rahi_ops::cell_lock::CELL_LOCK_FILE)
+                .exists(),
+            "{args:?}: no lock was taken"
+        );
     }
-    std::thread::sleep(std::time::Duration::from_millis(200));
-    assert_eq!(phase(), "begin", "the held verb went on without go");
-    std::fs::write(harness.path().join("go"), b"").unwrap();
-    let out = child.wait_with_output().unwrap();
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert_eq!(phase(), "floored");
 }

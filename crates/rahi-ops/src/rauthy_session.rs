@@ -715,7 +715,7 @@ impl AdminSession {
                 ),
             ));
         }
-        let code = field(&body, "code").ok_or_else(|| {
+        let code = assertion_code(&body).ok_or_else(|| {
             Error::Upstream(format!(
                 "rauthy accepted the backup admin but asked for no assertion: {}",
                 clip(&body)
@@ -796,6 +796,24 @@ fn refusal(status: reqwest::StatusCode, body: &str, what: &str) -> Error {
 
 fn clip(body: &str) -> String {
     body.chars().take(200).collect()
+}
+
+/// The code a passkey assertion is bound to, from rauthy's answer to a login
+/// that awaits MFA. Rauthy 0.38 answers one entry per MFA method the account
+/// holds, as a JSON array, and the WebAuthn entry is the one with an `exp`
+/// (`[{"code": ..., "exp": 60}]`); the patched 0.36 build answered one object
+/// carrying `code` (spec 053 D-27).
+fn assertion_code(body: &str) -> Option<String> {
+    match serde_json::from_str::<Value>(body).ok()? {
+        Value::Array(methods) => methods
+            .iter()
+            .find(|method| method.get("exp").is_some())
+            .and_then(|method| method.get("code"))
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        Value::Object(answer) => answer.get("code")?.as_str().map(str::to_owned),
+        _ => None,
+    }
 }
 
 fn field(body: &str, name: &str) -> Option<String> {
@@ -1242,6 +1260,25 @@ fn transient_password() -> Result<String> {
 #[allow(clippy::expect_used, clippy::unwrap_used, clippy::indexing_slicing)]
 mod tests {
     use super::*;
+
+    /// Spec 053 D-27: Rauthy 0.38's MFA answer is an array with one entry
+    /// per method; the WebAuthn entry carries the code. An OTP-only answer
+    /// asks for no assertion, and the single-object shape still reads.
+    #[test]
+    fn the_assertion_code_is_the_webauthn_entry() {
+        assert_eq!(
+            assertion_code(r#"[{"code":"abc","exp":60}]"#).as_deref(),
+            Some("abc")
+        );
+        assert_eq!(
+            assertion_code(r#"[{"code":"otp","active_otps":[]},{"code":"wa","exp":60}]"#)
+                .as_deref(),
+            Some("wa")
+        );
+        assert_eq!(assertion_code(r#"[{"code":"otp","active_otps":[]}]"#), None);
+        assert_eq!(assertion_code(r#"{"code":"old"}"#).as_deref(), Some("old"));
+        assert_eq!(assertion_code("not json"), None);
+    }
 
     fn config(public_url: &str) -> Config {
         let env = std::collections::BTreeMap::from([("RAHI_PUBLIC_URL", public_url)]);

@@ -546,3 +546,18 @@ pub fn parse(text: &str) -> Vec<(String, String)> {
     }
     pairs
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Spec 053 B-16, FR-012: Rauthy's log syncs every write before it
+    /// acknowledges it, as the app store's does; B-8: `/auth/v1/health`
+    /// checks storage from the first answer.
+    #[test]
+    fn rauthys_environment_syncs_every_write_and_checks_health_at_once() {
+        let lines: Vec<&str> = TEMPLATE.lines().map(str::trim).collect();
+        assert!(lines.contains(&"HQL_LOG_SYNC=immediate"), "{TEMPLATE}");
+        assert!(lines.contains(&"HEALTH_CHECK_DELAY=0s"), "{TEMPLATE}");
+    }
+}

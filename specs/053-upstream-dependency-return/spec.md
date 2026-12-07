@@ -80,6 +80,9 @@ extends:
   - { spec: "037-identity-recovery-and-live-proof", unit: ".github/workflows/live.yml", nature: amending }
   - { spec: "044-n3-split-composition", unit: "deploy/n3-split/", nature: amending }
   - { spec: "032-cluster-topology", unit: "deploy/README.md", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/rauthy.env.template", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/tests/common/mod.rs", nature: additive }
+  - { spec: "037-identity-recovery-and-live-proof", unit: "crates/rahi-ops/src/rauthy_session.rs", nature: amending }
 references:
   - { unit: { kind: file, path: "specs/043-patched-dependency-adoption/spec.md" }, role: context }
   - { unit: { kind: directory, path: "docs/design/evidence/053-probes" }, role: context }
@@ -746,6 +749,68 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   `CHANGELOG.md`, additive). The approval itself is the owner's
   `statecraft-review-exception` approval on this change's run; this entry
   records the instruction, it does not substitute for that approval.
+- **D-17 (2026-12-06, build; B-10's mark and test).** B-10 asked for the
+  durable mark and the exact test as decisions at build. The mark is the
+  file `<data>/upstream-era`, written whole (temporary, `fsync`, rename,
+  directory `fsync`) by the first entry point of this release to pass
+  043's gate on a volume that holds no evidence. The test: a volume that
+  holds any of `<data>/app-store`, `<data>/rauthy`, `<data>/hiqlite` (043's
+  legacy fence), `<data>/rauthy/rauthy.env` (the supervisor fence) or
+  `<data>/upgrade-cache.json`, and no mark, is refused with `Error::Stale`
+  (exit `2`). B-10's "rahi 0.7.x and older" includes 0.8.0, which shipped
+  on the same patched builds (039 D-24); the message says "0.8.x or
+  older". Two requirements meet here: 043 B-4a takes the locks before
+  anything on the volume is inspected, and B-10 leaves a refused volume
+  exactly as found. Both hold: the refusal runs inside the gate after the
+  locks, and removes the lock files this process created on the way.
+  Refusing before the locks (rejected) would inspect the volume before
+  043's locks; leaving created lock files (rejected) would change a
+  refused volume. An archive is refused by the same rule at restore: its
+  manifest's `versions.rahi` below 0.9 is a patched-era archive, refused
+  with exit `2` after it verifies and before the volume is touched.
+  `preflight` reports the refusal on its `cell` line like any gate
+  refusal, and then answers it as `Error::Stale` (exit `2`) rather than
+  the exit `1` of a failed check, so every entry point refuses alike.
+- **D-19 (2026-12-06, build; Rauthy's health delay).** Rauthy 0.38.2's
+  `/auth/v1/health` answers `200` without checking storage for
+  `HEALTH_CHECK_DELAY` after start (default 30 s), which would make B-8's
+  probe vacuous at exactly the start it guards. The rendered environment
+  sets `HEALTH_CHECK_DELAY=0s`. The route is unauthenticated, so a remote
+  cell's readiness no longer presents the admin token; the token stays
+  required at start, because composition provisions with it.
+- **D-23 (2026-12-06, build; FR-009's file and 043's claim).** FR-009
+  removes `docker/upgrade-live.sh`, which complete spec 043 `establishes`.
+  spec-spine 0.32.0 refuses a complete spec's claim on a file that does
+  not exist (`I-004`), and neither `extends` nor `supersedes` releases it,
+  so no mechanism inside this spec honors both. The one-line removal of
+  that path from 043's `establishes` is made in the change that deletes
+  the file, under the owner's instruction of 2026-12-06 ("I approve
+  everything needed to move us from our patched version to Target
+  upstream hiqlite 0.17.0 and Rauthy 0.38.2"); 043's text, which records
+  what the script did, is left as it was, and the change passes the
+  owner's `statecraft-review-exception` approval.
+- **D-25 (2026-12-07, build; a secret-scan false positive on B-2's hashes).**
+  gitleaks 8.30.1's `generic-api-key` reads `RAUTHY_SHA256_AMD64=<hex>` and
+  `RAUTHY_SHA256_ARM64=<hex>` in `docker/Dockerfile` and
+  `docker/runtime.Dockerfile` as credentials, because the names contain
+  "auth"; they are the sha256 hashes of the Rauthy binary B-2 pins. 001
+  D-28 makes `.gitleaks.toml` the only allowlist mechanism, so it gains a
+  second entry of D-28's shape: all three of the rule, exactly those two
+  paths, and a secret of exactly 64 lowercase hex characters. Any other
+  finding in those files still fails. Rejected: renaming the arguments
+  (every name of the binary contains "auth"), a fingerprint file (bound to
+  commit ids a squash rewrites), and a path-only allowlist (gitleaks skips
+  an allowlisted path whole).
+- **D-27 (2026-12-07, build; the backup admin's login under Rauthy 0.38).**
+  The live workflow's first run against Rauthy 0.38.2 refused every backup
+  (037 B-1): a login that awaits MFA now answers a JSON array with one
+  entry per method the account holds (`[{"code": ..., "exp": 60}]` for
+  WebAuthn, Rauthy `src/api/src/lib.rs`, `AuthStep::AwaitMfa`), where the
+  patched 0.36 build answered one object carrying `code`. The session reads
+  the code from the entry that carries `exp` (the WebAuthn entry), and
+  still reads the single-object shape; an answer with no WebAuthn entry
+  asks for no assertion and is refused as before. `webauthn_start` and
+  `webauthn_finish` keep their routes and bodies in 0.38.2.
 
 ### 7.1 Proposals for the owner (2026-11-30)
 

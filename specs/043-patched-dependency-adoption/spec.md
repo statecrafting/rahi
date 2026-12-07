@@ -34,7 +34,6 @@ establishes:
   - "crates/rahi-cli/tests/stop_budget.rs"
   - "crates/rahi-cli/tests/stop_outcome.rs"
   - "crates/rahi-cli/tests/stop_fixture/mod.rs"
-  - "docker/upgrade-live.sh"
   - "crates/rahi-idp/tests/revocation_durable.rs"
   - "crates/rahi-store/tests/dependency_identity.rs"
 extends:
