@@ -82,6 +82,7 @@ extends:
   - { spec: "032-cluster-topology", unit: "deploy/README.md", nature: amending }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/rauthy.env.template", nature: amending }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/tests/common/mod.rs", nature: additive }
+  - { spec: "001-agentic-harness", unit: ".gitleaks.toml", nature: additive }
 references:
   - { unit: { kind: file, path: "specs/043-patched-dependency-adoption/spec.md" }, role: context }
   - { unit: { kind: directory, path: "docs/design/evidence/053-probes" }, role: context }
@@ -830,6 +831,18 @@ D-1 records the answers; D-10 set P-3 to (a); D-13 withdraws P-2 and P-3.
   upstream hiqlite 0.17.0 and Rauthy 0.38.2"); 043's text, which records
   what the script did, is left as it was, and the change passes the
   owner's `statecraft-review-exception` approval.
+- **D-25 (2026-12-07, build; a secret-scan false positive on B-2's hashes).**
+  gitleaks 8.30.1's `generic-api-key` reads `RAUTHY_SHA256_AMD64=<hex>` and
+  `RAUTHY_SHA256_ARM64=<hex>` in `docker/Dockerfile` and
+  `docker/runtime.Dockerfile` as credentials, because the names contain
+  "auth"; they are the sha256 hashes of the Rauthy binary B-2 pins. 001
+  D-28 makes `.gitleaks.toml` the only allowlist mechanism, so it gains a
+  second entry of D-28's shape: all three of the rule, exactly those two
+  paths, and a secret of exactly 64 lowercase hex characters. Any other
+  finding in those files still fails. Rejected: renaming the arguments
+  (every name of the binary contains "auth"), a fingerprint file (bound to
+  commit ids a squash rewrites), and a path-only allowlist (gitleaks skips
+  an allowlisted path whole).
 ## Verification
 
 These commands are the acceptance gate. AC-4 is the live workflow
