@@ -10,6 +10,83 @@ Every chassis crate carries one version, and a release is an annotated tag
 `vX.Y.Z` on a `main` commit whose `make ci` passed. Pre-1.0, a minor bump may
 change the consumer contract and a patch bump may not.
 
+## 0.9.0, release candidate 2026-12-07
+
+Every change since `v0.8.0`. All nine chassis crates move together. It is a
+minor bump under 039 B-1 and a **breaking** one for an operator: rahi now
+runs upstream hiqlite 0.17.0 from crates.io and upstream Rauthy 0.38.2
+pinned by digest (spec 053), and **a volume or archive any earlier release
+wrote is refused**. 0.9.0 starts on a fresh volume only. A cell that calls
+only `rahi_cli::run` needs no code change.
+
+- **Upstream hiqlite 0.17.0 (spec 053 B-1, B-3, B-13).** `hiqlite-patched
+  =0.15.0-patched.3` is gone: the workspace depends on `hiqlite =0.17.0`
+  and `rusqlite 0.43`, with no fork name, `[patch]` section or vendored
+  copy anywhere in the manifest, lock file, `docker/` or `deploy/`
+  (`dependency_identity.rs`). A consumer drops any `hiqlite-patched` line
+  and any hiqlite `[patch.crates-io]` it carried. Rauthy 0.38.2 resolves
+  the same hiqlite, so both stores run one version.
+- **Upstream Rauthy 0.38.2 (spec 053 B-2, B-8, B-9).** Both Dockerfiles
+  pin `ghcr.io/sebadob/rauthy:0.38.2` by digest with per-arch binary
+  hashes. Readiness reads Rauthy's unauthenticated, storage-aware
+  `/auth/v1/health`, also in `deploy/n3-split/rauthy.yaml`'s probes; the
+  device-grant refresh lifetime renders as hours; `HQL_LOG_SYNC=immediate`
+  and `HEALTH_CHECK_DELAY=0s` are rendered (053 D-19). What Rauthy 0.38
+  changes that a cell can see (053 D-15): a refresh token's `nbf` moves
+  earlier (rahi renews only after the access assertion lapses, so no
+  renewal becomes early); refused refresh and code grants answer RFC 6749
+  `invalid_grant` (rahi already ends the session on any refusal); and
+  `email_verified` is set only with the `email` scope, which every rahi
+  client requests.
+- **A patched-era volume or archive is refused with exit `2` (spec 053
+  B-10, B-11, D-17).** Every store-opening verb checks, inside 043's gate
+  and after the locks, whether the volume was written by a release before
+  0.9.0, removes the lock files it created, and answers `Error::Stale`
+  (exit `2`); a volume 0.9.0 starts is marked `upstream-era`. `restore`
+  refuses an archive whose manifest names rahi before 0.9. `preflight`
+  prints its report and then answers the refusal as exit `2`, not the exit
+  `1` of a failed check. There is no in-place crossing: start 0.9.0 on a
+  fresh volume (`deploy/README.md`).
+- **`upgrade-cache` is retired (spec 053 B-12, FR-009).** The verb answers
+  exit `2`. The live workflow's upgrade job and `docker/upgrade-live.sh`
+  are removed.
+- **An unclean stop is refused with exit `3` (spec 053 B-14, FR-010).** A
+  `kill -9`, an out-of-memory kill or a power loss can still leave
+  hiqlite's unclean-stop marker (`<store>/state_machine/lock`); 048
+  removed every other cause. hiqlite 0.17.0 without `auto-heal` cannot
+  start over it, so `Store::open` refuses before starting the node, with
+  exit `3`, a message naming the store, the marker and 048 B-8, and the
+  marker left in place. The recovery is 048 B-8's procedure, unchanged:
+  with no process on the volume, move `state_machine/db` and
+  `state_machine/lock` aside and start the cell; hiqlite rebuilds from its
+  snapshot and log. `deploy/README.md` has it for both topologies.
+- **Store behavior on hiqlite 0.17.0 (rahi-store).** Errors gain the
+  `storage-fatal:` and `unavailable:` classes (FR-004); every topology
+  syncs its log before acknowledging (`LogSync::Immediate`, B-16, about
+  4 ms per write on network-attached disks); startup replay completes
+  before the store answers, and `/readyz` and `/startupz` answer `503`
+  while `recovering` (FR-005, D-20); in-process notify rides a tokio
+  broadcast (B-7); a lease carries a holder-side deadline and is acquired
+  on a spawned task (B-15).
+- **The backup admin's login under Rauthy 0.38 (spec 053 D-27).** A login
+  awaiting MFA now answers a JSON array with one entry per method; the
+  session reads the WebAuthn entry's code and still reads the old single
+  object. Without it every backup was refused (037 B-1).
+- **Dependencies and advisories.** `serde_json` 1.0.157 for
+  RUSTSEC-2026-0649 (#203). `deny.toml` drops the RUSTSEC-2026-0459 ignore
+  (bundled SQLite under the patched rusqlite 0.40): hiqlite 0.17.0 reaches
+  the fixed `libsqlite3-sys`. RUSTSEC-2026-0194 and -0195 stay ignored, now
+  justified through rahi-ledger's `s3-simple` (spec 014's sealed-segment
+  store) alone, since hiqlite 0.17.0 reaches the fixed quick-xml (053
+  D-22). The secret scan allowlists exactly the two pinned Rauthy binary
+  hashes in the two Dockerfiles (053 D-25).
+- **Known limitations.** Those of 0.8.0, less the patched-dependency ones.
+  Volumes and archives from 0.8.x and earlier are refused, not migrated.
+  An unclean stop needs 048 B-8's manual procedure. The two 044 follow-ups
+  (#168), spec 050 (still a draft) and the principal-without-email cache
+  defect (051 D-8) stay open. Specs 051 and 054 stay `in-progress` until
+  their AC-3 runs against a deployed cell.
+
 ## 0.8.0, release candidate 2026-12-06
 
 Every change since `v0.7.1`. All nine chassis crates move together. It is a
