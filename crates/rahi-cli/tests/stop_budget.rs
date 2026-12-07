@@ -127,7 +127,10 @@ struct Run {
     streams: usize,
 }
 
-/// Every `hiqlite-owner.lock` under `dir`: the app store's, and Rauthy's.
+/// Every hiqlite unclean-stop marker under `dir` (`<store>/state_machine/lock`):
+/// the app store's, and Rauthy's. Upstream hiqlite 0.17.0 holds no owner
+/// lock; it writes this marker while a node runs and removes it at the end
+/// of a clean shutdown, so a marker gone is a store released (spec 053 B-14).
 fn owner_locks(dir: &Path) -> Vec<PathBuf> {
     fn walk(dir: &Path, into: &mut Vec<PathBuf>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
@@ -137,7 +140,12 @@ fn owner_locks(dir: &Path) -> Vec<PathBuf> {
             let path = entry.path();
             if path.is_dir() {
                 walk(&path, into);
-            } else if path.file_name().is_some_and(|n| n == "hiqlite-owner.lock") {
+            } else if path.file_name().is_some_and(|n| n == "lock")
+                && path
+                    .parent()
+                    .and_then(Path::file_name)
+                    .is_some_and(|n| n == "state_machine")
+            {
                 into.push(path);
             }
         }
@@ -147,14 +155,9 @@ fn owner_locks(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// Whether every marker `owner_locks` found while the cell ran is gone.
 fn all_free(locks: &[PathBuf]) -> bool {
-    locks.iter().all(|path| {
-        std::fs::File::open(path).is_ok_and(|file| {
-            let free = file.try_lock().is_ok();
-            let _ = file.unlock();
-            free
-        })
-    })
+    locks.iter().all(|path| !path.exists())
 }
 
 /// AC-7: the bounded series under the declared workload. Every run must be
@@ -187,7 +190,7 @@ fn ac7_graceful_stops_under_the_declared_workload_are_confirmed_within_the_grace
         let mut cell = node.spawn(entry);
         node.wait_ready(&mut cell, Duration::from_secs(180));
         let locks = owner_locks(&node.data_dir);
-        assert!(!locks.is_empty(), "the app store's owner lock exists");
+        assert!(!locks.is_empty(), "the app store's running marker exists");
 
         // Streams up to the per-identity limit, each read by a client that
         // closes when the cell says it is shutting down.

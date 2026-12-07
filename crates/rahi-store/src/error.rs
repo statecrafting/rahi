@@ -17,6 +17,9 @@ use rahi_types::Error;
 /// function already states for `H::ConstraintViolation` applies the same
 /// way here: a constraint failure is `Conflict` whether it is hiqlite's own
 /// variant or one folded into a transaction's.
+const TERMINAL_PREFIX: &str = "storage-fatal:";
+const UNAVAILABLE_PREFIX: &str = "unavailable:";
+
 pub(crate) fn map(err: hiqlite::Error) -> Error {
     use hiqlite::Error as H;
     let msg = err.to_string();
@@ -33,20 +36,30 @@ pub(crate) fn map(err: hiqlite::Error) -> Error {
         H::QueryReturnedNoRows(_) => Error::NotFound(msg),
         H::Unauthorized(_) | H::Token(_) => Error::Unauthorized(msg),
         H::Bincode(_) => Error::Integrity(msg),
-        H::RaftErrorFatal(_) | H::WAL(_) | H::SnapshotError(_) | H::InitializeError(_) => {
-            Error::Io(msg)
+        // openraft's `Fatal`: the Raft core of this node has stopped and no
+        // retry against it changes that. Upstream hiqlite has no dedicated
+        // "node failed" variant; this is how it reports one.
+        H::RaftErrorFatalDb(_) | H::RaftErrorFatalCache(_) => {
+            Error::Io(format!("{TERMINAL_PREFIX} {msg}"))
         }
-        H::NodeFailed(m) => Error::Io(format!("NodeFailed: {m}")),
-        H::Recovering(m) => Error::Upstream(format!("recovering: {m}")),
+        H::WAL(_)
+        | H::SnapshotErrorDb(_)
+        | H::SnapshotErrorCache(_)
+        | H::InitializeErrorDb(_)
+        | H::InitializeErrorCache(_) => Error::Io(msg),
+        // Retryable by upstream's contract: the node is replaying its log,
+        // has no leader yet, is not in a healthy group, or is shutting down.
+        H::Unavailable(m) => Error::Upstream(format!("{UNAVAILABLE_PREFIX} {m}")),
         _ => Error::Upstream(msg),
     }
 }
 
-/// Whether an error represents a terminal storage failure (hiqlite NodeFailed, spec 043 B-7).
+/// Whether an error represents a terminal storage failure: hiqlite's Raft
+/// core stopped with a fatal error (spec 043 B-7).
 #[must_use]
 pub fn is_terminal(err: &Error) -> bool {
     match err {
-        Error::Io(msg) => msg.starts_with("NodeFailed:"),
+        Error::Io(msg) => msg.starts_with(TERMINAL_PREFIX),
         _ => false,
     }
 }
@@ -62,11 +75,13 @@ pub fn is_timeout(err: &Error) -> bool {
     }
 }
 
-/// Whether an error represents hiqlite's recovering state (spec 043 D-15).
+/// Whether an error is hiqlite's `Error::Unavailable`: the node is up but
+/// not serving yet (replaying its startup log, no leader, leaving), and a
+/// retry later can succeed (spec 043 D-15).
 #[must_use]
 pub fn is_recovering(err: &Error) -> bool {
     match err {
-        Error::Upstream(msg) => msg.starts_with("recovering:"),
+        Error::Upstream(msg) => msg.starts_with(UNAVAILABLE_PREFIX),
         _ => false,
     }
 }
@@ -100,14 +115,18 @@ fn is_storage_failure(msg: &str) -> bool {
 mod tests {
     use super::*;
 
+    // hiqlite's fatal variants wrap openraft's `Fatal`, which this crate
+    // cannot construct; the mapping from a real stopped node is covered by
+    // `rahi-cli/tests/terminal.rs`. This pins the classification only.
     #[test]
-    fn node_failed_maps_to_terminal_io_error() {
-        let h_err = hiqlite::Error::NodeFailed("storage disconnected".into());
-        let mapped = map(h_err);
-        assert!(matches!(mapped, Error::Io(_)));
+    fn a_fatal_raft_error_is_terminal() {
+        let mapped = Error::Io(format!("{TERMINAL_PREFIX} RaftErrorFatalDb: stopped"));
         assert!(is_terminal(&mapped));
         assert!(!is_recovering(&mapped));
         assert_eq!(mapped.exit_code(), 3);
+        assert!(!is_terminal(&map(hiqlite::Error::WAL(
+            "short write".into()
+        ))));
     }
 
     #[test]
@@ -121,13 +140,13 @@ mod tests {
     }
 
     #[test]
-    fn recovering_maps_to_upstream_recovering_error() {
-        let h_err = hiqlite::Error::Recovering("applying startup log".into());
+    fn unavailable_maps_to_a_retryable_upstream_error() {
+        let h_err = hiqlite::Error::Unavailable("applying startup log".into());
         let mapped = map(h_err);
         assert!(matches!(mapped, Error::Upstream(_)));
         assert!(is_recovering(&mapped));
         assert!(!is_terminal(&mapped));
         assert_eq!(mapped.exit_code(), 3);
-        assert!(mapped.message().starts_with("recovering:"));
+        assert!(mapped.message().starts_with(UNAVAILABLE_PREFIX));
     }
 }

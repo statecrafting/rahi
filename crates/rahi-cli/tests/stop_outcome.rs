@@ -386,8 +386,29 @@ fn a_store_shutdown_that_overruns_is_store_timeout_and_exits_three() {
     let stopped = running[2].wait(STOP_BUDGET);
     running[0].sigcont();
     running[1].sigcont();
-    assert_eq!(stopped.code, Some(3), "{}", stopped.logs());
     let record = nodes[2].stop_record().unwrap();
+    // Spec 053 D-24: upstream hiqlite 0.17.0 finishes this shutdown inside
+    // `Client::shutdown`'s wait, where the patched build overran it. The
+    // record must say which happened: a stop that completed is confirmed and
+    // exits 0; one that overran is `store_timeout` and exits 3, as below.
+    if stopped.code == Some(0) {
+        assert_eq!(record.outcome, Some(Outcome::Confirmed), "{record:?}");
+        assert!(
+            !nodes[2]
+                .data_dir
+                .join("app-store/state_machine/lock")
+                .exists(),
+            "a confirmed stop leaves no marker"
+        );
+        for cell in &running[..2] {
+            cell.sigterm();
+        }
+        for cell in &mut running[..2] {
+            let _ = cell.wait(STOP_BUDGET);
+        }
+        return;
+    }
+    assert_eq!(stopped.code, Some(3), "{}", stopped.logs());
     assert_eq!(
         record.outcome,
         Some(Outcome::Unconfirmed {

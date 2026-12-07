@@ -1,19 +1,4 @@
 {
-  "diagnostics": {
-    "errors": [],
-    "warnings": [
-      {
-        "code": "W-001",
-        "message": "spec '053-upstream-dependency-return' file unit 'crates/rahi-cli/tests/unclean_stop.rs' does not exist",
-        "path": "crates/rahi-cli/tests/unclean_stop.rs"
-      },
-      {
-        "code": "W-001",
-        "message": "spec '053-upstream-dependency-return' file unit 'docker/upgrade-live.sh' does not exist",
-        "path": "docker/upgrade-live.sh"
-      }
-    ]
-  },
   "mapping": {
     "amends": [
       "010-workspace-and-core-types",
@@ -75,11 +60,19 @@
         "source": "spec-edge"
       },
       {
+        "path": "crates/rahi-cli/tests/service_fixture/mod.rs",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/rahi-cli/tests/stop_outcome.rs",
         "source": "spec-edge"
       },
       {
         "path": "crates/rahi-cli/tests/terminal.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-cli/tests/unclean_stop.rs",
         "source": "spec-edge"
       },
       {
@@ -163,6 +156,10 @@
         "source": "spec-edge"
       },
       {
+        "path": "crates/rahi-store/tests/replay.rs",
+        "source": "spec-edge"
+      },
+      {
         "path": "deny.toml",
         "source": "spec-edge"
       },
@@ -198,12 +195,29 @@
         }
       },
       {
-        "locations": [],
+        "locations": [
+          {
+            "file": "crates/rahi-cli/tests/unclean_stop.rs"
+          }
+        ],
         "ownership": true,
         "sourceField": "establishes",
         "unit": {
           "kind": "file",
           "path": "crates/rahi-cli/tests/unclean_stop.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-store/tests/replay.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "establishes",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/tests/replay.rs"
         }
       },
       {
@@ -282,6 +296,19 @@
         "unit": {
           "kind": "file",
           "path": "crates/rahi-cli/tests/binding.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-cli/tests/service_fixture/mod.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/tests/service_fixture/mod.rs"
         }
       },
       {
@@ -636,15 +663,6 @@
         }
       },
       {
-        "locations": [],
-        "ownership": true,
-        "sourceField": "extends",
-        "unit": {
-          "kind": "file",
-          "path": "docker/upgrade-live.sh"
-        }
-      },
-      {
         "locations": [
           {
             "file": "docs/design/evidence/053-probes"
@@ -675,5 +693,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "63871967f9e93942baf6d4de965184cd15347f5137fffa32f0bb2cf2d12c9497"
+  "shardHash": "f2a60b8c1373e790487ead679e4204888f19b457d48363277b063d72d409bbf4"
 }

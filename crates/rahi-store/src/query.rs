@@ -98,9 +98,9 @@ pub(crate) fn params(values: Vec<Value>) -> hiqlite::Params {
 
 /// Map an owned row from the leader into `T` through serde.
 ///
-/// hiqlite serialises an owned row as `{"columns":[{"name","value"}]}` with
-/// the value externally tagged (`{"Integer":1}`, `"Null"`); this flattens it
-/// into `{"name": value}` before deserializing.
+/// hiqlite serialises an owned row as a plain JSON object keyed by column
+/// name (a SQL NULL is `null`, a blob an array of bytes), so the row
+/// deserializes into `T` directly.
 pub(crate) fn owned_row_to<T: DeserializeOwned>(row: hiqlite::Row<'_>) -> Result<T, Error> {
     let hiqlite::Row::Owned(owned) = row else {
         return Err(Error::Upstream(
@@ -108,35 +108,8 @@ pub(crate) fn owned_row_to<T: DeserializeOwned>(row: hiqlite::Row<'_>) -> Result
         ));
     };
     let raw = serde_json::to_value(&owned).map_err(|e| Error::Integrity(e.to_string()))?;
-    let columns = raw
-        .get("columns")
-        .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| Error::Integrity("owned row without columns".to_owned()))?;
-    let mut object = serde_json::Map::with_capacity(columns.len());
-    for column in columns {
-        let name = column
-            .get("name")
-            .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| Error::Integrity("owned column without a name".to_owned()))?;
-        let value = column
-            .get("value")
-            .ok_or_else(|| Error::Integrity("owned column without a value".to_owned()))?;
-        object.insert(name.to_owned(), untag(value));
-    }
-    serde_json::from_value(serde_json::Value::Object(object))
+    serde_json::from_value(raw)
         .map_err(|e| Error::Validation(format!("row does not fit the requested type: {e}")))
-}
-
-fn untag(value: &serde_json::Value) -> serde_json::Value {
-    match value {
-        serde_json::Value::Object(map) if map.len() == 1 => map
-            .values()
-            .next()
-            .cloned()
-            .unwrap_or(serde_json::Value::Null),
-        serde_json::Value::String(s) if s == "Null" => serde_json::Value::Null,
-        other => other.clone(),
-    }
 }
 
 /// One page of a sweep (spec 016 B-3).

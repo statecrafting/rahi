@@ -163,31 +163,62 @@ async fn a_stale_token_affects_no_row_and_a_fresh_one_succeeds() {
     f.store.shutdown().await.unwrap();
 }
 
-/// FR-001, the TTL half: a lease that is never released is handed to the next
-/// asker after the ten-second TTL, with a strictly greater token, and the
-/// holder that lost it finds out through a conflict.
+/// hiqlite's lease window for a holder whose heartbeat stopped, plus its
+/// leader's one-second sweep (spec 053 B-15): 2 s with `debug_assertions`,
+/// as the test profile builds hiqlite, and 10 s without.
+const DEAD_HOLDER_WINDOW: Duration = if cfg!(debug_assertions) {
+    Duration::from_secs(3)
+} else {
+    Duration::from_secs(11)
+};
+
+/// Spec 053 FR-011 (replacing 012 FR-001's TTL takeover): a holder whose
+/// task hangs while its runtime heartbeats loses the key at its deadline. A
+/// waiter queued before the deadline is granted the key within one second of
+/// it with a strictly greater token, the hung holder's `is_held()` is false,
+/// and its next `fenced_txn` is refused with `Conflict`.
 ///
-/// This test spends eleven seconds by design: the TTL is hiqlite's, hardcoded
-/// and not configurable (B-1).
+/// This test spends ten seconds by design: the deadline is fixed (B-15).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_lease_that_outlives_its_ttl_is_taken_over_and_its_writes_are_refused() {
+async fn a_hung_holder_loses_the_key_at_its_deadline() {
     let f = common::open().await;
     let store = f.store.handle();
     prepare(&store).await;
 
-    let zombie = store.lease("guarded").await.unwrap();
-    tokio::time::sleep(Duration::from_secs(11)).await;
+    let hung = store.lease("guarded").await.unwrap();
+    let acquired = tokio::time::Instant::now();
+    assert!(hung.is_held());
+    tokio::time::sleep(Duration::from_secs(1)).await;
 
-    let fresh = tokio::time::timeout(Duration::from_secs(5), store.lease("guarded"))
-        .await
-        .expect("the expired lease is granted to the next asker")
-        .unwrap();
+    let waiter = {
+        let store = store.clone();
+        tokio::spawn(async move { store.lease("guarded").await })
+    };
+    tokio::time::sleep(Duration::from_millis(2500)).await;
     assert!(
-        fresh.token > zombie.token,
-        "tokens are strictly increasing across a TTL takeover: {:?} then {:?}",
-        zombie.token,
+        !waiter.is_finished(),
+        "the heartbeat keeps a live holder's key past hiqlite's own window"
+    );
+    assert!(hung.is_held(), "the holder is still inside its deadline");
+
+    let fresh = tokio::time::timeout(Duration::from_secs(15), waiter)
+        .await
+        .expect("the waiter is granted the key")
+        .unwrap()
+        .unwrap();
+    let waited = acquired.elapsed();
+    let deadline = Duration::from_secs(rahi_store::LEASE_TTL_SECONDS);
+    assert!(
+        waited >= deadline && waited <= deadline + Duration::from_secs(1),
+        "granted {waited:?} after the hung holder acquired; its deadline is {deadline:?}"
+    );
+    assert!(
+        fresh.token > hung.token,
+        "tokens are strictly increasing across a deadline: {:?} then {:?}",
+        hung.token,
         fresh.token
     );
+    assert!(!hung.is_held(), "the hung holder knows it lost the key");
 
     store
         .fenced_txn(
@@ -199,13 +230,12 @@ async fn a_lease_that_outlives_its_ttl_is_taken_over_and_its_writes_are_refused(
         )
         .await
         .expect("the new holder writes");
-
     let err = store
         .fenced_txn(
-            &zombie,
+            &hung,
             vec![Statement::with_params(
                 UPDATE,
-                vec![Value::from("zombie"), Value::from(1i64)],
+                vec![Value::from("hung"), Value::from(1i64)],
             )],
         )
         .await
@@ -213,7 +243,182 @@ async fn a_lease_that_outlives_its_ttl_is_taken_over_and_its_writes_are_refused(
     assert!(matches!(err, Error::Conflict(_)), "{err}");
     assert_eq!(rows(&store).await[0].v, "fresh");
 
+    drop(hung);
     fresh.release().await;
+    f.store.shutdown().await.unwrap();
+}
+
+/// Spec 053 FR-011: a holder that releases before its deadline hands over at
+/// once, and its watchdog does not fire later against the next holder.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_release_before_the_deadline_hands_over_at_once() {
+    let f = common::open().await;
+    let store = f.store.handle();
+    prepare(&store).await;
+
+    let first = store.lease("guarded").await.unwrap();
+    let first_acquired = tokio::time::Instant::now();
+    let waiter = {
+        let store = store.clone();
+        tokio::spawn(async move { store.lease("guarded").await })
+    };
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let released = tokio::time::Instant::now();
+    first.release().await;
+    let second = tokio::time::timeout(Duration::from_secs(5), waiter)
+        .await
+        .expect("the waiter is granted the key")
+        .unwrap()
+        .unwrap();
+    assert!(
+        released.elapsed() <= Duration::from_secs(1),
+        "handed over {:?} after the release",
+        released.elapsed()
+    );
+
+    // Past the first holder's deadline, and before the second's (about 12 s
+    // after the first acquired), the second still holds the key and a third
+    // asker is not granted it.
+    tokio::time::sleep_until(first_acquired + Duration::from_millis(10_500)).await;
+    assert!(second.is_held(), "the first lease's watchdog did not fire");
+    let third = tokio::time::timeout(Duration::from_millis(500), store.lease("guarded")).await;
+    assert!(third.is_err(), "the key is still the second holder's");
+
+    second.release().await;
+    f.store.shutdown().await.unwrap();
+}
+
+/// Spec 053 FR-011: a `lease` future dropped while it is queued does not
+/// delay the next waiter past one second after the release.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_abandoned_ask_does_not_delay_the_next_waiter() {
+    let f = common::open().await;
+    let store = f.store.handle();
+    prepare(&store).await;
+
+    let holder = store.lease("guarded").await.unwrap();
+    let abandoned = tokio::time::timeout(Duration::from_millis(200), store.lease("guarded")).await;
+    assert!(abandoned.is_err(), "the ask was queued, then given up");
+
+    let waiter = {
+        let store = store.clone();
+        tokio::spawn(async move { store.lease("guarded").await })
+    };
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let released = tokio::time::Instant::now();
+    holder.release().await;
+    let next = tokio::time::timeout(Duration::from_secs(15), waiter)
+        .await
+        .expect("the waiter is granted the key")
+        .unwrap()
+        .unwrap();
+    assert!(
+        released.elapsed() <= Duration::from_secs(1),
+        "the waiter was granted the key {:?} after the release",
+        released.elapsed()
+    );
+
+    next.release().await;
+    f.store.shutdown().await.unwrap();
+}
+
+/// The environment variable that turns this test binary into the holder
+/// process [`a_killed_holder_is_superseded_within_the_window`] kills.
+const CHILD_ENV: &str = "RAHI_LOCK_TEST_CHILD";
+
+/// The child half: attach to the parent's node, take the lease, say so, and
+/// hold it until killed. Ignored unless the parent runs it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "run only as the child process of a_killed_holder_is_superseded_within_the_window"]
+async fn child_holds_the_lease_until_killed() {
+    let Ok(spec) = std::env::var(CHILD_ENV) else {
+        return;
+    };
+    let mut parts = spec.split('|');
+    let data_dir = std::path::PathBuf::from(parts.next().unwrap());
+    let mut cfg = common::config(&data_dir);
+    cfg.raft_addr = parts.next().unwrap().parse().unwrap();
+    cfg.api_addr = parts.next().unwrap().parse().unwrap();
+    cfg.nodes = vec![rahi_store::Peer {
+        id: 1,
+        raft_addr: cfg.raft_addr.to_string(),
+        api_addr: cfg.api_addr.to_string(),
+    }];
+    let store = tokio::time::timeout(Duration::from_secs(20), rahi_store::Store::connect(&cfg))
+        .await
+        .expect("attach answers within 20 s")
+        .unwrap();
+    let lease = tokio::time::timeout(Duration::from_secs(20), store.handle().lease("guarded"))
+        .await
+        .expect("the lease is granted within 20 s")
+        .unwrap();
+    println!("HELD {}", lease.token.get());
+    std::future::pending::<()>().await;
+}
+
+/// Spec 053 FR-011: a holder whose process is killed is superseded within
+/// hiqlite's lease window plus the sweep plus one second.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_killed_holder_is_superseded_within_the_window() {
+    use std::io::BufRead;
+
+    let f = common::open().await;
+    let store = f.store.handle();
+    prepare(&store).await;
+    let cfg = f.store.config();
+
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "child_holds_the_lease_until_killed",
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(
+            CHILD_ENV,
+            format!(
+                "{}|{}|{}",
+                cfg.data_dir.display(),
+                cfg.raft_addr,
+                cfg.api_addr
+            ),
+        )
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let held: u64 = tokio::task::spawn_blocking(move || {
+        for line in std::io::BufReader::new(stdout).lines() {
+            // libtest prints the test's name before its output on one line.
+            let line = line.unwrap();
+            if let Some((_, token)) = line.split_once("HELD ") {
+                return token.trim().parse().unwrap();
+            }
+        }
+        panic!("the child ended without taking the lease");
+    })
+    .await
+    .unwrap();
+
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let killed = tokio::time::Instant::now();
+    let next = tokio::time::timeout(
+        DEAD_HOLDER_WINDOW + Duration::from_secs(5),
+        store.lease("guarded"),
+    )
+    .await
+    .expect("the dead holder's key is freed")
+    .unwrap();
+    assert!(
+        killed.elapsed() <= DEAD_HOLDER_WINDOW + Duration::from_secs(1),
+        "superseded {:?} after the kill; the window is {DEAD_HOLDER_WINDOW:?}",
+        killed.elapsed()
+    );
+    assert!(next.token.get() > held, "{held} then {:?}", next.token);
+
+    next.release().await;
     f.store.shutdown().await.unwrap();
 }
 

@@ -10,13 +10,15 @@ version = 2
 unmaintained = "workspace"
 yanked = "deny"
 ignore = [
-  # quick-xml 0.39 under hiqlite 0.14 -> cryptr ^0.10 -> s3-simple ^0.8. The
-  # fix (quick-xml >= 0.41) is a semver-breaking jump no released cryptr under
-  # hiqlite's pin can reach. Both are denial-of-service in XML parsing, and
-  # the only XML this workspace parses is the listing of its own configured
-  # backup bucket (spec 011 D-9). Remove both when hiqlite lifts cryptr.
-  { id = "RUSTSEC-2026-0194", reason = "quick-xml duplicate-attribute check; parses only the operator's own S3 listing" },
-  { id = "RUSTSEC-2026-0195", reason = "quick-xml NsReader allocation; parses only the operator's own S3 listing" },
+  # quick-xml 0.39 under rahi-ledger -> s3-simple 0.8 (the sealed-segment
+  # store, spec 014). hiqlite 0.17.0 reaches the fixed 0.42 and needs no
+  # exception (spec 053 FR-001). The fix for s3-simple's copy is a
+  # semver-breaking quick-xml jump no released s3-simple 0.8 makes. Both are
+  # denial-of-service in XML parsing, and the only XML this workspace parses
+  # is the listing of its own configured bucket. Remove both when s3-simple
+  # reaches quick-xml >= 0.41.
+  { id = "RUSTSEC-2026-0194", reason = "quick-xml duplicate-attribute check under rahi-ledger's s3-simple; parses only the operator's own S3 listing" },
+  { id = "RUSTSEC-2026-0195", reason = "quick-xml NsReader allocation under rahi-ledger's s3-simple; parses only the operator's own S3 listing" },
   # crypto-bigint 0.5 under age 0.12 -> p256 (the age plugin and tag
   # recipients). The fix is crypto-bigint 0.7.6, which no released age reaches.
   # Backups are sealed to and opened with x25519 keys only (rahi-ops
@@ -32,18 +34,6 @@ ignore = [
   # -> attest-ledger-core -> ed25519-dalek 3) is locked at the patched 5.1.0
   # and needs no ignore. Remove when age moves to curve25519-dalek >= 5.1.0.
   { id = "RUSTSEC-2026-0620", reason = "2026-12-01: curve25519-dalek 4.1.3 AVX-512 backend is nightly-only; holds while builds use the pinned stable toolchain; remove when age reaches curve25519-dalek >= 5.1.0" },
-  # libsqlite3-sys 0.38.2 (bundled SQLite 3.53.2) under rusqlite 0.40 ->
-  # hiqlite-patched 0.15, ignored 2026-12-01 (spec 010 D-9). The first fixed
-  # release is libsqlite3-sys 0.39, reached with rusqlite 0.41, which hiqlite-patched's rusqlite
-  # ^0.40 cannot reach. Exposure needs a database file opened together with a
-  # sibling -wal that a less trusted party wrote. Assumption: every SQLite
-  # file this process opens is on the cell's own volume, written by the cell
-  # itself; restore writes the archived app database alone into a fresh
-  # temporary directory before reading it (rahi-ops restore.rs), so an
-  # archive cannot supply a -wal sibling. Whoever can write the volume
-  # already owns the data. Remove when hiqlite 0.17.0 lands (spec 053: it
-  # requires rusqlite ^0.43, libsqlite3-sys 0.40).
-  { id = "RUSTSEC-2026-0459", reason = "2026-12-01: bundled SQLite < 3.54 under hiqlite-patched's rusqlite 0.40; only files the cell wrote on its own volume are opened; remove when spec 053 moves to hiqlite 0.17.0" },
 ]
 
 [licenses]

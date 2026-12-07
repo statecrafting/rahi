@@ -41,9 +41,9 @@ pub const STORE_LAYOUT: &str = "app-store";
 /// The hiqlite package set the app store is compiled from (B-5), declared.
 /// `tests::the_hiqlite_set_is_the_locked_one` holds it to `Cargo.lock`.
 pub const HIQLITE_PACKAGES: [(&str, &str); 3] = [
-    ("hiqlite-derive-patched", "0.15.0-patched.3"),
-    ("hiqlite-patched", "0.15.0-patched.3"),
-    ("hiqlite-wal-patched", "0.15.0-patched.3"),
+    ("hiqlite", "0.17.0"),
+    ("hiqlite-derive", "0.17.0"),
+    ("hiqlite-wal", "0.17.0"),
 ];
 /// The sampler the tracer uses: the SDK default, which keeps every span.
 pub const SAMPLER: &str = "always_on";
@@ -1095,10 +1095,9 @@ mod tests {
         assert!(validate(&missing).is_err());
     }
 
-    /// B-5: the declared set is the one the workspace locks. The derive
-    /// crate is part of the patched.3 release set but no feature this
-    /// workspace enables compiles it, so the lock holds the other two
-    /// (D-5).
+    /// B-5: the declared set is the one the workspace locks: upstream
+    /// hiqlite 0.17.0, its derive crate (the `macros` feature) and its WAL
+    /// (spec 053 B-1).
     #[test]
     fn the_hiqlite_set_is_the_locked_one() {
         let lock = std::fs::read_to_string(
@@ -1113,14 +1112,7 @@ mod tests {
             })
         };
         for (name, version) in HIQLITE_PACKAGES {
-            match locked(name) {
-                Some(found) => assert_eq!(found, version, "{name}"),
-                None => assert_eq!(name, "hiqlite-derive-patched", "{name} is not locked"),
-            }
+            assert_eq!(locked(name).as_deref(), Some(version), "{name}");
         }
-        assert_eq!(
-            locked("hiqlite-patched").as_deref(),
-            Some(HIQLITE_PACKAGES[1].1)
-        );
     }
 }

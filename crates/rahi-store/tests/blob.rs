@@ -469,7 +469,7 @@ struct Probe {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_engine_refuses_to_load_an_extension() {
     // `Store::open` already asserted this against its own connection; a store
-    // that reached this line booted without loading one. Under patched hiqlite
+    // that reached this line booted without loading one. Under hiqlite 0.17.0
     // the query fails closed with an error.
     let f = common::open().await;
     let store = f.store.handle();
