@@ -849,6 +849,19 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   (every name of the binary contains "auth"), a fingerprint file (bound to
   commit ids a squash rewrites), and a path-only allowlist (gitleaks skips
   an allowlisted path whole).
+- **D-26 (2026-12-07, owner decision; the dependency move and its code are
+  one change).** Statecraft's policy-isolation guard (profile revision 31)
+  refuses a pull request that changes `Cargo.toml`, `Cargo.lock` or
+  `deny.toml` beside any other path. B-1's move to hiqlite 0.17.0 has no
+  form that passes it: a manifest-and-lock change alone does not compile
+  against the unported store, and the port does not compile against the
+  patched lock. On 2026-12-07 the owner chose to merge the build's second
+  pull request with an administrator override of that one refusal, every
+  other check green, and to ask for a profile-level answer
+  (statecrafting/statecraft-cli#628). The serde_json advisory move, which
+  could stand alone, went in its own pull request (#203). Rejected: a
+  manifest-and-lock pull request with a red `code` job, which would leave
+  `main` unbuildable between the two merges.
 
 ### 7.1 Proposals for the owner (2026-11-30)
 
