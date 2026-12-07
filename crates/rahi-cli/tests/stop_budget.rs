@@ -131,28 +131,10 @@ struct Run {
 /// the app store's, and Rauthy's. Upstream hiqlite 0.17.0 holds no owner
 /// lock; it writes this marker while a node runs and removes it at the end
 /// of a clean shutdown, so a marker gone is a store released (spec 053 B-14).
+/// The shared fixture's walk, so 043's permanent fence under `<data>/hiqlite`
+/// is excluded here exactly as it is there.
 fn owner_locks(dir: &Path) -> Vec<PathBuf> {
-    fn walk(dir: &Path, into: &mut Vec<PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                walk(&path, into);
-            } else if path.file_name().is_some_and(|n| n == "lock")
-                && path
-                    .parent()
-                    .and_then(Path::file_name)
-                    .is_some_and(|n| n == "state_machine")
-            {
-                into.push(path);
-            }
-        }
-    }
-    let mut found = Vec::new();
-    walk(dir, &mut found);
-    found
+    service_fixture::owner_locks(dir)
 }
 
 /// Whether every marker `owner_locks` found while the cell ran is gone.
