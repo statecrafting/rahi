@@ -808,14 +808,19 @@ fn mark_upstream_era(config: &Config) -> Result<()> {
     let temp = config.data_dir.join(format!("{UPSTREAM_MARK_FILE}.tmp"));
     let io =
         |what: &str, err: std::io::Error| Error::Io(format!("{what} {}: {err}", path.display()));
-    {
+    let written = (|| {
         use std::io::Write;
         let mut file = File::create(&temp).map_err(|e| io("cannot create", e))?;
         file.write_all(upstream_mark_content().as_bytes())
             .map_err(|e| io("cannot write", e))?;
         file.sync_all().map_err(|e| io("cannot sync", e))?;
+        std::fs::rename(&temp, &path).map_err(|e| io("cannot place", e))
+    })();
+    if let Err(failed) = written {
+        // Nothing of a mark that was not placed stays behind.
+        let _ = std::fs::remove_file(&temp);
+        return Err(failed);
     }
-    std::fs::rename(&temp, &path).map_err(|e| io("cannot place", e))?;
     crate::fsync_dir(&config.data_dir)
 }
 
@@ -902,13 +907,15 @@ pub fn gate_with_env(
     // record, a fence or a store is read: a volume a patched-dependency
     // release wrote is refused whole, and a fresh one gets this release's
     // mark before anything else is written.
-    if let Err(refused) = refuse_patched_era(config, entry) {
+    // A failure here leaves the volume as found, the lock files this
+    // process created included, whether it is a refusal or the mark's I/O.
+    if let Err(stopped) = refuse_patched_era(config, entry).and_then(|()| mark_upstream_era(config))
+    {
         for path in &created {
             let _ = std::fs::remove_file(path);
         }
-        return Err(refused);
+        return Err(stopped);
     }
-    mark_upstream_era(config)?;
 
     // (3) Only now: the record and the layout.
     let record = upgrade::read(config)?;
