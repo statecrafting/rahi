@@ -15,11 +15,11 @@ the chassis; it never forks it.
 The name is the lineage: enrahitu was Encore, Rauthy, Hiqlite, Turso. Drop
 Encore and Turso and what remains is what this is.
 
-## Status: v0.8.0 release candidate, recovery exercised at N=1
+## Status: v0.9.0 release candidate, on upstream hiqlite and Rauthy
 
 This repository is a specification corpus, the harness that builds it, and
 the code it specifies. Spec ordinals are the build order, and each spec is
-bounded to one driven session's territory. Specs 036 to 049 are
+bounded to one driven session's territory. Specs 036 to 049 and 053 are
 `implementation: complete`, spec 043 with the owner's waivers recorded in
 its D-36, and spec 044 (the split N=3 composition) on its qualification
 evidence from v0.7.1 (flipped to `complete` on `main` by #167, `b510259`,
@@ -38,8 +38,8 @@ Implementation, publication, and operational proof are separate:
 | | State |
 |---|---|
 | Implemented | `spec-spine registry list` reports each spec's lifecycle. A complete implementation does not imply every deployment procedure was exercised: the N=3 rollout check remains recorded rather than run (032 D-1). |
-| Released or installable | Versions 0.1.0 through 0.7.1 published all nine chassis crates. 0.7.0 adds deployment epochs (041), remote identity and the split N=3 overlay for qualification (044), and syncs a cluster's raft log before acknowledging; the [release record](CHANGELOG.md#070-release-candidate-2026-10-15) names its behavior and limits, and 0.7.1 [provisions a split cell's backup admin](CHANGELOG.md#071-release-candidate-2026-10-16) (044 D-13). 0.8.0 answers an anonymous bearer-route write with the `401` challenge (051), keeps Rauthy's page policy so a browser can sign in (054), and starts the split overlay in `Parallel` (044 D-14); its [release record](CHANGELOG.md#080-release-candidate-2026-12-06) names its behavior and limits. Publication and anonymous access are proven only after the tag workflows and fresh anonymous checks pass. |
-| Exercised against the pinned rauthy | spec 037's `live.yml` runs the whole suite against rauthy 0.36.2 pinned by digest, with gated skips refused. The proof covers login, audience and scope enforcement, fresh backups, restart, and restore with the original user, note, and ledger head. See spec 037's Status for the passing run and revision. |
+| Released or installable | Versions 0.1.0 through 0.7.1 published all nine chassis crates. 0.7.0 adds deployment epochs (041), remote identity and the split N=3 overlay for qualification (044), and syncs a cluster's raft log before acknowledging; the [release record](CHANGELOG.md#070-release-candidate-2026-10-15) names its behavior and limits, and 0.7.1 [provisions a split cell's backup admin](CHANGELOG.md#071-release-candidate-2026-10-16) (044 D-13). 0.8.0 answers an anonymous bearer-route write with the `401` challenge (051), keeps Rauthy's page policy so a browser can sign in (054), and starts the split overlay in `Parallel` (044 D-14); its [release record](CHANGELOG.md#080-release-candidate-2026-12-06) names its behavior and limits. 0.9.0 moves to upstream hiqlite 0.17.0 and Rauthy 0.38.2 (053), refuses a volume or archive an earlier release wrote with exit `2`, and retires `upgrade-cache`; its [release record](CHANGELOG.md#090-release-candidate-2026-12-07) names its behavior and limits. Publication and anonymous access are proven only after the tag workflows and fresh anonymous checks pass. |
+| Exercised against the pinned rauthy | spec 037's `live.yml` runs the whole suite against upstream rauthy 0.38.2 pinned by digest, with gated skips refused. The proof covers login, audience and scope enforcement, fresh backups, restart, and restore with the original user, note, and ledger head. See spec 037's Status for the passing run and revision. |
 | Supported topology | N=1. Three replicas run as three processes on one host, without rauthy, in spec 035's test, which CI runs: each replica mints its own decision ids and none of thirty concurrent denials is lost. The split N=3 overlay passed spec 044's AC-3 and AC-4 on a three-node Kubernetes cluster on v0.7.1 (044 D-16); a split cell's coherent export (050) is not built, and two follow-ups stay open (#168). |
 
 Since 0.2.0, recovery compatibility has changed: new key sets contain an
@@ -47,21 +47,25 @@ origin-bound backup passkey; old sets are not automatically upgraded and
 backups refuse without it. It **does** prevent duplicate ledger IDs after
 sealing, by spec 042, at the cost of a stop-the-world reindex of any chain
 sealed before it and one permanent resident row per decision; the
-CHANGELOG's "Upgrade limits (spec 042)" is the procedure. Since 0.4.0 it
-uses registry-published `hiqlite-patched =0.15.0-patched.3`, so consumers
-must remove the old `[patch.crates-io]` workaround. After restart, an expired
+CHANGELOG's "Upgrade limits (spec 042)" is the procedure. From 0.4.0 to
+0.8.0 it used registry-published `hiqlite-patched =0.15.0-patched.3`; since
+0.9.0 it uses upstream `hiqlite =0.17.0` from crates.io, so consumers drop
+any `hiqlite-patched` line or hiqlite `[patch.crates-io]`, and 0.9.0 starts
+on a fresh volume: a volume or archive an earlier release wrote is refused
+with exit `2` (spec 053). After restart, an expired
 lease is reconsidered only on a fresh request after TTL+1; restart alone does
 not wake a waiter. Its operational proof is N=1, with the split N=3
 overlay evidenced on one cluster (044 D-16). Publication changes no
 consumer rollout target.
 
-The declared 0.8.0 gaps are explicit. The transition has a backward-clock
+The declared 0.9.0 gaps are explicit. The transition has a backward-clock
 revocation gap and an old restore can revive refresh credentials. A SIGKILL
 or shutdown timeout before app-store shutdown completes can leave hiqlite's
-unclean marker, so the next boot refuses without a manual recovery decision;
-automatic healing is not enabled, and spec 048 removed every other exit that
-left the marker. The live suite does not execute Rauthy's mid-cache-rename
-crash, and a v0.1.0 volume has no supported crossing to this version.
+unclean marker, so the next boot refuses with exit `3` until an operator
+runs spec 048 B-8's recovery procedure (053 B-14); automatic healing is not
+enabled, and spec 048 removed every other exit that left the marker. No
+earlier volume or archive has a supported crossing to this version: the
+patched-era crossing (`upgrade-cache`) is retired.
 
 [`docs/design/01-consumer-contract.md`](docs/design/01-consumer-contract.md)
 states what a consumer gets and what is proven, by which test, against which

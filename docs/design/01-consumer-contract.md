@@ -80,9 +80,55 @@ nothing in the chassis distributes jobs to workers.
 
 ## 2. Consuming today
 
-### 2.0 The 0.8.0 release and its compatibility boundary
+### 2.0 The 0.9.0 release and its compatibility boundary
 
-All nine inherited chassis versions and internal requirements are 0.8.0.
+All nine inherited chassis versions and internal requirements are 0.9.0.
+It is a minor bump under 039 B-1, and it ends the patched-dependency era
+(spec 053). rahi depends on upstream `hiqlite =0.17.0` from crates.io and
+runs upstream Rauthy 0.38.2 pinned by digest; `hiqlite-patched` and every
+hiqlite `[patch.crates-io]` are gone, so a consumer drops both from its own
+workspace, and section 2.0.1 below is history. `cargo tree -i hiqlite`
+shows `0.17.0` from crates.io.
+
+**0.9.0 starts on a fresh volume only.** A volume or archive written by any
+earlier release is refused with exit `2` by every store-opening verb,
+`restore` and `preflight` (053 B-10, B-11); there is no in-place crossing,
+and `upgrade-cache` now answers exit `2` (053 B-12). An app store left with
+hiqlite's unclean-stop marker after a `kill -9`, an out-of-memory kill or
+a power loss is refused with exit `3`; the recovery is 048 B-8's
+procedure, in `deploy/README.md`. Store errors gain the `storage-fatal:`
+and `unavailable:` classes, every write syncs the log before it is
+acknowledged, and `/readyz` and `/startupz` answer `503` while startup
+replay runs. A cell that calls only `rahi_cli::run` needs no code change.
+Rauthy 0.38's visible changes (an earlier refresh `nbf`, `invalid_grant`,
+`email_verified` only with the `email` scope) need none either (053 D-15).
+The full list is in
+[CHANGELOG.md](../../CHANGELOG.md#090-release-candidate-2026-12-07).
+
+Once `consumer-registry` passes for the tag, the registry stanza is:
+
+```toml
+[dependencies]
+rahi-cli    = "=0.9.0"
+rahi-edge   = "=0.9.0"
+rahi-idp    = "=0.9.0"
+rahi-kernel = "=0.9.0"
+rahi-ledger = "=0.9.0"
+rahi-ops    = "=0.9.0"
+rahi-store  = "=0.9.0"
+rahi-types  = "=0.9.0"
+
+[dev-dependencies]
+rahi-harness = "=0.9.0"
+```
+
+The limits of the historical sections below hold except where they name
+the patched hiqlite, `upgrade-cache`, or a crossing from an earlier
+volume.
+
+### 2.0-0.8.0 The 0.8.0 release and its compatibility boundary (historical)
+
+All nine inherited chassis versions and internal requirements were 0.8.0.
 It is a minor bump under 039 B-1. Two HTTP answers change. An unsafe
 request on a declared bearer route with no session cookie is no longer
 refused `403 {"error":"csrf"}`: it reaches authentication and, without a
@@ -121,7 +167,7 @@ rahi-harness = "=0.8.0"
 ```
 
 The hiqlite pin and the limits of sections 2.0-0.7.1, 2.0-0.6.0 and
-2.0-0.5.0 below are unchanged.
+2.0-0.5.0 below were unchanged.
 
 ### 2.0-0.7.1 The 0.7.1 release and its compatibility boundary (historical)
 
@@ -416,7 +462,12 @@ anonymous pulls, and the published-image walkthrough. The earlier merged
 acceptance. The existing Kubernetes target remains 0.1.0; neither this PR
 nor artifact publication changes that target or proves a consumer rollout.
 
-### 2.0.1 The hiqlite lock-handler patch, and what a consumer must configure
+### 2.0.1 The hiqlite lock-handler patch, and what a consumer must configure (historical)
+
+**Superseded by spec 053 in 0.9.0.** rahi depends on upstream hiqlite
+0.17.0 from crates.io; no patched crate and no `[patch.crates-io]` remain,
+and a consumer removes any it carried (section 2.0). The rest of this
+section is the 0.4.0 to 0.8.0 reading.
 
 **Superseded on `main` by spec 043 (the next release after 0.3.0).** The
 workspace no longer carries a `[patch.crates-io]`: it depends on the
@@ -702,9 +753,11 @@ image and return that runtime path from `static_dir()`.
 
 ## 3. What is proven, and against which identity provider
 
-**Updated 2026-09-17 (spec 037).** The ordinary cargo gate runs without
-rauthy. The separate `live.yml` workflow extracts the binary from the
-rauthy 0.36.2 image pinned by digest in `docker/Dockerfile`, provisions the
+**Updated 2026-09-17 (spec 037); the pin moved to upstream Rauthy 0.38.2
+in 0.9.0 (spec 053, AC-4 observed on #201 and #202).** The ordinary cargo
+gate runs without rauthy. The separate `live.yml` workflow extracts the
+binary from the rauthy 0.38.2 image pinned by digest in
+`docker/Dockerfile`, provisions the
 live fixture, and runs the whole workspace with `RAHI_REQUIRE_RAUTHY=1`:
 a missing live fixture fails instead of skipping. Spec 037's Status records
 the passing run and revision. This workflow remains advisory by the

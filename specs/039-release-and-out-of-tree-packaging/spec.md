@@ -712,6 +712,22 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   that pull request's squash merge after exact-merge CI (D-18). No GitHub
   Release object is created.
 
+- **D-26 (2026-12-07, release coordination under B-1 and B-2; 0.9.0).**
+  Under D-25's authorization, this is the release-notes pull request.
+  Spec 053 landed complete in two pull requests: #201 (upstream Rauthy
+  0.38.2, the patched-era refusal, `upgrade-cache` retired) and #202
+  (upstream hiqlite 0.17.0 and the flip), each with `live.yml` green
+  (053 AC-4), and #203 moved `serde_json` for RUSTSEC-2026-0649. The
+  CHANGELOG gains "0.9.0", the README status and hiqlite guidance follow,
+  the consumer contract's section 2.0 becomes 0.9.0 with 0.8.0 demoted to
+  2.0-0.8.0 and the patched-hiqlite section 2.0.1 marked superseded, and
+  `deploy/k8s` and `deploy/n3-split` move to `newTag: 0.9.0`. The versions
+  moved when the cycle opened (D-25) and do not move here. The release
+  is breaking for an operator: 0.9.0 starts on a fresh volume, and a
+  volume or archive an earlier release wrote is refused with exit `2`
+  (053 B-10, B-11). The tag names this pull request's squash merge after
+  exact-merge CI (D-18). No GitHub Release object is created.
+
 ## Verification
 
 ```verify:cli
