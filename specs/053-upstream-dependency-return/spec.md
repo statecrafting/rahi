@@ -748,48 +748,6 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   `CHANGELOG.md`, additive). The approval itself is the owner's
   `statecraft-review-exception` approval on this change's run; this entry
   records the instruction, it does not substitute for that approval.
-
-### 7.1 Proposals for the owner (2026-11-30)
-
-D-1 records the answers; D-10 set P-3 to (a); D-13 withdraws P-2 and P-3.
-
-
-- **P-1 (notify).** (a) In-process broadcast in rahi-store, hiqlite built
-  without `listen_notify` (B-7 as written). (b) Adopt upstream
-  `listen_notify`, accept cluster-wide delivery and the `/listen` route on
-  hiqlite's API port behind `secret_api`, and amend 011 B-6 and 012 B-3.
-  Recommended: (a); it keeps both specs' text true and removes a route.
-- **P-2 (shape of the crossing; withdrawn, D-13).** (a) An explicit verb, `rahi
-  upgrade-store --backup <archive>`, consented and resumable like 043's
-  B-4, with `serve` and `supervise` refusing a patched-era volume until it
-  has run. (b) Automatic on first boot, with the backup taken
-  unconditionally. Recommended: (a); a one-way step with no downgrade
-  should be an operator act.
-- **P-3 (Rauthy's 0.37 hop; withdrawn, D-13).** Rauthy 0.38.0 refuses a database older than
-  0.37.0. (a) The image carries Rauthy 0.37.2 (upstream, on hiqlite 0.15.0)
-  alongside 0.38.0, and the crossing runs 0.37.2 once to migrate Rauthy's
-  store before 0.38.0 starts. (b) An intermediate rahi release carrying
-  Rauthy 0.37.2, B-9's unit and B-11 (c)'s record (D-9), which every
-  volume must run before this one.
-  Either way, Rauthy 0.37.2 is pinned exactly as B-2 pins 0.38.0, since
-  the step that runs it opens the cell's identity store:
-  `ghcr.io/sebadob/rauthy:0.37.2@sha256:d733b7580f53c1601c286b5504853b2774e70245f5f9427d9bcda32496b753ee`
-  (the multi-architecture index digest, read 2026-12-02), a build-time
-  assertion that the binary prints `rauthy 0.37.2`, and its per-platform
-  binary hash recorded at build, identical everywhere it is referenced
-  (FR-002's rule). A tag alone never names it.
-  Recommended: (b) if no volume outside the qualification cluster needs an
-  in-place crossing; otherwise (a). Both need evidence that upstream 0.37.2
-  opens a store `0.36.2-patched.3` wrote.
-- **P-4 (retiring `upgrade-cache`).** Retire it (B-12), or keep it working
-  by bundling a 0.15 binary. Recommended: retire; 043 D-32 already declared
-  v0.1.0 unsupported, and a v0.2.0 volume can take any 0.3.0 to 0.7.x
-  release first.
-- **P-5 (scope).** Qualify N=1 only, as 043 D-2 did, or N=1 and the 044
-  split together. Recommended: both; 044 is complete and its cluster exists.
-- **P-6 (order with 052).** Build 052 after this spec, on Rauthy 0.38.0's
-  facts, or before it on the patched build's. Recommended: after.
-
 - **D-17 (2026-12-06, build; B-10's mark and test).** B-10 asked for the
   durable mark and the exact test as decisions at build. The mark is the
   file `<data>/upstream-era`, written whole (temporary, `fsync`, rename,
@@ -842,6 +800,48 @@ D-1 records the answers; D-10 set P-3 to (a); D-13 withdraws P-2 and P-3.
   (every name of the binary contains "auth"), a fingerprint file (bound to
   commit ids a squash rewrites), and a path-only allowlist (gitleaks skips
   an allowlisted path whole).
+
+### 7.1 Proposals for the owner (2026-11-30)
+
+D-1 records the answers; D-10 set P-3 to (a); D-13 withdraws P-2 and P-3.
+
+
+- **P-1 (notify).** (a) In-process broadcast in rahi-store, hiqlite built
+  without `listen_notify` (B-7 as written). (b) Adopt upstream
+  `listen_notify`, accept cluster-wide delivery and the `/listen` route on
+  hiqlite's API port behind `secret_api`, and amend 011 B-6 and 012 B-3.
+  Recommended: (a); it keeps both specs' text true and removes a route.
+- **P-2 (shape of the crossing; withdrawn, D-13).** (a) An explicit verb, `rahi
+  upgrade-store --backup <archive>`, consented and resumable like 043's
+  B-4, with `serve` and `supervise` refusing a patched-era volume until it
+  has run. (b) Automatic on first boot, with the backup taken
+  unconditionally. Recommended: (a); a one-way step with no downgrade
+  should be an operator act.
+- **P-3 (Rauthy's 0.37 hop; withdrawn, D-13).** Rauthy 0.38.0 refuses a database older than
+  0.37.0. (a) The image carries Rauthy 0.37.2 (upstream, on hiqlite 0.15.0)
+  alongside 0.38.0, and the crossing runs 0.37.2 once to migrate Rauthy's
+  store before 0.38.0 starts. (b) An intermediate rahi release carrying
+  Rauthy 0.37.2, B-9's unit and B-11 (c)'s record (D-9), which every
+  volume must run before this one.
+  Either way, Rauthy 0.37.2 is pinned exactly as B-2 pins 0.38.0, since
+  the step that runs it opens the cell's identity store:
+  `ghcr.io/sebadob/rauthy:0.37.2@sha256:d733b7580f53c1601c286b5504853b2774e70245f5f9427d9bcda32496b753ee`
+  (the multi-architecture index digest, read 2026-12-02), a build-time
+  assertion that the binary prints `rauthy 0.37.2`, and its per-platform
+  binary hash recorded at build, identical everywhere it is referenced
+  (FR-002's rule). A tag alone never names it.
+  Recommended: (b) if no volume outside the qualification cluster needs an
+  in-place crossing; otherwise (a). Both need evidence that upstream 0.37.2
+  opens a store `0.36.2-patched.3` wrote.
+- **P-4 (retiring `upgrade-cache`).** Retire it (B-12), or keep it working
+  by bundling a 0.15 binary. Recommended: retire; 043 D-32 already declared
+  v0.1.0 unsupported, and a v0.2.0 volume can take any 0.3.0 to 0.7.x
+  release first.
+- **P-5 (scope).** Qualify N=1 only, as 043 D-2 did, or N=1 and the 044
+  split together. Recommended: both; 044 is complete and its cluster exists.
+- **P-6 (order with 052).** Build 052 after this spec, on Rauthy 0.38.0's
+  facts, or before it on the patched build's. Recommended: after.
+
 ## Verification
 
 These commands are the acceptance gate. AC-4 is the live workflow
