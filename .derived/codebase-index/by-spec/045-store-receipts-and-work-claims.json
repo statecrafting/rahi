@@ -184,8 +184,8 @@
           {
             "file": "crates/rahi-store/src/lock.rs",
             "span": {
-              "endLine": 86,
-              "startLine": 79
+              "endLine": 98,
+              "startLine": 88
             }
           }
         ],
@@ -227,5 +227,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "31a032f4256a99afadcff48a42de2181a124c467162359d27a05a6d7d35bd4b3"
+  "shardHash": "d5c6f330a265e173d756b9a9b64af9338ea6ac36449a834aa242bc6916ef8d86"
 }

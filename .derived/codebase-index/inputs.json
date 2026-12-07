@@ -139,7 +139,7 @@
       "contentHash": "21bf7fad9cee434969e32e0958b2054bacb75f6bd1c37c2036af85f3919539d1"
     },
     "deny.toml": {
-      "contentHash": "b6e1e2d97a488e59ed2fffa9f97a21e4cb3319d73a3afb6c2f910b258d6976b8"
+      "contentHash": "029c31c21a9f478db1fbbd9d7ff82c54922f3f7885b3fbac2193b3e61a269930"
     },
     "deploy/k8s/backup-cronjob.yaml": {
       "contentHash": "3476fa2afae38edde1d0daf0d58823e1b47243866a723846ee32a7f9936bf524"

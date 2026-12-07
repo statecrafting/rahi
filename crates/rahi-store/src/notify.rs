@@ -1,17 +1,18 @@
 //! Key-only local notify (spec 012 B-3).
 //!
-//! hiqlite's notify is one global stream shared by every listener on the
-//! node, and the cache group replays it after a restart. Neither fact can be
-//! hidden, so the envelope is shaped to survive them: it carries a routing
-//! key and a revision and nothing else, a consumer re-reads the store when it
-//! sees one, and a consumer that misses one finds the same change through
+//! Delivery is in-process (spec 053 B-7): upstream hiqlite's `listen_notify`
+//! delivers through the cache group and opens a `/listen` route on the API
+//! port, which 011 B-6 forbids, so hiqlite is built without it and the store
+//! handle owns a broadcast channel instead. Every listener sees every
+//! envelope published in this process after it subscribed; nothing is
+//! replayed after a restart and nothing reaches another replica.
+//!
+//! The envelope is shaped for a lossy hint: it carries a routing key and a
+//! revision and nothing else, a consumer re-reads the store when it sees one,
+//! and a consumer that misses one (a slow listener the channel overtook, or
+//! a change another replica made) finds the same change through
 //! [`crate::Watermark::since`]. Notify is a latency hint; the revision column
 //! is truth.
-//!
-//! Delivery is local: the `listen_notify_local` feature keeps events inside
-//! the node (spec 011 B-6), and the shared stream hands each event to exactly
-//! one listener, so a process that runs several consumers gives each of them
-//! its own poll loop rather than relying on the stream to fan out.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -20,16 +21,20 @@ use std::task::{Context, Poll};
 use futures_core::Stream;
 use rahi_types::{Error, Revision};
 use serde::{Deserialize, Serialize};
+use tokio::sync::broadcast;
 
-use crate::error::map;
 use crate::store::StoreHandle;
+
+/// How many envelopes a listener may fall behind before it skips ahead. A
+/// skipped envelope is a missed hint, which the watermark poll covers.
+const CAPACITY: usize = 1024;
 
 /// What changed, as a routing key.
 ///
 /// Key-only by construction: there is no payload field and no way to add one
 /// without changing this type. A consumer that needs the resource reads it
-/// back at or above `revision`; a payload on a lossy, replayed, single-reader
-/// stream would be a second source of truth.
+/// back at or above `revision`; a payload on a lossy hint stream would be a
+/// second source of truth.
 ///
 /// The four fields are the whole envelope (spec 012 FR-005):
 ///
@@ -79,6 +84,16 @@ impl Envelope {
     }
 }
 
+/// The in-process channel a [`StoreHandle`] and all its clones share.
+#[derive(Clone, Debug)]
+pub(crate) struct Channel(broadcast::Sender<Envelope>);
+
+impl Channel {
+    pub(crate) fn new() -> Self {
+        Self(broadcast::channel(CAPACITY).0)
+    }
+}
+
 /// The publish and subscribe half of the coordination plane.
 ///
 /// Cheap to clone: it holds a [`StoreHandle`].
@@ -94,45 +109,50 @@ impl Notify {
         Self { store }
     }
 
-    /// Publish an envelope to this node's listeners.
+    /// Publish an envelope to this process's listeners.
     ///
-    /// Outside any transaction by construction: SQL and notify live in
-    /// different Raft groups, so a durable write publishes through
-    /// [`crate::Outbox`] instead of calling this directly.
+    /// Outside any transaction by construction: the publish is not durable,
+    /// so a durable write publishes through [`crate::Outbox`] instead of
+    /// calling this directly. Publishing with no listener is not an error.
     ///
     /// # Errors
     ///
-    /// [`Error::Upstream`] when the cache group refuses the write. A failed
-    /// publish is not a failed change: the revision is already durable.
+    /// None today; the `Result` keeps the contract 012 B-3 states, and a
+    /// failed publish would not be a failed change: the revision is already
+    /// durable.
+    #[allow(clippy::unused_async)]
     pub async fn notify(&self, env: Envelope) -> Result<(), Error> {
-        self.store.client().notify(&env).await.map_err(map)
+        // `send` fails only when no receiver exists, which is not a failure
+        // of a hint nobody is waiting for.
+        let _ = self.store.notify.0.send(env);
+        Ok(())
     }
 
-    /// Subscribe to this node's envelopes.
+    /// Subscribe to this process's envelopes.
     ///
     /// The returned [`Listen`] implements [`Stream<Item = Envelope>`](Stream)
-    /// and yields only events published after this process started, because
-    /// the cache group replays older ones on restart. It is a hint stream: a
-    /// consumer polls [`crate::Watermark::since`] on every tick whether or
-    /// not an envelope arrived.
+    /// and yields every envelope published after it was created. It is a
+    /// hint stream: a consumer polls [`crate::Watermark::since`] on every
+    /// tick whether or not an envelope arrived.
     #[must_use]
     pub fn listen(&self) -> Listen {
         Listen {
-            store: self.store.clone(),
+            receiver: Some(self.store.notify.0.subscribe()),
             pending: None,
         }
     }
 }
 
-type Pending = Pin<Box<dyn Future<Output = Result<Envelope, hiqlite::Error>> + Send>>;
+type Pending =
+    Pin<Box<dyn Future<Output = (Option<Envelope>, broadcast::Receiver<Envelope>)> + Send>>;
 
-/// A subscription to this node's envelopes, from [`Notify::listen`].
+/// A subscription to this process's envelopes, from [`Notify::listen`].
 ///
-/// Ends when the cache group closes or an event on the shared stream does not
-/// decode as an [`Envelope`]. Ending is survivable by design: the consumer's
-/// watermark poll is what guarantees it sees every revision.
+/// A listener that falls more than the channel's capacity behind skips to
+/// the oldest envelope still held; the watermark poll covers what it missed.
+/// The stream ends only when every handle of the store is gone.
 pub struct Listen {
-    store: StoreHandle,
+    receiver: Option<broadcast::Receiver<Envelope>>,
     pending: Option<Pending>,
 }
 
@@ -142,17 +162,25 @@ impl std::fmt::Debug for Listen {
     }
 }
 
+async fn next(
+    mut receiver: broadcast::Receiver<Envelope>,
+) -> (Option<Envelope>, broadcast::Receiver<Envelope>) {
+    loop {
+        match receiver.recv().await {
+            Ok(env) => return (Some(env), receiver),
+            Err(broadcast::error::RecvError::Lagged(_)) => {}
+            Err(broadcast::error::RecvError::Closed) => return (None, receiver),
+        }
+    }
+}
+
 impl Listen {
     /// The next envelope, or `None` when the stream has ended.
     ///
     /// The same event as the [`Stream`] impl yields, for consumers that do
     /// not want a stream combinator.
     pub async fn recv(&mut self) -> Option<Envelope> {
-        self.store
-            .client()
-            .listen_after_start::<Envelope>()
-            .await
-            .ok()
+        std::future::poll_fn(|cx| Pin::new(&mut *self).poll_next(cx)).await
     }
 }
 
@@ -162,19 +190,22 @@ impl Stream for Listen {
     fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Envelope>> {
         let this = self.get_mut();
         if this.pending.is_none() {
-            let store = this.store.clone();
-            this.pending = Some(Box::pin(async move {
-                store.client().listen_after_start::<Envelope>().await
-            }));
+            let Some(receiver) = this.receiver.take() else {
+                return Poll::Ready(None);
+            };
+            this.pending = Some(Box::pin(next(receiver)));
         }
         let Some(pending) = this.pending.as_mut() else {
             return Poll::Ready(None);
         };
         match pending.as_mut().poll(cx) {
             Poll::Pending => Poll::Pending,
-            Poll::Ready(res) => {
+            Poll::Ready((env, receiver)) => {
                 this.pending = None;
-                Poll::Ready(res.ok())
+                if env.is_some() {
+                    this.receiver = Some(receiver);
+                }
+                Poll::Ready(env)
             }
         }
     }

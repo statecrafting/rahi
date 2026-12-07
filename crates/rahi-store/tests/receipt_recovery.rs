@@ -14,12 +14,21 @@ mod common;
 use std::time::Duration;
 
 use rahi_store::{
-    Classification, ContentDigest, DeadFilter, Envelope, LEASE_TTL_SECONDS, Outbox, Page,
-    ProcessingKey, ReceiptKey, ReceiptMeta, Receipts, RetryPolicy, Store, StoreHandle, TxnBuilder,
-    Value, Work, coordination_set, receipt_set,
+    Classification, ContentDigest, DeadFilter, Envelope, Outbox, Page, ProcessingKey, ReceiptKey,
+    ReceiptMeta, Receipts, RetryPolicy, Store, StoreHandle, TxnBuilder, Value, Work,
+    coordination_set, receipt_set,
 };
 use rahi_types::{Error, Revision, UnixSeconds};
 use serde::Deserialize;
+
+/// hiqlite's lease window for a holder whose heartbeat stopped, plus the
+/// leader's one-second sweep and a second of margin: 2 s with
+/// `debug_assertions`, as the test profile builds hiqlite, and 10 s without.
+const DEAD_HOLDER_WINDOW: Duration = if cfg!(debug_assertions) {
+    Duration::from_secs(4)
+} else {
+    Duration::from_secs(12)
+};
 
 fn now(secs: u64) -> UnixSeconds {
     UnixSeconds::new(secs)
@@ -239,10 +248,10 @@ async fn after_reserve_before_processing_ends_the_claim_survives_and_later_recla
         .await
         .unwrap();
     assert_eq!(rows[0].state, "claimed", "the claim survives the crash");
-    // hiqlite hands a lease back unacknowledged and replays lock state on
-    // restart, so the queue's lease may still read as held; it is taken
-    // over by the first request after its TTL (spec 045 D-22).
-    tokio::time::sleep(Duration::from_secs(LEASE_TTL_SECONDS + 1)).await;
+    // The lease the crashed process held is freed once its heartbeat has
+    // been silent for hiqlite's lease window plus the leader's sweep (spec
+    // 053 B-15, amending 045 D-22).
+    tokio::time::sleep(DEAD_HOLDER_WINDOW).await;
     let attempts: Vec<AttemptRow> = handle
         .query("SELECT outcome FROM rahi_processing_attempt", vec![])
         .await
@@ -513,10 +522,10 @@ async fn a_sweep_interrupted_by_a_restart_continues_with_no_half_applied_chunk()
     let store = Store::open(&cfg).await.unwrap();
     let handle = store.handle();
 
-    // hiqlite hands a lease back unacknowledged and replays lock state on
-    // restart, so the queue's lease may still read as held; it is taken
-    // over by the first request after its TTL (spec 045 D-22).
-    tokio::time::sleep(Duration::from_secs(LEASE_TTL_SECONDS + 1)).await;
+    // The lease the crashed process held is freed once its heartbeat has
+    // been silent for hiqlite's lease window plus the leader's sweep (spec
+    // 053 B-15, amending 045 D-22).
+    tokio::time::sleep(DEAD_HOLDER_WINDOW).await;
 
     // The next sweep continues; no chunk is applied twice or half-applied.
     let second = Work::sweep(&handle, "ns", &policy(), now(10), 10)
