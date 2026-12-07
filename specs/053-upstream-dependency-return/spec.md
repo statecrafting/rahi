@@ -82,7 +82,6 @@ extends:
   - { spec: "032-cluster-topology", unit: "deploy/README.md", nature: amending }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/rauthy.env.template", nature: amending }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/tests/common/mod.rs", nature: additive }
-  - { spec: "001-agentic-harness", unit: ".gitleaks.toml", nature: additive }
 references:
   - { unit: { kind: file, path: "specs/043-patched-dependency-adoption/spec.md" }, role: context }
   - { unit: { kind: directory, path: "docs/design/evidence/053-probes" }, role: context }

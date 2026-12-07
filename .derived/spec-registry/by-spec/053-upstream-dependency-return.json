@@ -318,14 +318,6 @@
           "kind": "file",
           "path": "crates/rahi-ops/tests/common/mod.rs"
         }
-      },
-      {
-        "nature": "additive",
-        "spec": "001-agentic-harness",
-        "unit": {
-          "kind": "file",
-          "path": ".gitleaks.toml"
-        }
       }
     ],
     "extraFrontmatter": {
@@ -392,6 +384,6 @@
     "summary": "Spec 043 D-1 suspended 011 B-6 (\"the released crate from the registry, never a fork or a patch\") for two downstream artifacts, hiqlite-patched 0.15.0-patched.3 and rauthy-patched 0.36.2-patched.3, because the repairs rahi needed were unreleased upstream. On 2026-11-30 upstream published hiqlite 0.17.0 to crates.io and Rauthy v0.38.0 (built on it), carrying the lock-handler fix, the startup-replay gate and the replay-done probes the forks existed for; Rauthy v0.38.2 (2026-12-06), still on hiqlite 0.17.0, is the patch level this spec pins (D-15). This spec ends the exception: it pins exactly hiqlite 0.17.0 and Rauthy 0.38.2, removes every fork reference, patch section and vendored copy, and adapts the chassis to the upstream APIs that changed. It carries no crossing: the owner retired compatibility with the volumes the patched builds wrote (D-13), so this release starts only on a fresh volume or one it wrote itself, and refuses a patched-era volume before it opens any store or starts Rauthy. It also states what upstream changed underneath the chassis: a node that stops without a shutdown is refused until an operator recovers it (B-14), a lease's server-side expiry now follows its holder's heartbeat, which rahi bounds with a holder-side deadline (B-15), and every acknowledged write's log entry is on disk before the answer, in both stores (B-16).\n",
     "title": "Upstream dependency return: the cell builds on the registry release of upstream hiqlite 0.17.0 and runs the upstream Rauthy 0.38.2 image, with no fork, patch section or vendored copy left in the tree, and refuses a volume a patched-dependency release wrote instead of crossing it"
   },
-  "shardHash": "361347416a1d961219f28a23027af40a992b0996ae88777e6722a6b1223a137d",
+  "shardHash": "e8e2580fe1bf93be78553d464d28e07441add25963a62992310fea232bfdd88e",
   "specVersion": "1.11.0"
 }
