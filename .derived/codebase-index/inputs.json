@@ -109,7 +109,7 @@
       "contentHash": "092ce1f865d8f14b66357447c6324bce497ef73f78a84f242e95acc23060718d"
     },
     ".github/workflows/live.yml": {
-      "contentHash": "5384cec744c3b37ec9f67a20b9a8abbfb3775963259280f05807e2ded0fb49b9"
+      "contentHash": "f61e670ee1ec058c3e212d839b56dd5548016a9197f940e6779ac2145e4c620a"
     },
     ".github/workflows/release.yml": {
       "contentHash": "c90d258e1e4aae6c03266d8891dee7704f2648c52b7a1c242f9168ed31244a72"
@@ -136,7 +136,7 @@
       "contentHash": "5d8f87b7cf9e20861e94634f77336a2f457172076076646e136424ee30bf133e"
     },
     "crates/rahi-ops/rauthy.env.template": {
-      "contentHash": "b42cdcd91b2924570084da34d73ec3c3773f4c401a96fbc1b3561327ce5b24e3"
+      "contentHash": "21bf7fad9cee434969e32e0958b2054bacb75f6bd1c37c2036af85f3919539d1"
     },
     "deny.toml": {
       "contentHash": "b6e1e2d97a488e59ed2fffa9f97a21e4cb3319d73a3afb6c2f910b258d6976b8"
@@ -190,7 +190,7 @@
       "contentHash": "7c60c38c9c5782f24516ed508f33d1c0980222de8ef5cba5d77dab5e4bf79d26"
     },
     "deploy/n3-split/rauthy.yaml": {
-      "contentHash": "35002768fb1d8e2451aabfbed682cddfa40a316aab7c4b07da74551bc415641a"
+      "contentHash": "c8267315fa408853db1279b6813a70772f5e4736420ad35a6bc5bd624832a41c"
     },
     "deploy/n3-split/services.yaml": {
       "contentHash": "09fce1bcf1f2db87548d4c4300a4166ff53c55336f41fef08c2b54980ce7b978"
@@ -205,7 +205,7 @@
       "contentHash": "a4b4d73979c39bb36f20b8fb21d0827a8d088221dc26ad4d0cb5b42e772979f1"
     },
     "docker/Dockerfile": {
-      "contentHash": "1e7a7dc544aad1b73bb1c15ed7cd7fc3929d87b6fc7142c66ab282fd1a508f7c"
+      "contentHash": "d01621b755752b4b7deb8637c2256f45b3c82b6aec5df4a95fe0237871441822"
     },
     "docker/compose.yml": {
       "contentHash": "9d852e142a464b6df1376fb9ce7da13e8ff5b957edc32b88cdfdf0cb531728a9"
@@ -214,13 +214,10 @@
       "contentHash": "b2d4dfb85897999b63a6e177a03b1b1f15a8cb28b74b2c138ed5acb5b54e5cfb"
     },
     "docker/runtime.Dockerfile": {
-      "contentHash": "7be8d1769a09659f601ec7ef7065cc04f614e63f78e9c703e57d4d053165b5b0"
+      "contentHash": "0d66428a712268ca6a464c361903d4380260a441a6db49366eba0d501ddad655"
     },
     "docker/smoke.sh": {
       "contentHash": "6ffa5596201477ded845b25569e0862b3819facdffc451763ccaf2dac04619c3"
-    },
-    "docker/upgrade-live.sh": {
-      "contentHash": "e9ef58963457af0eedfb3763ca22746ebec5b037dc61733f1d448fc5ad22b0c7"
     },
     "docs/design/00-architecture.md": {
       "contentHash": "d22a98e616e6c66d69857a1d0ee3c1f59b742430f7d12ada2ddf370ee40e185d"

@@ -27,7 +27,13 @@ fn env(data_dir: &Path) -> BTreeMap<String, String> {
     ])
 }
 
+/// The volume's config. Every fixture here is a volume this release
+/// started first, so it carries spec 053 B-10's mark, and these cases test
+/// 043's gate behind it; `patched_volume_refused.rs` tests the volumes
+/// without it.
 fn config(data_dir: &Path) -> Config {
+    std::fs::create_dir_all(data_dir).unwrap();
+    std::fs::write(data_dir.join(cell_lock::UPSTREAM_MARK_FILE), b"fixture\n").unwrap();
     Config::from_env(&env(data_dir)).unwrap()
 }
 
@@ -367,6 +373,7 @@ fn each_refused_variable_refuses_before_any_lock() {
     for (name, _) in cell_lock::REFUSED_ENV {
         let dir = tempfile::tempdir().unwrap();
         let config = config(dir.path());
+        let before = tree(dir.path());
         for entry in [
             Entry::UpgradeCache,
             Entry::Abort,
@@ -381,8 +388,9 @@ fn each_refused_variable_refuses_before_any_lock() {
             assert!(matches!(err, Error::Config(_)), "{name}: {err}");
             assert!(err.message().contains(name));
         }
-        assert!(
-            tree(dir.path()).is_empty(),
+        assert_eq!(
+            tree(dir.path()),
+            before,
             "{name}: nothing on the volume changed"
         );
     }

@@ -137,13 +137,10 @@ async fn dispatch<C: Cell>(verb: Verb, env: &dyn EnvReader) -> Result<i32> {
             Ok(0)
         }
         Verb::FirstBoot { export: false } => first_boot::<C>(env).await.map(|()| 0),
-        Verb::UpgradeCache { backup } => {
-            // Spec 048 B-7: the transition opens the node for one `txn` at T3
-            // and is resumable at every step, so a stop is held until the
-            // verb ends rather than ending it with the node open.
-            let _held = rahi_store::stop_on_signal()?;
-            upgrade_cache(backup, env).await.map(|()| 0)
-        }
+        // Spec 053 B-12: the 0.14-to-0.15 crossing opens the node with the
+        // running binary, which is now hiqlite 0.17.0, a jump hiqlite
+        // forbids. The verb still parses, and answers exit 2.
+        Verb::UpgradeCache { .. } => Err(Error::Stale(RETIRED_UPGRADE_CACHE.to_owned())),
         other => verbs_030::<C>(other, env).await.map(|()| 0),
     }
 }
@@ -169,58 +166,10 @@ async fn first_boot<C: Cell>(env: &dyn EnvReader) -> Result<()> {
     Ok(())
 }
 
-/// Names the fault point at which the verb ends its process as a crash
-/// would, for the live workflow's legs (spec 043 FR-003, AC-4 (d)): the
-/// real binary stopped at a persistent state, with no cleanup after it.
-pub const ENV_UPGRADE_CRASH_AT: &str = "RAHI_TEST_UPGRADE_CRASH_AT";
-
-/// The fault injector [`ENV_UPGRADE_CRASH_AT`] selects: at its point the
-/// process exits `137`, the code of a SIGKILL, without unwinding.
-struct CrashAt(Option<String>);
-
-impl rahi_ops::upgrade::Faults for CrashAt {
-    fn hit(&self, point: &str) -> Result<()> {
-        if self.0.as_deref() == Some(point) {
-            eprintln!("upgrade-cache: {ENV_UPGRADE_CRASH_AT} ends the process at `{point}`");
-            std::process::exit(137);
-        }
-        Ok(())
-    }
-}
-
-/// Spec 043 B-4 and B-5a: the cache transition, or its abort.
-async fn upgrade_cache(backup: Option<std::path::PathBuf>, env: &dyn EnvReader) -> Result<()> {
-    use rahi_ops::upgrade::{self, Outcome};
-    let config = rahi_types::Config::from_env(env)?;
-    let faults = CrashAt(env.get(ENV_UPGRADE_CRASH_AT).filter(|p| !p.is_empty()));
-    let outcome = match backup {
-        Some(archive) => {
-            println!("{}", upgrade::PRECONDITIONS);
-            upgrade::run(&config, env, &archive, &faults).await?
-        }
-        None => upgrade::abort(&config, &faults)?,
-    };
-    match outcome {
-        Outcome::Floored { id, instant } => println!(
-            "upgrade-cache: transition {id} is floored at {instant}; every bearer token issued \
-             at or before it is refused. Start the new image: supervise lets Rauthy move its \
-             own cache, and serve completes the transition"
-        ),
-        Outcome::Already { phase } => println!(
-            "upgrade-cache: the transition is at `{}`; nothing to do",
-            phase.name()
-        ),
-        Outcome::Nothing(why) => println!("upgrade-cache: {why}; nothing to do"),
-        Outcome::Aborted { id } => println!(
-            "upgrade-cache: transition {id} aborted; the pre-043 layout's operational data is \
-             back and the old image starts as before. Left in place: upgrade-cache.json (as \
-             history), {}/ with its evidence, cell.lock, transition.lock, rauthy-env/, and \
-             changed directory timestamps (spec 043 B-5a)",
-            upgrade::WORK_DIR
-        ),
-    }
-    Ok(())
-}
+/// What `rahi upgrade-cache` answers since spec 053 B-12 retired it.
+pub const RETIRED_UPGRADE_CACHE: &str = "upgrade-cache is retired (spec 053 B-12): it crossed \
+    hiqlite 0.14 to 0.15, and this release runs hiqlite 0.17.0, which cannot take that step. \
+    The last release that carries it is rahi 0.8.0; run the crossing with that release";
 
 /// Spec 031 B-3: rauthy and serve as one lifetime.
 async fn supervise<C: Cell>(env: &dyn EnvReader) -> Result<i32> {
@@ -387,6 +336,10 @@ async fn verbs_030<C: Cell>(verb: Verb, env: &dyn EnvReader) -> Result<()> {
                 rahi_ops::preflight::run_with_checks(env, C::manifest(), C::preflight_checks())
                     .await;
             println!("{report}");
+            if let Some(said) = report.refused {
+                // Spec 053 B-10: a refused volume is exit 2 from every verb.
+                return Err(Error::Stale(said));
+            }
             if report.passed() {
                 Ok(())
             } else {

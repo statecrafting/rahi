@@ -7,16 +7,16 @@
 # entry point but entrypoint.sh. linux/amd64 and linux/arm64 build from this
 # same file, each on its own native runner (image.yml).
 
-# Rauthy, pinned by the digest of its multi-architecture index (spec 043
-# B-2, D-14, D-15): the downstream build `rauthy-patched` 0.36.2-patched.3,
-# upstream base v0.36.2 (dd61ac3c), source da8fb522, qualified for N=1 only.
-# The build refuses a binary whose version or hash is not the one pinned
-# here (FR-002). Bump the image, the version and both hashes together, here
-# and in the other Dockerfile; image.yml refuses the two files disagreeing.
-ARG RAUTHY_IMAGE=ghcr.io/bartekus/rauthy-patched:0.36.2-patched.3@sha256:d75cac0f708f3e238c458b622fea2f0b7dda9b67e9435eeafa37698d88a2a3c8
-ARG RAUTHY_VERSION="rauthy 0.36.2-patched.3"
-ARG RAUTHY_SHA256_AMD64=809aa9eb97e7f0b331279719a37de9191fd8e66bfc051f84997221c9a303a188
-ARG RAUTHY_SHA256_ARM64=d30f38213465acd4db132d3af2d9ba85a68ff9567eaec4c371b0c9b7e23ad257
+# Rauthy, pinned by the digest of its multi-architecture index (spec 053
+# B-2, D-15): upstream `ghcr.io/sebadob/rauthy` 0.38.2, built on hiqlite
+# 0.17.0, the same hiqlite as the app store. The build refuses a binary
+# whose version or hash is not the one pinned here (FR-002). Bump the image,
+# the version and both hashes together, here and in the other Dockerfile;
+# image.yml refuses the two files disagreeing.
+ARG RAUTHY_IMAGE=ghcr.io/sebadob/rauthy:0.38.2@sha256:a26b74e0df2d2f0c831f4c2e206dfc60071fec73deeff1e66d8759569e87d62d
+ARG RAUTHY_VERSION="rauthy 0.38.2"
+ARG RAUTHY_SHA256_AMD64=ccf9282d3807e3bf2a080e9d70b96d6e2d433387f7a0e78e53dca462b20e706e
+ARG RAUTHY_SHA256_ARM64=3858803434fb643789c1a76e967d3862c74cc3280ea00e9feb926f8c82f9549e
 # The toolchain rust-toolchain.toml pins (spec 010 B-2).
 ARG RUST_VERSION=1.100.1
 # The package and binary that become the cell: the empty cell until an app
@@ -52,7 +52,7 @@ RUN apt-get update \
     && chown rahi:rahi /data \
     && chmod 0700 /data
 COPY --from=rauthy /app/rauthy /usr/local/bin/rauthy
-# Spec 043 FR-002: the binary is the pinned build, by version and by hash.
+# Spec 053 FR-002: the binary is the pinned build, by version and by hash.
 ARG TARGETARCH
 ARG RAUTHY_VERSION
 ARG RAUTHY_SHA256_AMD64

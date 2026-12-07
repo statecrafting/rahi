@@ -36,12 +36,11 @@ use rahi_types::{Error, Result};
 
 use crate::rauthy_session::{AdminSession, Passkey};
 
-/// rauthy's health route, relative to the loopback base.
+/// rauthy's health route, relative to the loopback base: the storage-aware
+/// answer, `500` while its database or cache is unhealthy, and every
+/// readiness read rahi makes of Rauthy (spec 053 B-8). Upstream's
+/// `/auth/v1/ready` only says the API is up.
 pub const HEALTH_PATH: &str = "/auth/v1/health";
-
-/// rauthy's readiness route (spec 044 B-6): `503` while its storage layer is
-/// unreachable.
-pub const READY_PATH: &str = "/auth/v1/ready";
 
 /// rauthy's backup route: `POST` triggers one, `GET` lists them.
 pub const BACKUP_PATH: &str = "/auth/v1/backup";
@@ -171,23 +170,20 @@ impl RauthyApi {
         Ok(())
     }
 
-    /// rauthy is ready: an authenticated `GET /auth/v1/ready` answers `200`
-    /// (spec 044 B-6). A transient failure and a terminal one look the same
-    /// here, and both are not-ready.
+    /// rauthy is ready: an unauthenticated `GET /auth/v1/health` answers a
+    /// success (spec 044 B-6, read through spec 053 B-8). A transient
+    /// failure and a terminal one look the same here, and both are
+    /// not-ready.
     ///
     /// # Errors
     ///
     /// [`Error::Upstream`] naming the address when nothing answers within
     /// [`HEALTH_TIMEOUT`] or the answer is not a success.
     pub async fn ready(&self) -> Result<()> {
-        let url = format!("{}{READY_PATH}", self.base);
+        let url = format!("{}{HEALTH_PATH}", self.base);
         let response = self
             .client
             .get(&url)
-            .header(
-                reqwest::header::AUTHORIZATION,
-                format!("{} {}", rahi_idp::config::API_KEY_SCHEME, self.token),
-            )
             .timeout(HEALTH_TIMEOUT)
             .send()
             .await
@@ -396,5 +392,55 @@ impl RauthyApi {
             )));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    /// A Rauthy whose API is up and whose storage is not: `/auth/v1/ready`
+    /// answers `200`, `/auth/v1/health` answers `503`.
+    async fn api_up_storage_down() -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    return;
+                };
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 4096];
+                    let n = socket.read(&mut buf).await.unwrap_or(0);
+                    let request =
+                        String::from_utf8_lossy(buf.get(..n).unwrap_or_default()).into_owned();
+                    let status = if request.starts_with("GET /auth/v1/ready ") {
+                        "200 OK"
+                    } else {
+                        "503 Service Unavailable"
+                    };
+                    let answer = format!(
+                        "HTTP/1.1 {status}\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}"
+                    );
+                    let _ = socket.write_all(answer.as_bytes()).await;
+                });
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    /// Spec 053 B-8, FR-007: the supervisor's wait (`health`) and the
+    /// remote cell's readiness (`ready`) both read the storage-aware route,
+    /// so a Rauthy whose API is up and whose storage is not holds the cell
+    /// unready.
+    #[tokio::test]
+    async fn an_api_that_is_up_over_storage_that_is_not_is_not_ready() {
+        let api = RauthyApi::new(api_up_storage_down().await, "token").unwrap();
+        let ready = api.ready().await.unwrap_err();
+        assert!(ready.message().contains(HEALTH_PATH), "{ready}");
+        let health = api.health().await.unwrap_err();
+        assert!(health.message().contains("503"), "{health}");
     }
 }

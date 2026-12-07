@@ -502,6 +502,36 @@ pub async fn run(
     run_sets(config, archive_path, key, cell, &[]).await
 }
 
+/// The first release on upstream hiqlite 0.17.0 and Rauthy 0.38 (spec 053).
+const FIRST_UPSTREAM_ERA: (u64, u64) = (0, 9);
+
+/// Spec 053 B-10, B-11 (D-17): an archive a patched-dependency release
+/// wrote holds stores that release's hiqlite and Rauthy wrote, which this
+/// release does not open or cross, so it is refused before the volume is
+/// touched, with exit `2`.
+///
+/// # Errors
+///
+/// [`Error::Stale`] when `rahi` names a release before
+/// [`FIRST_UPSTREAM_ERA`]; [`Error::Integrity`] when it is not a version.
+fn refuse_patched_archive(rahi: &str) -> Result<()> {
+    let mut parts = rahi.split(['.', '-', '+']);
+    let mut next = || parts.next().and_then(|p| p.parse::<u64>().ok());
+    let (Some(major), Some(minor)) = (next(), next()) else {
+        return Err(Error::Integrity(format!(
+            "the archive's manifest names rahi `{rahi}`, which is not a version"
+        )));
+    };
+    if (major, minor) < FIRST_UPSTREAM_ERA {
+        return Err(Error::Stale(format!(
+            "the archive was written by rahi {rahi}, a patched-dependency release, and this \
+             release does not restore its stores (spec 053 B-10, B-11); restore it with the \
+             release that wrote it"
+        )));
+    }
+    Ok(())
+}
+
 /// [`run`] for a cell with named migration sets (spec 046 B-16): the
 /// compatibility check is [`check_compatible_sets`].
 ///
@@ -555,6 +585,7 @@ pub async fn run_sets(
         KeySource::KeySet => KeySet::of(config).backup_identity()?,
     };
     let (manifest, parts) = archive::open(&sealed, &identity)?;
+    refuse_patched_archive(&manifest.versions.rahi)?;
     // Spec 036 B-9: the compatibility questions are asked here, after the
     // archive has proved itself intact and before the first byte of the
     // volume is touched.
@@ -684,5 +715,27 @@ async fn remove_any(path: &Path) -> Result<()> {
         Ok(_) => tokio::fs::remove_file(path)
             .await
             .map_err(|err| Error::Io(format!("{} cannot be removed: {err}", path.display()))),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_archive_a_patched_era_release_wrote_is_refused() {
+        for old in ["0.7.1", "0.8.0", "0.1.0"] {
+            let err = refuse_patched_archive(old).expect_err(old);
+            assert!(matches!(err, Error::Stale(_)), "{err}");
+            assert_eq!(err.exit_code(), 2);
+        }
+        for new in ["0.9.0", "0.9.1", "0.10.0", "1.0.0", "0.9.0-rc.1"] {
+            refuse_patched_archive(new).expect(new);
+        }
+        assert!(matches!(
+            refuse_patched_archive("unknown"),
+            Err(Error::Integrity(_))
+        ));
     }
 }

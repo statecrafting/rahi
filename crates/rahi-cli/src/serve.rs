@@ -520,9 +520,9 @@ pub async fn compose_parts<C: Cell>(
             ));
         }
         RauthyMode::Remote => {
-            // Spec 044 B-6: not ready while rahi cannot complete an
-            // authenticated request to Rauthy's `/auth/v1/ready` through the
-            // internal Service, or before identity is composed; never a
+            // Spec 044 B-6: not ready while Rauthy's storage-aware
+            // `/auth/v1/health` does not answer a success through the internal
+            // Service (spec 053 B-8), or before identity is composed; never a
             // liveness failure (B-4).
             if rahi_idp::back_channel::remote().is_none() {
                 return Err(Error::Config(format!(
@@ -541,12 +541,13 @@ pub async fn compose_parts<C: Cell>(
                      serves its native TLS and issues tokens for https://<public host>/auth/v1/"
                 )));
             }
-            // `/auth/v1/ready` is authenticated, so a key set without the
-            // admin token would fail readiness forever; refuse at startup.
+            // The background composition provisions clients and the backup
+            // admin with the admin token, so a key set without it could never
+            // compose identity; refuse at startup.
             let admin_token = booted.keys.admin_token().map_err(|err| {
                 Error::Config(format!(
-                    "{ENV_RAUTHY_MODE}=remote reads Rauthy's ready route with the admin \
-                     token, and the key set has none: {err}"
+                    "{ENV_RAUTHY_MODE}=remote composes identity with the admin token, and the \
+                     key set has none: {err}"
                 ))
             })?;
             let api = rahi_ops::rauthy_api::RauthyApi::new(

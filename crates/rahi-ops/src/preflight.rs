@@ -124,6 +124,10 @@ pub struct Report {
     /// The cell's own checks, after the chassis's, in declaration order
     /// (spec 049 B-5). Empty for a cell that declares none.
     pub app: Vec<AppLine>,
+    /// The cell's gate refused the volume as stale, a patched-era volume
+    /// among them (spec 053 B-10): the verb answers exit `2` with this
+    /// message after printing the report, not the exit `1` of a failed check.
+    pub refused: Option<String>,
 }
 
 impl Report {
@@ -189,7 +193,11 @@ async fn run_inner(env: &dyn EnvReader, manifest_text: &str, apps: Vec<AppCheck>
             }
             let app =
                 preflight_app::run(apps, Ground::Skip("the store did not open".to_owned())).await;
-            return Report { checks, app };
+            return Report {
+                checks,
+                app,
+                refused: None,
+            };
         }
     };
 
@@ -201,6 +209,10 @@ async fn run_inner(env: &dyn EnvReader, manifest_text: &str, apps: Vec<AppCheck>
         crate::cell_lock::Entry::Store { may_attach: false },
     );
     let gated = gate.is_ok();
+    let refused = match &gate {
+        Err(Error::Stale(said)) => Some(said.clone()),
+        _ => None,
+    };
     checks.push(Check::of(
         "cell",
         gate.as_ref()
@@ -350,7 +362,11 @@ async fn run_inner(env: &dyn EnvReader, manifest_text: &str, apps: Vec<AppCheck>
         let _ = store.shutdown().await;
     }
     drop(gate);
-    Report { checks, app }
+    Report {
+        checks,
+        app,
+        refused,
+    }
 }
 
 /// The token lifetimes rauthy is applying, and the deny-list's memory
