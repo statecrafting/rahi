@@ -27,7 +27,7 @@ rahi-cli = { path = "crates/rahi-cli", version = "0.9.0" }
 rahi-harness = { path = "crates/rahi-harness", version = "0.9.0" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-hiqlite = { package = "hiqlite-patched", version = "=0.15.0-patched.3", default-features = false, features = ["sqlite", "cache", "counters", "dlock", "listen_notify_local", "backup", "s3"] }
+hiqlite = { version = "=0.17.0", default-features = false, features = ["sqlite", "cache", "counters", "dlock", "macros", "ring", "backup", "s3"] }
 futures-core = { version = "0.3", default-features = false }
 tokio = { version = "1", default-features = false }
 tempfile = "3"
@@ -106,7 +106,7 @@ age = { version = "0.12", default-features = false }
 # database byte for byte, so the history is read out of that file directly.
 # rusqlite is already in this tree under hiqlite at this version, so this
 # adds no second SQLite engine.
-rusqlite = { version = "0.40", default-features = false }
+rusqlite = { version = "0.43", default-features = false }
 # Preflight (spec 030 B-3) reads the volume's free space; std has no call
 # for it and the workspace forbids unsafe, so a thin wrapper carries it.
 fs4 = "1"

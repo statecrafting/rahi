@@ -427,9 +427,9 @@ fn a_booted_cell_serves_its_binding_and_a_restart_mints_a_new_instance() {
         at(&document, "components.hiqlite"),
         &serde_json::json!({
             "value": {
-                "hiqlite-patched": "0.15.0-patched.3",
-                "hiqlite-wal-patched": "0.15.0-patched.3",
-                "hiqlite-derive-patched": "0.15.0-patched.3"
+                "hiqlite": "0.17.0",
+                "hiqlite-derive": "0.17.0",
+                "hiqlite-wal": "0.17.0"
             },
             "basis": "declared"
         })

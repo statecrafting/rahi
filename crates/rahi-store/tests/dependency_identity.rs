@@ -1,14 +1,43 @@
-//! spec 043 FR-001: dependency identity and locked metadata.
+//! Spec 053 FR-003 (replacing 043 FR-001's patched identity): the workspace
+//! builds on the registry release of upstream hiqlite 0.17.0 (B-1), and no
+//! fork, patch section or fork name is left in the manifest, the lock file,
+//! the packaging tree or the deploy tree (B-3).
 
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::indexing_slicing)]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const HIQLITE_PATCHED_CHECKSUM: &str =
-    "9d3586f7db4e971836ffc5982086bcfa1de0c0293492a194efd7d4ac21ff5ebf";
-const HIQLITE_WAL_PATCHED_CHECKSUM: &str =
-    "df82af141317c61b135d600a93c0ec2283c40f2761ab956b20568b2c23bc2746";
+const VERSION: &str = "0.17.0";
+const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
+
+/// The three upstream crates and their crates.io checksums, read from the
+/// lock file when the pin moved (spec 053 B-1).
+const UPSTREAM: [(&str, &str); 3] = [
+    (
+        "hiqlite",
+        "0a0c84b351616f2730781391704284a384d243002c2b98d9628924e7a22392a0",
+    ),
+    (
+        "hiqlite-wal",
+        "caa1872cb6bfb9ef7f3ef69ec4d8e839ce0835283d35393081acf705324d9d90",
+    ),
+    (
+        "hiqlite-derive",
+        "482822a94160d9fd65840e33bbc56c1419312d3ac04da2fa68068da05e093f12",
+    ),
+];
+
+/// Names that may appear only in history (specs, past CHANGELOG entries,
+/// `docs/design/`), never in what is built or deployed (B-3).
+const FORK_NAMES: [&str; 6] = [
+    "hiqlite-patched",
+    "hiqlite-wal-patched",
+    "hiqlite-derive-patched",
+    "bartekus/hiqlite",
+    "bartekus/rauthy",
+    "rauthy-patched",
+];
 
 #[derive(Default)]
 struct LockPkg {
@@ -18,17 +47,16 @@ struct LockPkg {
     checksum: String,
 }
 
-#[test]
-fn dependency_identity_and_checksums() {
-    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let workspace_root = manifest_dir
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .and_then(Path::parent)
-        .expect("workspace root");
+        .expect("workspace root")
+        .to_path_buf()
+}
 
-    let cargo_lock =
-        std::fs::read_to_string(workspace_root.join("Cargo.lock")).expect("read Cargo.lock");
-
+fn lock_packages(root: &Path) -> Vec<LockPkg> {
+    let cargo_lock = std::fs::read_to_string(root.join("Cargo.lock")).expect("read Cargo.lock");
     let mut packages = Vec::new();
     for block in cargo_lock.split("[[package]]").skip(1) {
         let mut pkg = LockPkg::default();
@@ -51,65 +79,44 @@ fn dependency_identity_and_checksums() {
         }
         packages.push(pkg);
     }
+    packages
+}
 
-    let mut found_patched = false;
-    let mut found_wal_patched = false;
-
-    for pkg in packages {
-        assert_ne!(
-            pkg.name, "hiqlite",
-            "Cargo.lock must not contain package 'hiqlite'; must use aliased 'hiqlite-patched'"
+#[test]
+fn the_lock_file_holds_upstream_hiqlite_from_the_registry() {
+    let packages = lock_packages(&workspace_root());
+    for pkg in &packages {
+        assert!(
+            !pkg.name.ends_with("-patched"),
+            "Cargo.lock holds the fork package {} {}",
+            pkg.name,
+            pkg.version
         );
-        assert_ne!(
-            pkg.name, "hiqlite-wal",
-            "Cargo.lock must not contain package 'hiqlite-wal'; must use aliased 'hiqlite-wal-patched'"
-        );
-
-        if pkg.name.contains("hiqlite") {
+        if pkg.name.starts_with("hiqlite") {
             assert!(
                 !pkg.source.contains("git+"),
-                "hiqlite package '{}' must not have a git source: {}",
+                "{} has a git source: {}",
                 pkg.name,
                 pkg.source
-            );
-            assert!(
-                pkg.source.starts_with("registry+"),
-                "hiqlite package '{}' must have a registry source: {}",
-                pkg.name,
-                pkg.source
-            );
-            assert_eq!(
-                pkg.version, "0.15.0-patched.3",
-                "hiqlite package '{}' must be version 0.15.0-patched.3",
-                pkg.name
-            );
-        }
-
-        if pkg.name == "hiqlite-patched" {
-            found_patched = true;
-            assert_eq!(
-                pkg.checksum, HIQLITE_PATCHED_CHECKSUM,
-                "hiqlite-patched checksum mismatch"
-            );
-        } else if pkg.name == "hiqlite-wal-patched" {
-            found_wal_patched = true;
-            assert_eq!(
-                pkg.checksum, HIQLITE_WAL_PATCHED_CHECKSUM,
-                "hiqlite-wal-patched checksum mismatch"
             );
         }
     }
+    for (name, checksum) in UPSTREAM {
+        let found: Vec<&LockPkg> = packages.iter().filter(|p| p.name == name).collect();
+        assert_eq!(found.len(), 1, "exactly one {name} in Cargo.lock");
+        let pkg = found[0];
+        assert_eq!(pkg.version, VERSION, "{name} version");
+        assert_eq!(pkg.source, REGISTRY, "{name} source");
+        assert_eq!(pkg.checksum, checksum, "{name} checksum");
+    }
+}
 
-    assert!(found_patched, "hiqlite-patched not found in Cargo.lock");
-    assert!(
-        found_wal_patched,
-        "hiqlite-wal-patched not found in Cargo.lock"
-    );
-
-    // Check cargo metadata --locked for both Linux targets
+#[test]
+fn both_linux_targets_resolve_the_same_upstream_set() {
+    let root = workspace_root();
     for target in ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"] {
         let output = Command::new("cargo")
-            .current_dir(workspace_root)
+            .current_dir(&root)
             .args([
                 "metadata",
                 "--format-version",
@@ -120,71 +127,79 @@ fn dependency_identity_and_checksums() {
             ])
             .output()
             .expect("cargo metadata failed to execute");
-
         assert!(
             output.status.success(),
-            "cargo metadata for target {target} failed: {}",
+            "cargo metadata for {target} failed: {}",
             String::from_utf8_lossy(&output.stderr)
         );
-
         let json: serde_json::Value =
             serde_json::from_slice(&output.stdout).expect("parse metadata JSON");
         let pkgs = json
             .get("packages")
             .and_then(serde_json::Value::as_array)
             .expect("packages array");
-
-        let mut meta_patched = false;
-        let mut meta_wal = false;
-
-        for p in pkgs {
-            let name = p
-                .get("name")
+        let field = |p: &serde_json::Value, key: &str| {
+            p.get(key)
                 .and_then(serde_json::Value::as_str)
-                .unwrap_or_default();
-            let source = p
-                .get("source")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or_default();
-            let ver = p
-                .get("version")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or_default();
-
-            assert_ne!(
-                name, "hiqlite",
-                "Target {target}: metadata must not contain package 'hiqlite'"
-            );
-            assert_ne!(
-                name, "hiqlite-wal",
-                "Target {target}: metadata must not contain package 'hiqlite-wal'"
-            );
-
-            if name.contains("hiqlite") {
-                assert!(
-                    !source.contains("git+"),
-                    "Target {target}: package '{name}' must not have a git source"
-                );
-                assert_eq!(
-                    ver, "0.15.0-patched.3",
-                    "Target {target}: package '{name}' version mismatch"
-                );
-            }
-
-            if name == "hiqlite-patched" {
-                meta_patched = true;
-            } else if name == "hiqlite-wal-patched" {
-                meta_wal = true;
-            }
+                .unwrap_or_default()
+                .to_owned()
+        };
+        for (name, _) in UPSTREAM {
+            let found: Vec<&serde_json::Value> =
+                pkgs.iter().filter(|p| field(p, "name") == name).collect();
+            assert_eq!(found.len(), 1, "{target}: exactly one {name}");
+            assert_eq!(field(found[0], "version"), VERSION, "{target}: {name}");
+            assert_eq!(field(found[0], "source"), REGISTRY, "{target}: {name}");
         }
+        assert!(
+            !pkgs.iter().any(|p| field(p, "name").ends_with("-patched")),
+            "{target}: a fork package is in the resolved graph"
+        );
+    }
+}
 
-        assert!(
-            meta_patched,
-            "Target {target}: hiqlite-patched not in metadata"
-        );
-        assert!(
-            meta_wal,
-            "Target {target}: hiqlite-wal-patched not in metadata"
-        );
+fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            files_under(&path, out);
+        } else {
+            out.push(path);
+        }
+    }
+}
+
+#[test]
+fn no_patch_section_and_no_fork_name_is_left() {
+    let root = workspace_root();
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read Cargo.toml");
+    assert!(
+        !manifest
+            .lines()
+            .any(|l| l.trim_start().starts_with("[patch")),
+        "Cargo.toml carries a [patch] section"
+    );
+
+    let mut files = vec![
+        root.join("Cargo.toml"),
+        root.join("Cargo.lock"),
+        root.join("deny.toml"),
+    ];
+    files_under(&root.join("docker"), &mut files);
+    files_under(&root.join("deploy"), &mut files);
+    for file in files {
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        for name in FORK_NAMES {
+            assert!(
+                !text.contains(name),
+                "{} names the fork {name}",
+                file.display()
+            );
+        }
     }
 }

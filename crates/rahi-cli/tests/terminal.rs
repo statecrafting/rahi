@@ -103,7 +103,12 @@ fn a_terminal_store_failure_fails_readiness_records_storage_terminal_and_exits_t
         .lines()
         .find(|l| l.contains("failed terminally"))
         .unwrap_or_else(|| panic!("serve names the terminal failure\n{}", stopped.logs()));
-    assert!(fault.contains("NodeFailed"), "{fault}");
+    // Spec 053 B-4: upstream hiqlite 0.17.0 reports a stopped Raft core as
+    // `RaftErrorFatalDb`, which rahi maps to `storage-fatal`.
+    assert!(
+        fault.contains("storage-fatal") && fault.contains("RaftErrorFatalDb"),
+        "{fault}"
+    );
     let (status, body, failed_at) = first_failure.expect("/readyz failed while serve was stopping");
     assert_eq!(status, 503, "{body}");
     let (Some(first), Some(last)) = (stopping.first(), stopping.last()) else {

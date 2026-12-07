@@ -110,12 +110,15 @@ pub fn run_with<C: Cell>(args: &[String], env: &dyn EnvReader) -> i32 {
 
 /// Run `verb`; the code is the process exit code, which only `supervise`
 /// (spec 031 B-3, the child's code) makes anything but zero on `Ok`.
+// Each verb's future is boxed: on hiqlite 0.17 (openraft 0.10) the inlined
+// futures nest past rustc's layout query depth in every binary that calls
+// `run`, which would push a `recursion_limit` attribute onto each cell.
 async fn dispatch<C: Cell>(verb: Verb, env: &dyn EnvReader) -> Result<i32> {
     // Spec 044 B-1, B-2: a remote Rauthy is reached only through the internal
     // Service over TLS verified against the mounted CA, for every verb.
     rahi_idp::back_channel::install_from_env(env)?;
     match verb {
-        Verb::Supervise => supervise::<C>(env).await,
+        Verb::Supervise => Box::pin(supervise::<C>(env)).await,
         Verb::FirstBoot { export: true } => {
             // Spec 044: a remote-identity cell also gets Rauthy's own
             // environment, from the same key set.
@@ -136,12 +139,12 @@ async fn dispatch<C: Cell>(verb: Verb, env: &dyn EnvReader) -> Result<i32> {
             );
             Ok(0)
         }
-        Verb::FirstBoot { export: false } => first_boot::<C>(env).await.map(|()| 0),
+        Verb::FirstBoot { export: false } => Box::pin(first_boot::<C>(env)).await.map(|()| 0),
         // Spec 053 B-12: the 0.14-to-0.15 crossing opens the node with the
         // running binary, which is now hiqlite 0.17.0, a jump hiqlite
         // forbids. The verb still parses, and answers exit 2.
         Verb::UpgradeCache { .. } => Err(Error::Stale(RETIRED_UPGRADE_CACHE.to_owned())),
-        other => verbs_030::<C>(other, env).await.map(|()| 0),
+        other => Box::pin(verbs_030::<C>(other, env)).await.map(|()| 0),
     }
 }
 

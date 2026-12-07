@@ -1,20 +1,26 @@
 //! Distributed leases and the fencing predicate (spec 012 B-1, B-2).
 //!
-//! hiqlite's distributed lock gives mutual exclusion with a hardcoded
-//! ten-second TTL, which means a holder can lose its lease while it still
-//! believes it holds one. Fencing is therefore mandatory rather than
-//! hardening: every lease-guarded write carries a token, the store refuses a
-//! write whose token has been superseded, and the refusal rolls the whole
-//! batch back.
+//! hiqlite 0.17.0 keeps a held lock alive with a heartbeat its client sends,
+//! and expires it on the server only when that heartbeat stops. rahi bounds
+//! a lease by its holder instead (spec 053 B-15): every [`Lease`] releases
+//! its key [`LEASE_TTL_SECONDS`] after it was acquired, finished or not, so
+//! a holder whose task hung still hands the key over. A holder can therefore
+//! lose its lease while it still believes it holds one, and fencing is
+//! mandatory rather than hardening: every lease-guarded write carries a
+//! token, the store refuses a write whose token has been superseded, and the
+//! refusal rolls the whole batch back.
 //!
 //! A lease guards a key, and a token is only comparable with other tokens of
 //! the same key. One lease key guards one resource set; two keys writing the
 //! same `fence` column would compare two unrelated sequences.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use rahi_types::{Error, FenceToken};
 use serde::Deserialize;
+use tokio::task::JoinHandle;
+use tokio::time::Instant;
 
 use crate::error::map;
 use crate::query::Value;
@@ -58,7 +64,9 @@ const GUARD_SQL: &str = "UPDATE lease_fence \
     SET token = CASE WHEN token <= $1 THEN token ELSE NULL END \
     WHERE lease_key = $2";
 
-/// The lease TTL hiqlite hardcodes. Documented, never configurable.
+/// How long a lease is held at most, counted from its acquisition (spec 012
+/// B-1, enforced by the holder since spec 053 B-15). Documented, never
+/// configurable, never renewed.
 pub const LEASE_TTL_SECONDS: u64 = 10;
 
 #[derive(Deserialize)]
@@ -72,17 +80,21 @@ struct TokenRow {
 /// handle's `Drop` is a backstop, not the mechanism, because a drop cannot
 /// report a failure and cannot be awaited.
 ///
-/// The lease expires after [`LEASE_TTL_SECONDS`] whether or not the holder is
-/// finished, so work is chunked or the lease re-acquired, never assumed to
-/// fit. A holder that has been superseded is not told; it finds out when
+/// The lease is released [`LEASE_TTL_SECONDS`] after it was acquired whether
+/// or not the holder is finished (spec 053 B-15), so work is chunked or the
+/// lease re-acquired, never assumed to fit. A holder that has been
+/// superseded is not told; [`Lease::is_held`] answers false, and
 /// [`StoreHandle::fenced_txn`] returns [`Error::Conflict`].
 pub struct Lease {
     /// The fencing token: strictly increasing per key, and the value the
     /// guarded rows record in their `fence` column.
     pub token: FenceToken,
     key: String,
-    lock: Option<hiqlite::Lock>,
-    superseded: AtomicBool,
+    /// hiqlite's lock, shared with the deadline watchdog, which takes it out
+    /// and drops it at the deadline.
+    lock: Arc<Mutex<Option<hiqlite::Lock>>>,
+    deadline: Instant,
+    watchdog: Option<JoinHandle<()>>,
 }
 
 impl std::fmt::Debug for Lease {
@@ -101,13 +113,30 @@ impl Lease {
         &self.key
     }
 
+    /// Whether this lease still holds its key (spec 053 B-15): false once
+    /// its deadline has passed or hiqlite reports the lock lost, so a
+    /// long-running holder stops early rather than learning it only from a
+    /// [`Error::Conflict`].
+    #[must_use]
+    pub fn is_held(&self) -> bool {
+        if Instant::now() >= self.deadline {
+            return false;
+        }
+        self.lock
+            .lock()
+            .ok()
+            .and_then(|guard| guard.as_ref().map(hiqlite::Lock::is_locked))
+            .unwrap_or(false)
+    }
+
     /// Hand the lease back.
     ///
-    /// Drops hiqlite's lock, which releases it and wakes whoever is queued on
-    /// the key. hiqlite performs the release on a task of its own and offers
-    /// no acknowledgement, so this call cannot confirm that the release
-    /// landed; a caller that must observe the handover observes it by
-    /// acquiring again.
+    /// Cancels the deadline watchdog and drops hiqlite's lock, which stops
+    /// its heartbeat and releases the key, waking whoever is queued on it.
+    /// hiqlite performs the release on a task of its own and offers no
+    /// acknowledgement, so this call cannot confirm that the release landed;
+    /// a caller that must observe the handover observes it by acquiring
+    /// again.
     pub async fn release(mut self) {
         self.hand_back();
     }
@@ -136,7 +165,6 @@ impl Lease {
         if !e.message().contains(FENCE_COLUMN) {
             return e;
         }
-        self.superseded.store(true, Ordering::Relaxed);
         Error::Conflict(format!(
             "lease {} token {} has been superseded: {}",
             self.key,
@@ -145,23 +173,15 @@ impl Lease {
         ))
     }
 
-    /// Give up the lock, unless this lease has already been superseded.
-    ///
-    /// A superseded lease no longer owns the key, and hiqlite's lock handler
-    /// panics when it is told to release a lock another holder now owns,
-    /// which would take the node's whole locking subsystem down on exactly
-    /// the path fencing exists for. There is nothing to hand back in that
-    /// case, so the lock is leaked instead: the new holder already has it,
-    /// and what leaks is one key string and one client handle.
+    /// Give up the lock and stop the watchdog. hiqlite 0.17.0 releases a
+    /// lock by its own id, so dropping a lock another holder now owns
+    /// (after the deadline, or after a lost heartbeat) is harmless.
     fn hand_back(&mut self) {
-        let Some(lock) = self.lock.take() else {
-            return;
-        };
-        if self.superseded.load(Ordering::Relaxed) {
-            std::mem::forget(lock);
-        } else {
-            drop(lock);
+        if let Some(watchdog) = self.watchdog.take() {
+            watchdog.abort();
         }
+        let lock = self.lock.lock().ok().and_then(|mut guard| guard.take());
+        drop(lock);
     }
 }
 
@@ -171,15 +191,33 @@ impl Drop for Lease {
     }
 }
 
+/// The deadline watchdog (spec 053 B-15): at `deadline` it takes the lock
+/// out of the lease and drops it, which stops the heartbeat and releases the
+/// key, so a waiter is granted it at once whatever the holder is doing.
+fn spawn_watchdog(lock: Arc<Mutex<Option<hiqlite::Lock>>>, deadline: Instant) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        tokio::time::sleep_until(deadline).await;
+        let expired = lock.lock().ok().and_then(|mut guard| guard.take());
+        drop(expired);
+    })
+}
+
 impl StoreHandle {
     /// Acquire the distributed lease for `key` and mint its fencing token.
     ///
-    /// Waits for the current holder: hiqlite queues the request and grants it
-    /// when the holder releases, or to whoever asks after the ten-second TTL
-    /// has passed. The token is minted from `lease_fence` while the lock is
+    /// Waits for the current holder: hiqlite queues the request and grants
+    /// it when the holder releases, when the holder's deadline passes, or
+    /// when a dead holder's heartbeat has been silent for hiqlite's lease
+    /// window. The token is minted from `lease_fence` while the lock is
     /// held, so tokens for one key are strictly increasing, and it is read
     /// back with `query_consistent` because a stale token is a wrong
     /// decision, not a slow one.
+    ///
+    /// The ask runs on a task of its own (spec 053 B-15): a caller that
+    /// drops this future while it is queued does not abandon a claim in
+    /// hiqlite's queue, and a lock that task is granted after its caller
+    /// has gone is released at once, so the next waiter is not made to wait
+    /// a full lease window.
     ///
     /// # Errors
     ///
@@ -188,14 +226,34 @@ impl StoreHandle {
     /// run [`crate::coordination_migration`]); [`Error::Integrity`] when the
     /// minted token is not a positive integer.
     pub async fn lease(&self, key: &str) -> Result<Lease, Error> {
-        let lock = self.client().lock(key.to_owned()).await.map_err(map)?;
-        let token = self.mint_token(key).await?;
-        Ok(Lease {
-            token,
+        let (granted_tx, granted_rx) = tokio::sync::oneshot::channel();
+        let client = self.client().clone();
+        let owned_key = key.to_owned();
+        tokio::spawn(async move {
+            let granted = client.lock(owned_key).await;
+            // A caller that went away leaves the receiver dropped; the lock
+            // comes back and is dropped here, which releases it.
+            if let Err(unwanted) = granted_tx.send(granted) {
+                drop(unwanted);
+            }
+        });
+        let lock = granted_rx
+            .await
+            .map_err(|_| Error::Upstream(format!("lease {key}: the lock task ended")))?
+            .map_err(map)?;
+        let deadline = Instant::now() + Duration::from_secs(LEASE_TTL_SECONDS);
+        let lock = Arc::new(Mutex::new(Some(lock)));
+        let watchdog = spawn_watchdog(Arc::clone(&lock), deadline);
+        let mut lease = Lease {
+            token: FenceToken::new(0),
             key: key.to_owned(),
-            lock: Some(lock),
-            superseded: AtomicBool::new(false),
-        })
+            lock,
+            deadline,
+            watchdog: Some(watchdog),
+        };
+        // A failed mint drops `lease`, which releases the key.
+        lease.token = self.mint_token(key).await?;
+        Ok(lease)
     }
 
     async fn mint_token(&self, key: &str) -> Result<FenceToken, Error> {

@@ -263,7 +263,13 @@ pub fn report(stdout: &str) -> Vec<(String, String)> {
     serde_json::from_str(line).unwrap()
 }
 
-/// Every `hiqlite-owner.lock` under `dir`.
+/// Every hiqlite unclean-stop marker under `dir` (`<store>/state_machine/lock`):
+/// the app store's, and Rauthy's. Upstream hiqlite 0.17.0 holds no owner
+/// lock; it writes this marker while a node runs and removes it at the end
+/// of a clean shutdown, so a marker gone is a store released (spec 053 B-14).
+/// `<dir>/hiqlite/` is skipped: it is 043's permanent legacy fence, whose
+/// `state_machine/lock` is a fence file every start leaves in place, not a
+/// node's marker.
 pub fn owner_locks(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     fn walk(dir: &std::path::Path, into: &mut Vec<std::path::PathBuf>) {
         let Ok(entries) = std::fs::read_dir(dir) else {
@@ -273,26 +279,31 @@ pub fn owner_locks(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
             let path = entry.path();
             if path.is_dir() {
                 walk(&path, into);
-            } else if path.file_name().is_some_and(|n| n == "hiqlite-owner.lock") {
+            } else if path.file_name().is_some_and(|n| n == "lock")
+                && path
+                    .parent()
+                    .and_then(std::path::Path::file_name)
+                    .is_some_and(|n| n == "state_machine")
+            {
                 into.push(path);
             }
         }
     }
+    let legacy_fence = dir.join("hiqlite");
     let mut found = Vec::new();
     walk(dir, &mut found);
+    found.retain(|path| !path.starts_with(&legacy_fence));
     found
 }
 
-/// Whether every owner lock under `dir` can be taken: no process, and no
-/// task of an exited one, still holds the store.
+/// Whether the store is released: no unclean-stop marker remains under
+/// `dir`, and rahi's own `cell.lock` can be taken, so no process, and no
+/// task of an exited one, still holds the node.
 pub fn locks_released(dir: &std::path::Path) -> bool {
-    let locks = owner_locks(dir);
-    !locks.is_empty()
-        && locks.iter().all(|path| {
-            std::fs::File::open(path).is_ok_and(|file| {
-                let free = file.try_lock().is_ok();
-                let _ = file.unlock();
-                free
-            })
+    owner_locks(dir).is_empty()
+        && std::fs::File::open(dir.join("cell.lock")).is_ok_and(|file| {
+            let free = file.try_lock().is_ok();
+            let _ = file.unlock();
+            free
         })
 }

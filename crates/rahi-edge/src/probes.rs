@@ -217,3 +217,27 @@ fn json_response(status: StatusCode, body: &serde_json::Value) -> Response {
     )
         .into_response()
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod tests {
+    use super::*;
+
+    /// Spec 053 FR-005: the error a replaying store's health answers (the
+    /// predicate `rahi-store/tests/replay.rs` observes over the replay
+    /// window) is the one `/readyz` and `/startupz` answer as 503
+    /// `recovering`, never as a store that is down.
+    #[tokio::test]
+    async fn a_replaying_store_is_answered_503_recovering() {
+        let err = Error::Upstream("unavailable: applying startup log".to_owned());
+        assert!(rahi_store::is_recovering(&err));
+        let answer = recovering(&err);
+        assert_eq!(answer.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = axum::body::to_bytes(answer.into_body(), 4096)
+            .await
+            .unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["status"], "recovering");
+        assert_eq!(body["store"], "recovering");
+    }
+}

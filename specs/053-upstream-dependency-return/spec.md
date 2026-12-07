@@ -6,7 +6,7 @@ kind: feature
 domain: ops
 created: "2026-11-30"
 authors: ["Bartek Kus"]
-implementation: pending
+implementation: complete
 risk: critical
 wave: 3
 depends_on:
@@ -47,6 +47,7 @@ summary: >
 establishes:
   - "crates/rahi-cli/tests/patched_volume_refused.rs"
   - "crates/rahi-cli/tests/unclean_stop.rs"
+  - "crates/rahi-store/tests/replay.rs"
 extends:
   - { spec: "010-workspace-and-core-types", unit: "Cargo.toml", nature: amending }
   - { spec: "010-workspace-and-core-types", unit: "deny.toml", nature: amending }
@@ -76,10 +77,10 @@ extends:
   - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-ops/src/upgrade.rs", nature: amending }
   - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-ops/tests/upgrade.rs", nature: amending }
   - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-store/tests/dependency_identity.rs", nature: amending }
-  - { spec: "043-patched-dependency-adoption", unit: "docker/upgrade-live.sh", nature: amending }
   - { spec: "037-identity-recovery-and-live-proof", unit: ".github/workflows/live.yml", nature: amending }
   - { spec: "044-n3-split-composition", unit: "deploy/n3-split/", nature: amending }
   - { spec: "032-cluster-topology", unit: "deploy/README.md", nature: amending }
+  - { spec: "047-managed-service-lifecycle", unit: "crates/rahi-cli/tests/service_fixture/mod.rs", nature: amending }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/rauthy.env.template", nature: amending }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/tests/common/mod.rs", nature: additive }
 references:
@@ -749,6 +750,94 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   `statecraft-review-exception` approval on this change's run; this entry
   records the instruction, it does not substitute for that approval.
 
+- **D-17 (2026-12-06, build; B-10's mark and test).** B-10 asked for the
+  durable mark and the exact test as decisions at build. The mark is the
+  file `<data>/upstream-era`, written whole (temporary, `fsync`, rename,
+  directory `fsync`) by the first entry point of this release to pass
+  043's gate on a volume that holds no evidence. The test: a volume that
+  holds any of `<data>/app-store`, `<data>/rauthy`, `<data>/hiqlite` (043's
+  legacy fence), `<data>/rauthy/rauthy.env` (the supervisor fence) or
+  `<data>/upgrade-cache.json`, and no mark, is refused with `Error::Stale`
+  (exit `2`). B-10's "rahi 0.7.x and older" includes 0.8.0, which shipped
+  on the same patched builds (039 D-24); the message says "0.8.x or
+  older". Two requirements meet here: 043 B-4a takes the locks before
+  anything on the volume is inspected, and B-10 leaves a refused volume
+  exactly as found. Both hold: the refusal runs inside the gate after the
+  locks, and removes the lock files this process created on the way.
+  Refusing before the locks (rejected) would inspect the volume before
+  043's locks; leaving created lock files (rejected) would change a
+  refused volume. An archive is refused by the same rule at restore: its
+  manifest's `versions.rahi` below 0.9 is a patched-era archive, refused
+  with exit `2` after it verifies and before the volume is touched.
+  `preflight` reports the refusal on its `cell` line like any gate
+  refusal, and then answers it as `Error::Stale` (exit `2`) rather than
+  the exit `1` of a failed check, so every entry point refuses alike.
+- **D-18 (2026-12-06, build; the TLS provider of a process that attaches).**
+  hiqlite 0.17.0 installs rustls's process-wide crypto provider only in
+  `start_node`, so a process that only attaches to a running node (044's
+  attached verbs, B-15's lease test child) panicked on its first call.
+  `StoreHandle`'s remote client installs hiqlite's default provider first,
+  ignoring an already-installed one.
+- **D-19 (2026-12-06, build; Rauthy's health delay).** Rauthy 0.38.2's
+  `/auth/v1/health` answers `200` without checking storage for
+  `HEALTH_CHECK_DELAY` after start (default 30 s), which would make B-8's
+  probe vacuous at exactly the start it guards. The rendered environment
+  sets `HEALTH_CHECK_DELAY=0s`. The route is unauthenticated, so a remote
+  cell's readiness no longer presents the admin token; the token stays
+  required at start, because composition provisions with it.
+- **D-20 (2026-12-07, build; FR-005's two halves).** hiqlite 0.17.0
+  completes the startup replay before `start_node` returns ("the replay
+  finishes before any node binds its router", hiqlite `store/mod.rs`), so a
+  single node never gives out a handle inside the window and no rahi health
+  read can answer recovering there: the closed port is the gate, and B-5's
+  latch is the backstop for a cluster node. `rahi-store/tests/replay.rs`
+  therefore pins the stronger property over a log made unapplied by 048
+  B-8's procedure: the first handle after `Store::open` answers healthy,
+  already sees every replayed row, and a write it issues lands after them.
+  A test-only door into the window (a handle handed out before the open's
+  own writes) was built and rejected: it observed no recovering either,
+  because the window ends inside `start_node`. `/readyz` and `/startupz`
+  answer 503 `recovering` on B-5's predicate (`rahi_store::is_recovering`),
+  pinned by a unit test in rahi-edge's `probes.rs`, rather than by booting
+  a ledger and kernel over a store whose SQL group is being rebuilt.
+- **D-21 (2026-12-06, build; what "released" means upstream).** The
+  service and stop-budget tests waited for `hiqlite-owner.lock`, a file
+  only the patched build held. Upstream 0.17.0 holds no owner lock; its
+  `state_machine/lock` marker exists while a node runs and is removed at
+  the end of a clean shutdown, so those tests now read a store as
+  released when no marker remains and rahi's `cell.lock` is free.
+- **D-22 (2026-12-06, build; B-13 and FR-001 as found).** rahi never sets
+  `HQL_LEARNER_ONLY`, so B-13's learner marker has nothing to move;
+  `HQL_INIT_REQUIRE_PEERS` stays at its default. `deny.toml` loses the
+  libsqlite3-sys exception; the two quick-xml exceptions stay, reached now
+  only through rahi-ledger's `s3-simple` 0.8 (hiqlite 0.17.0 resolves the
+  fixed quick-xml 0.42), so no hiqlite or Rauthy exception remains (AC-5).
+- **D-23 (2026-12-06, build; FR-009's file and 043's claim).** FR-009
+  removes `docker/upgrade-live.sh`, which complete spec 043 `establishes`.
+  spec-spine 0.32.0 refuses a complete spec's claim on a file that does
+  not exist (`I-004`), and neither `extends` nor `supersedes` releases it,
+  so no mechanism inside this spec honors both. The one-line removal of
+  that path from 043's `establishes` is made in the change that deletes
+  the file, under the owner's instruction of 2026-12-06 ("I approve
+  everything needed to move us from our patched version to Target
+  upstream hiqlite 0.17.0 and Rauthy 0.38.2"); 043's text, which records
+  what the script did, is left as it was, and the change passes the
+  owner's `statecraft-review-exception` approval. This spec's own
+  `extends` edge to that unit goes at the flip to `complete` for the same
+  reason (`I-004` judges this spec's claims once it is complete): the edge
+  named the file so FR-009 could remove it, and FR-009 has.
+- **D-24 (2026-12-06, build; 043 AC-7a's fault under upstream).** 043's
+  `stop_outcome.rs` makes a store shutdown overrun by stopping one member
+  of three while the other two are frozen. Under hiqlite 0.17.0 that
+  shutdown completes inside `Client::shutdown`'s wait and the stop is
+  confirmed (observed 2026-12-06), so the fault no longer produces
+  `store_timeout`. The test now holds the record to the truth either way:
+  a completed stop is confirmed, exits `0` and leaves no marker; an
+  overrun is `store_timeout`, exits `3`, and keeps 043's assertions. The
+  mapping of hiqlite's `Timeout` to `store_timeout` stays pinned by
+  `rahi-store`'s `a_shutdown_timeout_is_told_apart`. 043's text is left
+  as it was.
+
 ### 7.1 Proposals for the owner (2026-11-30)
 
 D-1 records the answers; D-10 set P-3 to (a); D-13 withdraws P-2 and P-3.
@@ -790,46 +879,6 @@ D-1 records the answers; D-10 set P-3 to (a); D-13 withdraws P-2 and P-3.
 - **P-6 (order with 052).** Build 052 after this spec, on Rauthy 0.38.0's
   facts, or before it on the patched build's. Recommended: after.
 
-- **D-17 (2026-12-06, build; B-10's mark and test).** B-10 asked for the
-  durable mark and the exact test as decisions at build. The mark is the
-  file `<data>/upstream-era`, written whole (temporary, `fsync`, rename,
-  directory `fsync`) by the first entry point of this release to pass
-  043's gate on a volume that holds no evidence. The test: a volume that
-  holds any of `<data>/app-store`, `<data>/rauthy`, `<data>/hiqlite` (043's
-  legacy fence), `<data>/rauthy/rauthy.env` (the supervisor fence) or
-  `<data>/upgrade-cache.json`, and no mark, is refused with `Error::Stale`
-  (exit `2`). B-10's "rahi 0.7.x and older" includes 0.8.0, which shipped
-  on the same patched builds (039 D-24); the message says "0.8.x or
-  older". Two requirements meet here: 043 B-4a takes the locks before
-  anything on the volume is inspected, and B-10 leaves a refused volume
-  exactly as found. Both hold: the refusal runs inside the gate after the
-  locks, and removes the lock files this process created on the way.
-  Refusing before the locks (rejected) would inspect the volume before
-  043's locks; leaving created lock files (rejected) would change a
-  refused volume. An archive is refused by the same rule at restore: its
-  manifest's `versions.rahi` below 0.9 is a patched-era archive, refused
-  with exit `2` after it verifies and before the volume is touched.
-  `preflight` reports the refusal on its `cell` line like any gate
-  refusal, and then answers it as `Error::Stale` (exit `2`) rather than
-  the exit `1` of a failed check, so every entry point refuses alike.
-- **D-19 (2026-12-06, build; Rauthy's health delay).** Rauthy 0.38.2's
-  `/auth/v1/health` answers `200` without checking storage for
-  `HEALTH_CHECK_DELAY` after start (default 30 s), which would make B-8's
-  probe vacuous at exactly the start it guards. The rendered environment
-  sets `HEALTH_CHECK_DELAY=0s`. The route is unauthenticated, so a remote
-  cell's readiness no longer presents the admin token; the token stays
-  required at start, because composition provisions with it.
-- **D-23 (2026-12-06, build; FR-009's file and 043's claim).** FR-009
-  removes `docker/upgrade-live.sh`, which complete spec 043 `establishes`.
-  spec-spine 0.32.0 refuses a complete spec's claim on a file that does
-  not exist (`I-004`), and neither `extends` nor `supersedes` releases it,
-  so no mechanism inside this spec honors both. The one-line removal of
-  that path from 043's `establishes` is made in the change that deletes
-  the file, under the owner's instruction of 2026-12-06 ("I approve
-  everything needed to move us from our patched version to Target
-  upstream hiqlite 0.17.0 and Rauthy 0.38.2"); 043's text, which records
-  what the script did, is left as it was, and the change passes the
-  owner's `statecraft-review-exception` approval.
 ## Verification
 
 These commands are the acceptance gate. AC-4 is the live workflow

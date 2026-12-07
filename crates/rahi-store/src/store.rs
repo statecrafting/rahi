@@ -8,7 +8,7 @@
 
 use std::borrow::Cow;
 
-use hiqlite::{CacheVariants, Client, Node, NodeConfig};
+use hiqlite::{Client, Node, NodeConfig};
 use rahi_types::Error;
 use serde::de::DeserializeOwned;
 
@@ -20,22 +20,10 @@ use crate::txn::{ExecuteResult, Statement};
 
 /// The cache group's indices. Nothing durable lives here (constitution IX):
 /// every cache is rebuilt on demand after a restart.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, hiqlite::macros::CacheVariants)]
 pub enum Cache {
     /// The general key-value cache.
     Kv,
-}
-
-impl CacheVariants for Cache {
-    fn hiqlite_cache_index(&self) -> usize {
-        match self {
-            Self::Kv => 0,
-        }
-    }
-
-    fn hiqlite_cache_variants() -> &'static [(usize, &'static str)] {
-        &[(0, "Kv")]
-    }
 }
 
 /// SQL for the durable JTI revocation table (spec 043 B-6).
@@ -128,6 +116,10 @@ pub struct StoreHandle {
     /// [`crate::MAX_VALUE_BYTES`] at open and lowered, never raised, by
     /// [`StoreHandle::with_max_value_bytes`].
     pub(crate) max_value_bytes: usize,
+    /// This process's notify channel (spec 012 B-3, spec 053 B-7): every
+    /// clone of the handle shares it, and nothing it carries leaves the
+    /// process.
+    pub(crate) notify: crate::notify::Channel,
 }
 
 /// What an attached handle knows about the node it reaches: the node's
@@ -173,7 +165,8 @@ impl Store {
     /// [`Error::Upstream`] when the node fails to start.
     pub async fn open(cfg: &StoreConfig) -> Result<Self, Error> {
         cfg.check_data_dir()?;
-        let node_config = node_config(cfg)?;
+        refuse_unclean_marker(&cfg.data_dir)?;
+        let node_config = node_config(cfg).await?;
         let client = hiqlite::start_node_with_cache::<Cache>(node_config)
             .await
             .map_err(map)?;
@@ -184,6 +177,7 @@ impl Store {
             has_s3: cfg.s3.is_some(),
             attached: None,
             max_value_bytes: blob::MAX_VALUE_BYTES,
+            notify: crate::notify::Channel::new(),
         };
         if let Err(refused) = blob::assert_extensions_refused(&handle).await {
             // The node is already up and this process must not run: stop the
@@ -257,6 +251,11 @@ impl Store {
         addrs: Vec<String>,
         local: Option<LocalNode>,
     ) -> Result<Self, Error> {
+        // hiqlite 0.17.0 installs rustls's process-wide crypto provider only
+        // when it starts a node; a process that is only a client (an
+        // attached verb, the migration Job) would panic on its first
+        // request without one. A provider already installed is kept.
+        let _ = hiqlite::tls::default_crypto_provider().install_default();
         let client = Client::remote(
             addrs,
             false,
@@ -273,6 +272,7 @@ impl Store {
             has_s3: cfg.s3.is_some(),
             attached: Some(Attached { local }),
             max_value_bytes: blob::MAX_VALUE_BYTES,
+            notify: crate::notify::Channel::new(),
         };
         handle.health().await?;
         Ok(Self {
@@ -358,6 +358,20 @@ impl StoreHandle {
     /// startup recovery (spec 043 D-15), or the mapped error of whichever
     /// group is unhealthy.
     pub async fn health(&self) -> Result<(), Error> {
+        // A replaying node can already know its leader, so `is_healthy_*`
+        // may answer Ok mid-replay: the replay latch is read first (spec 043
+        // D-15). A remote client has no local replay to report and answers
+        // Err, which leaves the decision to the health checks below.
+        for replay_done in [
+            self.client.is_startup_replay_done_db(),
+            self.client.is_startup_replay_done_cache(),
+        ] {
+            if matches!(replay_done, Ok(false)) {
+                return Err(map(hiqlite::Error::Unavailable(
+                    "applying startup log".into(),
+                )));
+            }
+        }
         self.client.is_healthy_db().await.map_err(map)?;
         self.client.is_healthy_cache().await.map_err(map)
     }
@@ -541,7 +555,7 @@ impl StoreHandle {
     /// asks the cluster's metrics, because a remote client leads nothing.
     pub async fn is_leader(&self) -> bool {
         match &self.attached {
-            None => self.client.is_leader_db().await,
+            None => self.client.is_leader_db(),
             Some(Attached { local: None }) => true,
             Some(Attached { local: Some(node) }) => match self.client.metrics_db().await {
                 Ok(metrics) => metrics.current_leader == Some(node.node_id),
@@ -646,29 +660,43 @@ impl StoreHandle {
     {
         let rows = self
             .client
-            .query_consistent(sql, params(values))
+            .query_consistent(sql, params(values), hiqlite::ReadPolicy::ReadIndex)
             .await
             .map_err(map)?;
         rows.into_iter().map(owned_row_to).collect()
     }
 }
 
-/// How the raft log reaches the disk (spec 044 D-11).
-///
-/// A single voter keeps hiqlite's default, `ImmediateAsync`, which 011 and
-/// 043 measured and shipped. A cluster syncs every append before it is
-/// acknowledged (`Immediate`), hiqlite's owner decision D-4 for N=3: a
-/// follower that acknowledged an entry it had not yet synced could count
-/// toward a quorum and then lose the entry in a crash.
-fn wal_sync(cfg: &StoreConfig) -> hiqlite::LogSync {
-    if cfg.effective_nodes().len() > 1 {
-        hiqlite::LogSync::Immediate
-    } else {
-        hiqlite::LogSync::ImmediateAsync
+/// Spec 053 B-14: hiqlite 0.17.0 without `auto-heal` (048 D-3) panics
+/// inside `start_node*` when its unclean-stop marker is present. Refuse
+/// before starting the node instead, leaving the marker in place, and name
+/// 048 B-8's operator procedure.
+fn refuse_unclean_marker(data_dir: &std::path::Path) -> Result<(), Error> {
+    let marker = data_dir.join("state_machine").join("lock");
+    if marker.exists() {
+        return Err(Error::Io(format!(
+            "the app store at {} did not stop cleanly (hiqlite's unclean-stop marker {} is \
+             present; spec 053 B-14); with no process on the volume, move state_machine/db and \
+             state_machine/lock aside and start again (spec 048 B-8), or restore a backup",
+            data_dir.display(),
+            marker.display()
+        )));
     }
+    Ok(())
 }
 
-fn node_config(cfg: &StoreConfig) -> Result<NodeConfig, Error> {
+/// How the raft log reaches the disk (spec 053 B-16, amending 044 D-11).
+///
+/// Every topology syncs each append before it is acknowledged
+/// (`Immediate`): only that mode flushes before openraft's callback, so an
+/// acknowledged write's log entry is on disk before the answer. A single
+/// voter no longer keeps `ImmediateAsync`; a power loss under it could lose
+/// a write the caller was told is recorded.
+const fn wal_sync(_cfg: &StoreConfig) -> hiqlite::LogSync {
+    hiqlite::LogSync::Immediate
+}
+
+async fn node_config(cfg: &StoreConfig) -> Result<NodeConfig, Error> {
     let nodes = cfg
         .effective_nodes()
         .into_iter()
@@ -715,7 +743,9 @@ fn node_config(cfg: &StoreConfig) -> Result<NodeConfig, Error> {
         data_dir: Cow::Owned(data_dir),
         secret_raft: secrets.secret_raft.clone(),
         secret_api: secrets.secret_api.clone(),
-        backup_keep_days_local: cfg.backup_keep_days,
+        backup_keep_for_local: std::time::Duration::from_secs(
+            u64::from(cfg.backup_keep_days) * 86_400,
+        ),
         wal_sync: wal_sync(cfg),
         ..NodeConfig::default()
     };
@@ -736,6 +766,7 @@ fn node_config(cfg: &StoreConfig) -> Result<NodeConfig, Error> {
                 s3.secret_key.clone(),
                 s3.path_style,
             )
+            .await
             .map_err(map)?,
         );
     }
@@ -780,20 +811,19 @@ mod tests {
         }
     }
 
-    /// Spec 044 D-11: a single voter keeps `ImmediateAsync`; a cluster syncs
-    /// each append before acknowledging it.
-    #[test]
-    fn wal_sync_is_immediate_only_in_a_cluster() {
-        let single = node_config(&cfg(Vec::new())).unwrap();
-        assert!(matches!(single.wal_sync, hiqlite::LogSync::ImmediateAsync));
-
-        let one_peer = node_config(&cfg(vec![peer(1)])).unwrap();
-        assert!(matches!(
-            one_peer.wal_sync,
-            hiqlite::LogSync::ImmediateAsync
-        ));
-
-        let three = node_config(&cfg(vec![peer(1), peer(2), peer(3)])).unwrap();
-        assert!(matches!(three.wal_sync, hiqlite::LogSync::Immediate));
+    /// Spec 053 FR-012: every topology syncs each append before it is
+    /// acknowledged (B-16).
+    #[tokio::test]
+    async fn wal_sync_is_immediate_for_one_two_and_three_peers() {
+        for peers in [
+            vec![peer(1)],
+            vec![peer(1), peer(2)],
+            vec![peer(1), peer(2), peer(3)],
+        ] {
+            let config = node_config(&cfg(peers)).await.unwrap();
+            assert!(matches!(config.wal_sync, hiqlite::LogSync::Immediate));
+        }
+        let single = node_config(&cfg(Vec::new())).await.unwrap();
+        assert!(matches!(single.wal_sync, hiqlite::LogSync::Immediate));
     }
 }
