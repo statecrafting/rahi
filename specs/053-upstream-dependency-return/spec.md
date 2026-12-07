@@ -837,6 +837,18 @@ B-5, B-14, B-15 and D-4 are in `docs/design/evidence/053-probes/`.
   mapping of hiqlite's `Timeout` to `store_timeout` stays pinned by
   `rahi-store`'s `a_shutdown_timeout_is_told_apart`. 043's text is left
   as it was.
+- **D-25 (2026-12-07, build; a secret-scan false positive on B-2's hashes).**
+  gitleaks 8.30.1's `generic-api-key` reads `RAUTHY_SHA256_AMD64=<hex>` and
+  `RAUTHY_SHA256_ARM64=<hex>` in `docker/Dockerfile` and
+  `docker/runtime.Dockerfile` as credentials, because the names contain
+  "auth"; they are the sha256 hashes of the Rauthy binary B-2 pins. 001
+  D-28 makes `.gitleaks.toml` the only allowlist mechanism, so it gains a
+  second entry of D-28's shape: all three of the rule, exactly those two
+  paths, and a secret of exactly 64 lowercase hex characters. Any other
+  finding in those files still fails. Rejected: renaming the arguments
+  (every name of the binary contains "auth"), a fingerprint file (bound to
+  commit ids a squash rewrites), and a path-only allowlist (gitleaks skips
+  an allowlisted path whole).
 
 ### 7.1 Proposals for the owner (2026-11-30)
 
