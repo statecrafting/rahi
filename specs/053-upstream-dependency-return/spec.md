@@ -63,6 +63,9 @@ extends:
   - { spec: "048-store-clean-shutdown", unit: "crates/rahi-store/tests/lifecycle.rs", nature: amending }
   - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-cli/tests/stop_outcome.rs", nature: amending }
   - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-cli/tests/terminal.rs", nature: amending }
+  - { spec: "047-managed-service-lifecycle", unit: "crates/rahi-cli/tests/stop_budget.rs", nature: amending }
+  - { spec: "020-edge-server", unit: "crates/rahi-edge/src/probes.rs", nature: additive }
+  - { spec: "011-store-hiqlite", unit: "crates/rahi-store/tests/blob.rs", nature: amending }
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/lib.rs", nature: amending }
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: amending }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/rauthy_api.rs", nature: amending }
