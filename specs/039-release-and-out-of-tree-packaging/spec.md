@@ -728,6 +728,22 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   (053 B-10, B-11). The tag names this pull request's squash merge after
   exact-merge CI (D-18). No GitHub Release object is created.
 
+- **D-27 (2026-12-08, release coordination under B-1 and B-2; 0.10.0
+  opens).** The owner's instruction of 2026-12-08, "I owner approve it
+  all, proceed with all the rahi related side of thing", given on platform
+  009's request M-1, covers the release that carries spec 055, the tag and
+  publication included. This pull request opens the cycle on a quiet
+  `main`: all nine versions and internal requirements move to 0.10.0 and
+  nothing else. 0.10.0 is a minor bump under B-1 because spec 055 adds to
+  the consumer contract: the identity proxy records each passkey Rauthy
+  accepts, and a cell reads a sub's credential ids and COSE keys in
+  process (`rahi_idp::PasskeyCredentials`), with a new chassis table in
+  the app store. Spec 055 lands in its own pull request on this version;
+  the CHANGELOG, README, consumer contract and both overlays' `newTag`
+  follow in one release-notes pull request once it has, and the tag names
+  that pull request's squash merge after exact-merge CI (D-18). No GitHub
+  Release object is created.
+
 ## Verification
 
 ```verify:cli
