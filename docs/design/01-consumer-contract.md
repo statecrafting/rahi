@@ -80,9 +80,59 @@ nothing in the chassis distributes jobs to workers.
 
 ## 2. Consuming today
 
-### 2.0 The 0.10.0 release and its compatibility boundary
+### 2.0 The 0.10.1 release and its compatibility boundary
 
-All nine inherited chassis versions and internal requirements are 0.10.0.
+All nine inherited chassis versions and internal requirements are 0.10.1.
+It is a patch bump under 039 B-1: the consumer contract and the code are
+0.10.0's, unchanged. 0.10.1 is the first rahi release published with
+provenance (039 D-29): every crate through crates.io trusted publishing,
+with the repository, run and commit recorded as its `trustpub_data`, and
+every image with SLSA build provenance on its multi-architecture index and
+a CycloneDX SBOM on each platform digest, attested through Sigstore. A
+consumer pins 0.10.1 or later and can verify what it pins:
+
+```sh
+# a crate: crates.io names this repository as its trusted publisher
+curl -s https://crates.io/api/v1/crates/rahi-cli/0.10.1 | jq .version.trustpub_data
+# an image: provenance on the multi-architecture index
+gh attestation verify oci://ghcr.io/statecrafting/rahi:0.10.1 \
+  --repo statecrafting/rahi \
+  --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
+  --source-ref refs/tags/v0.10.1
+# and the CycloneDX SBOM on each platform digest
+gh attestation verify oci://ghcr.io/statecrafting/rahi@<platform-digest> \
+  --repo statecrafting/rahi --predicate-type https://cyclonedx.org/bom \
+  --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
+  --source-ref refs/tags/v0.10.1
+```
+
+Versions 0.1.0 to 0.10.0 carry no provenance and cannot gain it. The full
+list is in
+[CHANGELOG.md](../../CHANGELOG.md#0101-release-candidate-2026-12-08).
+
+Once `consumer-registry` passes for the tag, the registry stanza is:
+
+```toml
+[dependencies]
+rahi-cli    = "=0.10.1"
+rahi-edge   = "=0.10.1"
+rahi-idp    = "=0.10.1"
+rahi-kernel = "=0.10.1"
+rahi-ledger = "=0.10.1"
+rahi-ops    = "=0.10.1"
+rahi-store  = "=0.10.1"
+rahi-types  = "=0.10.1"
+
+[dev-dependencies]
+rahi-harness = "=0.10.1"
+```
+
+Everything section 2.0-0.10.0 below says about behavior and limits holds
+unchanged.
+
+### 2.0-0.10.0 The 0.10.0 release and its compatibility boundary (historical)
+
+All nine inherited chassis versions and internal requirements were 0.10.0.
 It is a minor bump under 039 B-1 because it adds to the contract: spec
 055's passkey credential read (section 8's "passkey credentials" row). The
 identity proxy records each passkey Rauthy accepts, and a cell reads a
