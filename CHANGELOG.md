@@ -10,6 +10,58 @@ Every chassis crate carries one version, and a release is an annotated tag
 `vX.Y.Z` on a `main` commit whose `make ci` passed. Pre-1.0, a minor bump may
 change the consumer contract and a patch bump may not.
 
+## 0.10.0, release candidate 2026-12-08
+
+Every change since `v0.9.0`. All nine chassis crates move together. It is a
+minor bump under 039 B-1 because it adds to the consumer contract, and it
+is not breaking: a 0.9.0 volume opens on 0.10.0, which creates its one new
+chassis table at the first open. A cell that calls only `rahi_cli::run`
+needs no code change.
+
+- **Passkey credential read (spec 055).** The identity proxy now reads one
+  route, `POST /auth/v1/users/{id}/webauthn/register/finish`, forwards the
+  body unchanged, and when Rauthy answers `201` records the raw credential
+  id, the COSE_Key bytes exactly as the authenticator sent them, and the
+  algorithm (`-7`, `-8`, `-37` or `-257`) under the sub, in the chassis
+  table `rahi_passkey_credentials`. Any other answer, a malformed
+  attestation, another algorithm, or a `rawId` that is not the attested
+  id records nothing, and the answer relayed to the browser never changes.
+  A body with no declared length, or one above 64 KiB, is relayed unread.
+- **Reading them (055 B-4, B-5).** A cell composed with an identity
+  provider reads a sub's credentials in process:
+  `state.extension::<rahi_idp::PasskeyCredentials>()` in `Cell::routes`,
+  then `for_sub(sub)`. Each row is returned only while Rauthy's current
+  passkey list (`GET /auth/v1/users/{sub}/webauthn`, with the custodied
+  API key) names it with a `registered` time within 120 seconds of the
+  capture, so a passkey deleted by any path is never returned, and an
+  unreadable Rauthy is an error, never the stored rows. No HTTP route
+  answers the read, and it carries no signature counter: the consumer
+  keeps its own. This is what platform spec 009 requested as M-1.
+- **Passkeys registered before 0.10.0 are not returned (055 B-7).** They
+  have no record. The person deletes the passkey and adds it again on
+  Rauthy's account page, through the cell's origin.
+- **Observability (055 B-3).** `rahi_passkey_capture_total{outcome}`
+  counts every registration the proxy saw (`captured`, `not_accepted`,
+  `unread`, `malformed`, `unsupported`, `mismatch`, `write_failed`; each
+  published at zero), and a registration that was not recorded is logged
+  at `warn` on target `rahi.passkey` with the sub and the name, never key
+  or id bytes.
+- **For a test or an operator tool (055 D-11).**
+  `rahi_ops::rauthy_session::Passkey::generate_for(config, email)` mints a
+  software authenticator for any login name, and
+  `AdminSession::login_password` signs a password account in.
+- **Live proof.** `cargo test -p rahi-cli --locked --test
+  passkey_credentials` registers a software authenticator through the
+  cell's origin against Rauthy 0.38.2, verifies an assertion under the
+  COSE key the read returns, and sees nothing after the passkey is
+  deleted; `live.yml` runs it on the pinned image with skips refused.
+
+A 0.9.0 volume reopened by 0.10.0 was exercised once by hand, not by a
+test: a volume `v0.9.0`'s binary first-booted and migrated answered
+`migrate` (`schema_version 1 -> 1, applied: none`) and `ledger verify`
+(the same head) on the 0.10.0 build, and gained `rahi_passkey_credentials`
+beside 043's chassis tables. No test in the suite runs that crossing.
+
 ## 0.9.0, release candidate 2026-12-07
 
 Every change since `v0.8.0`. All nine chassis crates move together. It is a

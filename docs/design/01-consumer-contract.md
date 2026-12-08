@@ -80,9 +80,44 @@ nothing in the chassis distributes jobs to workers.
 
 ## 2. Consuming today
 
-### 2.0 The 0.9.0 release and its compatibility boundary
+### 2.0 The 0.10.0 release and its compatibility boundary
 
-All nine inherited chassis versions and internal requirements are 0.9.0.
+All nine inherited chassis versions and internal requirements are 0.10.0.
+It is a minor bump under 039 B-1 because it adds to the contract: spec
+055's passkey credential read (section 8's "passkey credentials" row). The
+identity proxy records each passkey Rauthy accepts, and a cell reads a
+sub's credential ids and COSE keys in process through
+`state.extension::<rahi_idp::PasskeyCredentials>()`, each confirmed live
+against Rauthy. A passkey registered before 0.10.0 is not returned until
+the person registers it again (055 B-7). Nothing else changes for a
+consumer, and a cell that calls only `rahi_cli::run` needs no code change.
+A 0.9.0 volume opens on 0.10.0, which creates the chassis table
+`rahi_passkey_credentials` at its first open; that crossing was exercised
+once by hand (the CHANGELOG names how), not by a test. The full list is in
+[CHANGELOG.md](../../CHANGELOG.md#0100-release-candidate-2026-12-08).
+
+Once `consumer-registry` passes for the tag, the registry stanza is:
+
+```toml
+[dependencies]
+rahi-cli    = "=0.10.0"
+rahi-edge   = "=0.10.0"
+rahi-idp    = "=0.10.0"
+rahi-kernel = "=0.10.0"
+rahi-ledger = "=0.10.0"
+rahi-ops    = "=0.10.0"
+rahi-store  = "=0.10.0"
+rahi-types  = "=0.10.0"
+
+[dev-dependencies]
+rahi-harness = "=0.10.0"
+```
+
+The limits of section 2.0-0.9.0 below hold unchanged.
+
+### 2.0-0.9.0 The 0.9.0 release and its compatibility boundary (historical)
+
+All nine inherited chassis versions and internal requirements were 0.9.0.
 It is a minor bump under 039 B-1, and it ends the patched-dependency era
 (spec 053). rahi depends on upstream `hiqlite =0.17.0` from crates.io and
 runs upstream Rauthy 0.38.2 pinned by digest; `hiqlite-patched` and every

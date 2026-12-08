@@ -744,6 +744,21 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   that pull request's squash merge after exact-merge CI (D-18). No GitHub
   Release object is created.
 
+- **D-28 (2026-12-08, release coordination under B-1 and B-2; 0.10.0).**
+  Under the owner's instruction recorded in D-27, this is the
+  release-notes pull request. The versions moved to 0.10.0 when the cycle
+  opened (#208) and do not move here. Spec 055 landed in #207 with AC-1
+  and AC-2 passing (AC-2 against Rauthy 0.38.2) and stays
+  `implementation: in-progress` for AC-3, platform 009's V-2 run, which
+  needs this release. The CHANGELOG gains "0.10.0", the README status
+  follows, the consumer contract's section 2.0 becomes 0.10.0 with 0.9.0
+  demoted to 2.0-0.9.0, and `deploy/k8s` and `deploy/n3-split` move to
+  `newTag: 0.10.0`. The release is additive and not breaking for an
+  operator: a 0.9.0 volume opens on it and gains the
+  `rahi_passkey_credentials` chassis table at its first open. The tag
+  names this pull request's squash merge after exact-merge CI (D-18). No
+  GitHub Release object is created.
+
 ## Verification
 
 ```verify:cli
