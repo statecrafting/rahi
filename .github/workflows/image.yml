@@ -42,6 +42,8 @@ jobs:
     permissions:
       contents: read
       packages: write # both jobs push to GHCR on a tag
+      id-token: write # Sigstore signing of the SBOM attestations (039 D-29)
+      attestations: write
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -209,6 +211,65 @@ jobs:
             RAHI_BUILD_SOURCE=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha,scope=${{ matrix.arch }}
 
+      # 039 D-29: a CycloneDX SBOM of each pushed platform image, attested
+      # by Sigstore and pushed beside the image, so a consumer verifies
+      # what is inside each digest with `gh attestation verify`.
+      - name: Install the pinned syft
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          case "${ARCH}" in
+            amd64) sum=c069905b391cc4c20a5ba65ad5c10be2a7ba074f8ea6ad203e24d14e303dad47 ;;
+            arm64) sum=dfdf0537610113edbefe1f1fc6548bc957b2d77439636ec824fcf0e10d46d054 ;;
+          esac
+          file="syft_1.54.1_linux_${ARCH}.tar.gz"
+          mkdir -p "${RUNNER_TEMP}/syft"
+          curl -sSfL -o "${RUNNER_TEMP}/syft/${file}" \
+            "https://github.com/anchore/syft/releases/download/v1.54.1/${file}"
+          echo "${sum}  ${RUNNER_TEMP}/syft/${file}" | sha256sum -c -
+          tar -xzf "${RUNNER_TEMP}/syft/${file}" -C "${RUNNER_TEMP}/syft" syft
+          echo "${RUNNER_TEMP}/syft" >> "${GITHUB_PATH}"
+
+      - name: The SBOM of each pushed digest
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          CELL_DIGEST: ${{ steps.push.outputs.digest }}
+          RUNTIME_DIGEST: ${{ steps.push_runtime.outputs.digest }}
+          HELLO_DIGEST: ${{ steps.push_hello.outputs.digest }}
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/sbom"
+          syft scan "registry:${IMAGE}@${CELL_DIGEST}" -o "cyclonedx-json=${RUNNER_TEMP}/sbom/cell.cdx.json"
+          syft scan "registry:${RUNTIME_IMAGE}@${RUNTIME_DIGEST}" -o "cyclonedx-json=${RUNNER_TEMP}/sbom/runtime.cdx.json"
+          syft scan "registry:${HELLO_IMAGE}@${HELLO_DIGEST}" -o "cyclonedx-json=${RUNNER_TEMP}/sbom/hello.cdx.json"
+          ls -l "${RUNNER_TEMP}/sbom"
+
+      - uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: ${{ runner.temp }}/sbom/cell.cdx.json
+          push-to-registry: true
+
+      - uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          subject-name: ${{ env.RUNTIME_IMAGE }}
+          subject-digest: ${{ steps.push_runtime.outputs.digest }}
+          sbom-path: ${{ runner.temp }}/sbom/runtime.cdx.json
+          push-to-registry: true
+
+      - uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          subject-name: ${{ env.HELLO_IMAGE }}
+          subject-digest: ${{ steps.push_hello.outputs.digest }}
+          sbom-path: ${{ runner.temp }}/sbom/hello.cdx.json
+          push-to-registry: true
+
       # Spec 039 AC-2, AC-3 and D-15. Everything above this point smokes a
       # locally loaded build; the push steps build again. Two builds of one
       # recipe are very probably identical and that is not the property the
@@ -354,6 +415,8 @@ jobs:
     permissions:
       contents: read
       packages: write # both jobs push to GHCR on a tag
+      id-token: write # Sigstore signing of the provenance (039 D-29)
+      attestations: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -437,4 +500,76 @@ jobs:
               || { echo "${image}:${tag} has no linux/amd64" >&2; exit 1; }
             echo "$platforms" | grep -qx 'linux/arm64' \
               || { echo "${image}:${tag} has no linux/arm64" >&2; exit 1; }
+          done
+
+      # 039 D-29: SLSA build provenance for each multi-architecture index,
+      # signed keyless by Sigstore and pushed beside the image.
+      - name: The index digests
+        id: index
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          digest() {
+            docker buildx imagetools inspect "$1:${tag}" --format '{{json .Manifest}}' | jq -r .digest
+          }
+          {
+            echo "cell=$(digest "${IMAGE}")"
+            echo "runtime=$(digest "${RUNTIME_IMAGE}")"
+            echo "hello=$(digest "${HELLO_IMAGE}")"
+          } | tee -a "${GITHUB_OUTPUT}"
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.index.outputs.cell }}
+          push-to-registry: true
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.RUNTIME_IMAGE }}
+          subject-digest: ${{ steps.index.outputs.runtime }}
+          push-to-registry: true
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.HELLO_IMAGE }}
+          subject-digest: ${{ steps.index.outputs.hello }}
+          push-to-registry: true
+
+  # 039 D-29: what was attested verifies, as a consumer would check it:
+  # each index's provenance and each platform digest's SBOM, signed by this
+  # workflow at this tag.
+  verify-attestations:
+    name: the attestations verify
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: manifest
+    permissions:
+      contents: read
+      packages: read
+      attestations: read
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify provenance and SBOMs
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          signer="${GITHUB_REPOSITORY}/.github/workflows/image.yml"
+          for image in "${IMAGE}" "${RUNTIME_IMAGE}" "${HELLO_IMAGE}"; do
+            raw="$(docker buildx imagetools inspect "${image}:${tag}" --raw)"
+            index="$(docker buildx imagetools inspect "${image}:${tag}" --format '{{json .Manifest}}' | jq -r .digest)"
+            gh attestation verify "oci://${image}@${index}" --repo "${GITHUB_REPOSITORY}" \
+              --signer-workflow "${signer}" --source-ref "${GITHUB_REF}"
+            for digest in $(printf '%s' "${raw}" | jq -r '.manifests[] | select(.platform.os == "linux") | .digest'); do
+              gh attestation verify "oci://${image}@${digest}" --repo "${GITHUB_REPOSITORY}" \
+                --predicate-type https://cyclonedx.org/bom \
+                --signer-workflow "${signer}" --source-ref "${GITHUB_REF}"
+            done
           done
