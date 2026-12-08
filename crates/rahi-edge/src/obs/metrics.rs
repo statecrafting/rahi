@@ -65,6 +65,9 @@ pub const BINDING_MISMATCH: &str = "rahi_binding_mismatch";
 
 /// Entries found on the legacy path's fence (spec 043 B-5, D-17 (e)).
 pub const LEGACY_PATH_DEBRIS: &str = "rahi_legacy_path_debris";
+/// Passkey registrations the identity proxy saw, by what it recorded
+/// (spec 055 B-3).
+pub const PASSKEY_CAPTURE: &str = "rahi_passkey_capture_total";
 
 /// The buckets a stream's lifetime falls into, in seconds: a stream lives
 /// seconds to hours, not milliseconds.
@@ -100,6 +103,7 @@ pub struct Metrics {
     build_info: IntGaugeVec,
     binding_epoch: IntGauge,
     binding_mismatch: IntGaugeVec,
+    passkey_capture: IntCounterVec,
 }
 
 impl Metrics {
@@ -205,6 +209,17 @@ impl Metrics {
                 .with_label_values(&[outcome.as_str()])
                 .inc_by(0);
         }
+        let passkey_capture = IntCounterVec::new(
+            Opts::new(
+                PASSKEY_CAPTURE,
+                "Passkey registrations the identity proxy saw, by outcome",
+            ),
+            &["outcome"],
+        )
+        .map_err(config)?;
+        registry
+            .register(Box::new(passkey_capture.clone()))
+            .map_err(config)?;
         registry
             .register(Box::new(streams_open.clone()))
             .map_err(config)?;
@@ -303,6 +318,7 @@ impl Metrics {
             build_info,
             binding_epoch,
             binding_mismatch,
+            passkey_capture,
         })
     }
 
@@ -394,6 +410,48 @@ impl Metrics {
             Cause::Failed => self.kernel_ledger_failures.get(),
             Cause::Abandoned => self.kernel_decisions_abandoned.get(),
         }
+    }
+
+    /// Publish every passkey capture outcome at zero, so each series is
+    /// present before its first event (spec 055 B-3).
+    pub fn init_passkey_capture(&self, outcomes: &[&str]) {
+        for outcome in outcomes {
+            self.passkey_capture
+                .with_label_values(&[*outcome])
+                .inc_by(0);
+        }
+    }
+
+    /// The identity proxy saw a passkey registration and recorded
+    /// `outcome` for it (spec 055 B-3). When `warn` is set nothing was
+    /// recorded although rauthy accepted or was sent a registration, and
+    /// the event is logged at `warn` with the sub and the name, never key
+    /// or id bytes.
+    pub fn record_passkey_capture(
+        &self,
+        outcome: &str,
+        warn: bool,
+        sub: &str,
+        name: Option<&str>,
+        why: &str,
+    ) {
+        self.passkey_capture.with_label_values(&[outcome]).inc();
+        if warn {
+            tracing::warn!(
+                target: "rahi.passkey",
+                sub,
+                name = name.unwrap_or("-"),
+                outcome,
+                why,
+                "a passkey registration was not recorded"
+            );
+        }
+    }
+
+    /// How many registrations ended in `outcome`, for a test.
+    #[must_use]
+    pub fn passkey_captures(&self, outcome: &str) -> u64 {
+        self.passkey_capture.with_label_values(&[outcome]).get()
     }
 
     /// One more stream is open (spec 026 B-9).

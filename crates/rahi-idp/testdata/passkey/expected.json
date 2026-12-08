@@ -1,0 +1,12 @@
+{
+  "es256.json": {
+    "credential_id": "otKqXRfnIsQtROsqD-T3C3XZ7qp1w70jY9dZliOPliM",
+    "cose_key": "pQECAyYgASFYICWwLQ7MvR0bzjoNwdmI2zoR5SdYj1A3PZN2OOL_fphgIlggfWrWHyl4zmvq5aNY5zWIMKIouiUJuPYn90uT9_YWOE8",
+    "alg": -7
+  },
+  "eddsa_packed.json": {
+    "credential_id": "4eTjF3dIh3VDZjGaVstG3g",
+    "cose_key": "pAEBAycgBiFYICxqCTBj1CjXohTaZqUBIoKWwDfa7V0fTot5LGjMBkT0",
+    "alg": -8
+  }
+}

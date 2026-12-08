@@ -1,0 +1,13 @@
+{
+  "passkey_name": "yubikey",
+  "data": {
+    "id": "4eTjF3dIh3VDZjGaVstG3g",
+    "rawId": "4eTjF3dIh3VDZjGaVstG3g",
+    "type": "public-key",
+    "extensions": {},
+    "response": {
+      "attestationObject": "o2NmbXRmcGFja2VkZ2F0dFN0bXSjY2FsZydjc2lnWEClQ5l9hPEnmDUMCb3vLNsXG_Qe0-Sl-AivL-sMViYwCcfvRa_WSUvIu0S1J0zi5G2R66Wti3E2ppOCm-pLvVpZY3g1Y4FYMAYphDLoBmsp4iI7zCOqlQS1auUI-r80NVCIabnDGQ4izfngkhOc54gG4vurxzK9LWhhdXRoRGF0YVhxbetf-vTsJnZQ9O0g6mgKVwuL6rvqZ47hhZa33KrK4RVFAAAABy958EfFI_UGJd1fBw_jE9cAEOHk4xd3SId1Q2YxmlbLRt6kAQEDJyAGIVggLGoJMGPUKNeiFNpmpQEigpbAN9rtXR9Oi3ksaMwGRPQ",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIn0"
+    }
+  }
+}
