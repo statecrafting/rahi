@@ -15,6 +15,12 @@
 //!
 //! The client follows no redirects and decompresses nothing: a 302 and a
 //! gzipped body are answers to be relayed, not answers to be acted on.
+//!
+//! One route is read rather than streamed (spec 055 B-1): `POST
+//! /auth/v1/users/{id}/webauthn/register/finish`, whose body is buffered,
+//! forwarded unchanged, and handed with rauthy's status to the passkey
+//! capture before the unchanged answer is relayed. Only a cell composed
+//! with a [`PasskeyCapture`] does it.
 
 use axum::Router;
 use axum::body::Body;
@@ -25,6 +31,7 @@ use axum::routing::any;
 use rahi_types::{Error, Result};
 
 use crate::config::{AUTH_PREFIX, IdpConfig};
+use crate::passkey::{MAX_REGISTRATION_BYTES, Outcome, PasskeyCapture, registering_sub};
 
 /// Headers that belong to one hop and are never forwarded (RFC 9110 7.6.1),
 /// plus `host`, which the client sets for the upstream it is dialling.
@@ -53,6 +60,7 @@ pub struct Proxy {
     loopback_base: String,
     proto: HeaderValue,
     host: HeaderValue,
+    capture: Option<PasskeyCapture>,
 }
 
 impl Proxy {
@@ -76,7 +84,16 @@ impl Proxy {
             loopback_base: config.loopback_base.clone(),
             proto,
             host,
+            capture: None,
         })
+    }
+
+    /// Record every passkey rauthy accepts through this proxy (spec 055
+    /// B-1).
+    #[must_use]
+    pub fn with_passkey_capture(mut self, capture: PasskeyCapture) -> Self {
+        self.capture = Some(capture);
+        self
     }
 
     /// The upstream URL for `uri`: the loopback base plus the original path
@@ -107,14 +124,75 @@ async fn forward(State(proxy): State<Proxy>, request: Request) -> Response {
     let url = proxy.upstream_url(request.uri());
     let (parts, body) = request.into_parts();
 
+    // Spec 055 B-1: the one route that is read, when this cell captures.
+    let registration = proxy
+        .capture
+        .as_ref()
+        .filter(|_| parts.method == axum::http::Method::POST)
+        .zip(registering_sub(parts.uri.path()).map(str::to_owned));
+
     let mut upstream = proxy
         .client
         .request(parts.method, &url)
         .headers(forwarded_headers(&parts.headers));
     upstream = upstream.header(X_FORWARDED_PROTO, proxy.proto.clone());
     upstream = upstream.header(X_FORWARDED_HOST, proxy.host.clone());
-    let upstream = upstream.body(reqwest::Body::wrap_stream(body.into_data_stream()));
 
+    let Some((capture, sub)) = registration else {
+        return send(
+            upstream.body(reqwest::Body::wrap_stream(body.into_data_stream())),
+            &url,
+        )
+        .await;
+    };
+    // A body whose length is not declared, or is declared larger than the
+    // bound, is relayed unread: reading it to find out would leave nothing
+    // to relay unchanged (spec 055 D-6).
+    let declared = parts
+        .headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|n| *n <= MAX_REGISTRATION_BYTES);
+    if declared.is_none() {
+        capture.report(
+            &sub,
+            Outcome::Unread,
+            "no content-length, or one above the bound",
+        );
+        return send(
+            upstream.body(reqwest::Body::wrap_stream(body.into_data_stream())),
+            &url,
+        )
+        .await;
+    }
+    let Ok(bytes) = axum::body::to_bytes(body, MAX_REGISTRATION_BYTES).await else {
+        // The declared length was not delivered: the client went away
+        // mid-body, and there is nothing whole to forward.
+        capture.report(
+            &sub,
+            Outcome::Unread,
+            "the declared body did not arrive whole",
+        );
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let response = match upstream.body(bytes.clone()).send().await {
+        Ok(response) => response,
+        Err(err) => {
+            return upstream_failure(&Error::Upstream(format!(
+                "rauthy did not answer at {url}: {err}"
+            )));
+        }
+    };
+    // B-3: the capture never changes the answer; it delays it by the write.
+    capture
+        .capture(&sub, response.status().as_u16(), &bytes)
+        .await;
+    relay(response)
+}
+
+/// Send `upstream` and relay what comes back.
+async fn send(upstream: reqwest::RequestBuilder, url: &str) -> Response {
     match upstream.send().await {
         Ok(response) => relay(response),
         Err(err) => upstream_failure(&Error::Upstream(format!(

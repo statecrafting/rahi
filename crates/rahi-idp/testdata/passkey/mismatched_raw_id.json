@@ -1,0 +1,13 @@
+{
+  "passkey_name": "other",
+  "data": {
+    "id": "_GawyZ60zlstqjaEV8JuJ8oc0AjoKD0iYkQkq8h6QxU",
+    "rawId": "_GawyZ60zlstqjaEV8JuJ8oc0AjoKD0iYkQkq8h6QxU",
+    "type": "public-key",
+    "extensions": {},
+    "response": {
+      "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVikbetf-vTsJnZQ9O0g6mgKVwuL6rvqZ47hhZa33KrK4RVFAAAABy958EfFI_UGJd1fBw_jE9cAIKLSql0X5yLELUTrKg_k9wt12e6qdcO9I2PXWZYjj5YjpQECAyYgASFYICWwLQ7MvR0bzjoNwdmI2zoR5SdYj1A3PZN2OOL_fphgIlggfWrWHyl4zmvq5aNY5zWIMKIouiUJuPYn90uT9_YWOE8",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIn0"
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "passkey_name": "old",
+  "data": {
+    "id": "m5QZJm2GL8_W4N4tbiUzr8Cqk70",
+    "rawId": "m5QZJm2GL8_W4N4tbiUzr8Cqk70",
+    "type": "public-key",
+    "extensions": {},
+    "response": {
+      "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YViabetf-vTsJnZQ9O0g6mgKVwuL6rvqZ47hhZa33KrK4RVFAAAABy958EfFI_UGJd1fBw_jE9cAFJuUGSZthi_P1uDeLW4lM6_AqpO9pAEDAzn__iBYQMUQ5cmzJhu5qKPvSIui9pYqcyCBB3wOElq-eMCzdCULBg_SmqQ-Pf5sA4KhquC8HtQo211P9-Mpd20synewBzghQwEAAQ",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIn0"
+    }
+  }
+}

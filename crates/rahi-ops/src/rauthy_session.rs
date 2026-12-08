@@ -226,6 +226,18 @@ impl Passkey {
     /// [`Error::Io`] when the system refuses entropy or the key cannot be
     /// generated.
     pub fn generate(config: &Config) -> Result<Self> {
+        Self::generate_for(config, BACKUP_ADMIN_EMAIL)
+    }
+
+    /// Mint a credential for `config`'s relying party that belongs to
+    /// `email`: a software authenticator for any account, as spec 055's
+    /// live proof registers one for an ordinary user.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] when the system refuses entropy or the key cannot be
+    /// generated.
+    pub fn generate_for(config: &Config, email: &str) -> Result<Self> {
         let (rp_id, origin) = relying_party(config)?;
         let rng = SystemRandom::new();
         let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng)
@@ -236,7 +248,7 @@ impl Passkey {
         Self::assemble(
             rp_id,
             origin,
-            BACKUP_ADMIN_EMAIL.to_owned(),
+            email.to_owned(),
             credential_id,
             pkcs8.as_ref().to_vec(),
         )
@@ -652,6 +664,63 @@ impl AdminSession {
             Error::Upstream(format!("rauthy's answer at {url} cannot be read: {err}"))
         })?;
         Ok((status, bytes.to_vec()))
+    }
+
+    /// Log a password account in, leaving the session ready for the
+    /// account's own routes (its MFA modification token, its passkey
+    /// registration): the first half of 037 B-1's provisioning, and how
+    /// spec 055's live proof signs an ordinary user in.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unauthorized`] when rauthy refuses the login;
+    /// [`Error::Upstream`] for anything else it answers.
+    pub async fn login_password(&mut self, email: &str, password: &str) -> Result<()> {
+        let redirect_uri = self.rauthy_callback().await?;
+        let (status, body) = self
+            .call(reqwest::Method::POST, "/auth/v1/oidc/session", None)
+            .await?;
+        if !status.is_success() {
+            return Err(Error::Upstream(format!(
+                "rauthy answered {status} to the anonymous session: {}",
+                clip(&body)
+            )));
+        }
+        self.csrf = field(&body, "csrf_token");
+        let (status, challenge) = self
+            .call(reqwest::Method::POST, "/auth/v1/pow", None)
+            .await?;
+        if !status.is_success() {
+            return Err(Error::Upstream(format!(
+                "rauthy answered {status} to the proof of work: {}",
+                clip(&challenge)
+            )));
+        }
+        let verifier = b64u(digest(&SHA256, b"rahi-backup-provision").as_ref());
+        let (status, body) = self
+            .call(
+                reqwest::Method::POST,
+                "/auth/v1/oidc/authorize",
+                Some(&json!({
+                    "email": email,
+                    "password": password,
+                    "pow": solve_pow(challenge.trim())?,
+                    "client_id": RAUTHY_CLIENT_ID,
+                    "redirect_uri": redirect_uri,
+                    "scopes": ["openid"],
+                    "code_challenge": b64u(digest(&SHA256, verifier.as_bytes()).as_ref()),
+                    "code_challenge_method": "S256",
+                })),
+            )
+            .await?;
+        if !status.is_success() {
+            return Err(refusal(
+                status,
+                &body,
+                &format!("rauthy refused the password login of {email}"),
+            ));
+        }
+        Ok(())
     }
 
     /// Log the passkey-only backup admin in and satisfy rauthy's MFA
@@ -1123,50 +1192,7 @@ async fn ensure_role(api: &AdminApiKey<'_>, role: &str) -> Result<()> {
 /// passkey only in the same session.
 async fn register_passkey(base: &str, id: &str, passkey: &Passkey, transient: &str) -> Result<()> {
     let mut session = AdminSession::new(base)?;
-    let redirect_uri = session.rauthy_callback().await?;
-    let (status, body) = session
-        .call(reqwest::Method::POST, "/auth/v1/oidc/session", None)
-        .await?;
-    if !status.is_success() {
-        return Err(Error::Upstream(format!(
-            "rauthy answered {status} to the anonymous session: {}",
-            clip(&body)
-        )));
-    }
-    session.csrf = field(&body, "csrf_token");
-    let (status, challenge) = session
-        .call(reqwest::Method::POST, "/auth/v1/pow", None)
-        .await?;
-    if !status.is_success() {
-        return Err(Error::Upstream(format!(
-            "rauthy answered {status} to the proof of work: {}",
-            clip(&challenge)
-        )));
-    }
-    let verifier = b64u(digest(&SHA256, b"rahi-backup-provision").as_ref());
-    let (status, body) = session
-        .call(
-            reqwest::Method::POST,
-            "/auth/v1/oidc/authorize",
-            Some(&json!({
-                "email": passkey.email(),
-                "password": transient,
-                "pow": solve_pow(challenge.trim())?,
-                "client_id": RAUTHY_CLIENT_ID,
-                "redirect_uri": redirect_uri,
-                "scopes": ["openid"],
-                "code_challenge": b64u(digest(&SHA256, verifier.as_bytes()).as_ref()),
-                "code_challenge_method": "S256",
-            })),
-        )
-        .await?;
-    if !status.is_success() {
-        return Err(refusal(
-            status,
-            &body,
-            "rauthy refused the backup admin's first login",
-        ));
-    }
+    session.login_password(passkey.email(), transient).await?;
 
     let (status, body) = session
         .call(
