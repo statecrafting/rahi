@@ -314,7 +314,7 @@ impl<'a> Cbor<'a> {
 
     /// Skip one whole item.
     fn skip(&mut self, depth: usize) -> std::result::Result<(), Unread> {
-        if depth > MAX_DEPTH {
+        if depth >= MAX_DEPTH {
             return Err(Unread::Malformed("the CBOR nests too deeply".to_owned()));
         }
         match self.head()? {
@@ -623,15 +623,14 @@ impl PasskeyCredentials {
                     .iter()
                     .find(|l| l.name == row.name)
                     .map(|l| l.registered)?;
-                ((registered - row.captured_at).abs() <= REGISTERED_WINDOW_SECS).then_some(
-                    PasskeyCredential {
+                (registered.abs_diff(row.captured_at) <= REGISTERED_WINDOW_SECS.unsigned_abs())
+                    .then_some(PasskeyCredential {
                         credential_id: row.credential_id,
                         cose_key: row.cose_key,
                         alg: row.alg,
                         name: row.name,
                         registered,
-                    },
-                )
+                    })
             })
             .collect())
     }
@@ -715,6 +714,16 @@ mod tests {
         let deep = [0x81u8; 32];
         assert!(matches!(
             Cbor::new(&deep).skip(0),
+            Err(Unread::Malformed(_))
+        ));
+        // Exactly MAX_DEPTH nested items are read; one more is refused.
+        let mut at_limit = vec![0x81u8; MAX_DEPTH - 1];
+        at_limit.push(0x01);
+        assert_eq!(Cbor::new(&at_limit).skip(0), Ok(()));
+        let mut past = vec![0x81u8; MAX_DEPTH];
+        past.push(0x01);
+        assert!(matches!(
+            Cbor::new(&past).skip(0),
             Err(Unread::Malformed(_))
         ));
         assert!(matches!(
