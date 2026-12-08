@@ -51,7 +51,47 @@ pub const UPGRADE_TRANSITION_TABLE_SQL: &str = "CREATE TABLE IF NOT EXISTS rahi_
     state TEXT NOT NULL\
 )";
 
-/// Ensure that the chassis-managed tables for spec 043 exist.
+/// SQL for the passkey credentials the identity proxy captures (spec 055
+/// FR-002): one row per `(sub, name)`, the credential id and the COSE_Key
+/// bytes as the authenticator sent them.
+pub const PASSKEY_CREDENTIALS_TABLE_SQL: &str = "CREATE TABLE IF NOT EXISTS passkey_credentials (\
+    sub TEXT NOT NULL,\
+    name TEXT NOT NULL,\
+    credential_id BLOB NOT NULL,\
+    cose_key BLOB NOT NULL,\
+    alg INTEGER NOT NULL,\
+    captured_at INTEGER NOT NULL,\
+    PRIMARY KEY (sub, name)\
+)";
+
+/// One stored passkey credential (spec 055 B-2), as
+/// [`StoreHandle::passkey_credential_rows`] reads it.
+#[derive(Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct PasskeyCredentialRow {
+    /// The passkey's name in rauthy.
+    pub name: String,
+    /// The raw credential id.
+    pub credential_id: Vec<u8>,
+    /// The COSE_Key bytes.
+    pub cose_key: Vec<u8>,
+    /// The COSE algorithm.
+    pub alg: i64,
+    /// When the proxy recorded it, unix seconds.
+    pub captured_at: i64,
+}
+
+impl std::fmt::Debug for PasskeyCredentialRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PasskeyCredentialRow")
+            .field("name", &self.name)
+            .field("alg", &self.alg)
+            .field("captured_at", &self.captured_at)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Ensure that the chassis-managed tables for spec 043 exist, and spec
+/// 055's passkey credentials beside them.
 ///
 /// # Errors
 ///
@@ -62,6 +102,7 @@ pub async fn ensure_chassis_tables(handle: &StoreHandle) -> Result<(), Error> {
         REVOCATION_SUB_TABLE_SQL,
         REVOCATION_FLOOR_TABLE_SQL,
         UPGRADE_TRANSITION_TABLE_SQL,
+        PASSKEY_CREDENTIALS_TABLE_SQL,
     ] {
         handle.execute(sql, vec![]).await?;
     }
@@ -470,6 +511,61 @@ impl StoreHandle {
         )
         .await
         .map(|_| ())
+    }
+
+    /// Record the passkey credential rauthy accepted for `sub` under `name`
+    /// (spec 055 B-2). A later one under the same name replaces it, as
+    /// rauthy does.
+    ///
+    /// # Errors
+    ///
+    /// The mapped store error when the write is refused.
+    pub async fn record_passkey_credential(
+        &self,
+        sub: &str,
+        name: &str,
+        credential_id: &[u8],
+        cose_key: &[u8],
+        alg: i64,
+        captured_at: i64,
+    ) -> Result<(), Error> {
+        self.execute(
+            "INSERT INTO passkey_credentials \
+             (sub, name, credential_id, cose_key, alg, captured_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
+             ON CONFLICT(sub, name) DO UPDATE SET \
+             credential_id = excluded.credential_id, cose_key = excluded.cose_key, \
+             alg = excluded.alg, captured_at = excluded.captured_at",
+            vec![
+                Value::from(sub.to_owned()),
+                Value::from(name.to_owned()),
+                Value::Blob(credential_id.to_vec()),
+                Value::Blob(cose_key.to_vec()),
+                Value::from(alg),
+                Value::from(captured_at),
+            ],
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Every passkey credential recorded for `sub`, by name (spec 055 B-4).
+    /// Read through the leader, so a failing read is an error and never an
+    /// empty answer, and a just-recorded credential is never hidden.
+    ///
+    /// # Errors
+    ///
+    /// The mapped store error when the table cannot be read.
+    pub async fn passkey_credential_rows(
+        &self,
+        sub: &str,
+    ) -> Result<Vec<PasskeyCredentialRow>, Error> {
+        self.query_consistent(
+            "SELECT name, credential_id, cose_key, alg, captured_at \
+             FROM passkey_credentials WHERE sub = ?1 ORDER BY name",
+            vec![Value::from(sub.to_owned())],
+        )
+        .await
     }
 
     /// When `jti` was revoked, if it was (spec 043 B-6). Read through the

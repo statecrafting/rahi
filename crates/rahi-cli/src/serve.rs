@@ -585,6 +585,19 @@ pub async fn compose_parts<C: Cell>(
         RauthyMode::None => {}
     }
 
+    // Spec 055 B-5: a cell with an identity provider and the custodied API
+    // key reads its passkey credentials in process, through its state. The
+    // table is the store's, created at open (FR-002).
+    if mode != RauthyMode::None
+        && let Ok(api_key) = booted.keys.admin_token()
+    {
+        state = state.with_extension(rahi_idp::PasskeyCredentials::new(
+            booted.store.handle(),
+            &rahi_idp::back_channel::base(&booted.config),
+            &api_key,
+        )?);
+    }
+
     // The app's routes are built first because building them is what
     // publishes the scopes its gates require (spec 025 B-2), and spec 038
     // B-2 holds the manifest's native clients to that published set. A
@@ -834,6 +847,15 @@ async fn identity(inputs: IdentityInputs, budget: Duration) -> Result<IdentityPa
         client_secret,
     )?;
     let resource = Resource::derive(&idp)?;
+    // Spec 055 B-1, B-3: the proxy records each passkey rauthy accepts, and
+    // counts every registration it saw by outcome.
+    let capture = rahi_idp::PasskeyCapture::new(store.clone()).observed(std::sync::Arc::new(
+        |outcome: rahi_idp::passkey::Outcome| {
+            if let Some(obs) = rahi_edge::obs::current() {
+                obs.metrics().record_passkey_capture(outcome.label());
+            }
+        },
+    ));
 
     // Spec 025's resource server, with spec 038's two additions: the
     // deny-list remembers a revocation for as long as a token of the
@@ -863,7 +885,7 @@ async fn identity(inputs: IdentityInputs, budget: Duration) -> Result<IdentityPa
     // session routes are relative and nest under their prefix.
     Ok(IdentityParts {
         identity: Identity {
-            proxy: proxy_router(Proxy::new(&idp)?),
+            proxy: proxy_router(Proxy::new(&idp)?.with_passkey_capture(capture)),
             sessions: session_router(sessions.clone()),
             resource: resource_router(resource),
             revoke: rahi_idp::revoke_router(revoker),

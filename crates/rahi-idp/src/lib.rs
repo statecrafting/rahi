@@ -51,6 +51,10 @@
 //!   not; this crate implements no leg of it and mints no credential of its
 //!   own, ever (025 B-1).
 //!
+//! Spec 055 adds the passkey credential read ([`passkey`]): the proxy
+//! records each passkey rauthy accepts, and the cell reads a principal's
+//! credential ids and COSE keys, each confirmed live against rauthy.
+//!
 //! What is not here: rauthy's own configuration file and its supervision
 //! (spec 031); the operator gate and the exposure table (spec 024).
 //!
@@ -76,6 +80,7 @@ pub mod extractor;
 pub mod jwks;
 pub mod login;
 pub mod native;
+pub mod passkey;
 pub mod principal;
 pub mod proxy;
 pub mod refresh;
@@ -103,6 +108,7 @@ pub use native::{
     NativeSettings, Provisioned, apply_lifetime, provision_native_clients, read_lifetime,
     uses_refresh,
 };
+pub use passkey::{PasskeyCapture, PasskeyCredential, PasskeyCredentials};
 pub use principal::{IdpClaims, pinned, principal};
 pub use proxy::{Proxy, proxy_router};
 pub use refresh::{Renewed, ends_the_session, renew};

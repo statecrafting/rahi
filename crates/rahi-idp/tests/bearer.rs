@@ -884,6 +884,24 @@ fn no_credential_is_minted_anywhere_in_this_workspace() {
             "crates/rahi-ops/tests/rauthy_backup_admin.rs",
             "the live proof, which reads the operator's admin key out of the environment",
         ),
+        (
+            "crates/rahi-idp/src/passkey.rs",
+            "presents that same key to read a sub's passkey list, so the credential read \
+             is confirmed live against rauthy (spec 055 B-4)",
+        ),
+        (
+            "crates/rahi-cli/src/serve.rs",
+            "hands the custodied admin key to the passkey read it composes (spec 055 B-5)",
+        ),
+        (
+            "crates/rahi-idp/tests/passkey.rs",
+            "the stub rauthy's passkey list, which checks the key it is presented (spec 055 AC-1)",
+        ),
+        (
+            "crates/rahi-cli/tests/passkey_credentials.rs",
+            "the live proof, which creates its users with the cell's custodied admin key \
+             (spec 055 AC-2)",
+        ),
     ]);
 
     let mut offenders: Vec<String> = Vec::new();

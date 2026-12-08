@@ -65,6 +65,9 @@ pub const BINDING_MISMATCH: &str = "rahi_binding_mismatch";
 
 /// Entries found on the legacy path's fence (spec 043 B-5, D-17 (e)).
 pub const LEGACY_PATH_DEBRIS: &str = "rahi_legacy_path_debris";
+/// Passkey registrations the identity proxy saw, by what it recorded
+/// (spec 055 B-3).
+pub const PASSKEY_CAPTURE: &str = "rahi_passkey_capture_total";
 
 /// The buckets a stream's lifetime falls into, in seconds: a stream lives
 /// seconds to hours, not milliseconds.
@@ -100,6 +103,7 @@ pub struct Metrics {
     build_info: IntGaugeVec,
     binding_epoch: IntGauge,
     binding_mismatch: IntGaugeVec,
+    passkey_capture: IntCounterVec,
 }
 
 impl Metrics {
@@ -205,6 +209,17 @@ impl Metrics {
                 .with_label_values(&[outcome.as_str()])
                 .inc_by(0);
         }
+        let passkey_capture = IntCounterVec::new(
+            Opts::new(
+                PASSKEY_CAPTURE,
+                "Passkey registrations the identity proxy saw, by outcome",
+            ),
+            &["outcome"],
+        )
+        .map_err(config)?;
+        registry
+            .register(Box::new(passkey_capture.clone()))
+            .map_err(config)?;
         registry
             .register(Box::new(streams_open.clone()))
             .map_err(config)?;
@@ -303,6 +318,7 @@ impl Metrics {
             build_info,
             binding_epoch,
             binding_mismatch,
+            passkey_capture,
         })
     }
 
@@ -394,6 +410,18 @@ impl Metrics {
             Cause::Failed => self.kernel_ledger_failures.get(),
             Cause::Abandoned => self.kernel_decisions_abandoned.get(),
         }
+    }
+
+    /// The identity proxy saw a passkey registration and recorded
+    /// `outcome` for it (spec 055 B-3).
+    pub fn record_passkey_capture(&self, outcome: &str) {
+        self.passkey_capture.with_label_values(&[outcome]).inc();
+    }
+
+    /// How many registrations ended in `outcome`, for a test.
+    #[must_use]
+    pub fn passkey_captures(&self, outcome: &str) -> u64 {
+        self.passkey_capture.with_label_values(&[outcome]).get()
     }
 
     /// One more stream is open (spec 026 B-9).

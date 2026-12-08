@@ -39,8 +39,12 @@ extends:
   - { spec: "021-idp-proxy-and-discovery", unit: "crates/rahi-idp/src/proxy.rs", nature: amending }
   - { spec: "021-idp-proxy-and-discovery", unit: "crates/rahi-idp/src/lib.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: amending }
+  - { spec: "023-observability", unit: "crates/rahi-edge/src/obs/metrics.rs", nature: additive }
+  - { spec: "037-identity-recovery-and-live-proof", unit: "crates/rahi-ops/src/rauthy_session.rs", nature: amending }
+  - { spec: "025-api-tokens-and-resource-server", unit: "crates/rahi-idp/tests/bearer.rs", nature: additive }
+  - { spec: "011-store-hiqlite", unit: "crates/rahi-store/src/store.rs", nature: additive }
+  - { spec: "011-store-hiqlite", unit: "crates/rahi-store/src/lib.rs", nature: additive }
 references:
-  - { unit: { kind: file, path: "crates/rahi-ops/src/rauthy_session.rs" }, role: context }
   - { unit: { kind: file, path: "crates/rahi-ops/src/rauthy_env.rs" }, role: context }
   - { unit: { kind: file, path: "crates/rahi-store/src/outbox.rs" }, role: context }
 ---
@@ -220,6 +224,84 @@ the registration the browser sends.
   not readable, and synced passkeys report zero, which 009 B-5 skips.
   This is a limit of the consumer's design, recorded here so it is not
   read as a guarantee of this seam.
+
+- **D-6 (2026-12-08, build; how the body is bounded).** B-1 bounds the
+  read at 64 KiB and relays a larger body unread. A body can only be
+  relayed unchanged if it was not consumed finding out its size, so the
+  bound is the declared `Content-Length`: a body that declares no length
+  (chunked) or one above 64 KiB streams to rauthy exactly as before, and
+  the capture counts it `unread`. A browser's `fetch` of a JSON string
+  declares its length. When a declared body does not arrive whole (the
+  client went away), there is nothing whole to forward and the proxy
+  answers `400`; the client is gone and the request never reached rauthy.
+- **D-7 (2026-12-08, build; where the table and its SQL live).** Section 2
+  places the `passkey_credentials` table in `rahi-idp/src/passkey.rs`.
+  Spec 022 is `complete`, and its FR-004 test
+  (`the_crate_writes_no_account_row_anywhere`, AC-1) asserts that the
+  rahi-idp crate carries no `INSERT INTO` and no `CREATE TABLE` at all.
+  Both are honoured by a different mechanism, the one spec 043 used for
+  the revocation tables: the table and its two statements live in
+  rahi-store (`PASSKEY_CREDENTIALS_TABLE_SQL`, created by
+  `ensure_chassis_tables` at every store open, which is FR-002 exactly;
+  `StoreHandle::record_passkey_credential` and
+  `StoreHandle::passkey_credential_rows`), on additive edges to 011's
+  `store.rs` and `lib.rs`. `passkey.rs` keeps the reader, the capture and
+  the read, and calls them. 022's text and test are untouched. Rejected:
+  widening 022's test to admit this file (weakening a complete spec's
+  acceptance), and creating the table at composition (a second place a
+  chassis table is born).
+- **D-8 (2026-12-08, build; how the cell reaches the read).** B-5's Rust
+  API is an `AppState` extension: `state.extension::<PasskeyCredentials>()`
+  in `Cell::routes`, present when the cell runs with an identity provider
+  (`RAHI_RAUTHY_MODE` not `none`) and the key set holds the custodied API
+  key. The rows are read through the leader (`query_consistent`, inside
+  `passkey_credential_rows`): a
+  just-registered credential must not be hidden by a lagging replica, and
+  hiqlite's local read reports a failing statement as no rows, which would
+  read as "no passkey" rather than as the error B-4 requires. rauthy's
+  `404` for the list (the user is gone) reads as an empty list; any other
+  non-success is an error.
+- **D-9 (2026-12-08, build; where the counter lives).** B-3's
+  `rahi_passkey_capture_total{outcome}` is registered with the edge's
+  metrics (an additive edge on 023's `metrics.rs`), and the composer hands
+  the capture an observer that increments it. rahi-idp does not depend on
+  rahi-edge, and a metrics crate in its manifest would be a policy-path
+  change of its own (D-2's reason). The outcomes are `captured`,
+  `not_accepted`, `unread`, `malformed`, `unsupported`, `mismatch` and
+  `write_failed`; B-3's warning names the sub, the name and the outcome,
+  never key or id bytes.
+- **D-10 (2026-12-08, build; the AC-1 fixtures).** FR-003 asks for
+  recorded attestation objects. The ones under `testdata/passkey/` are
+  built by `make_fixtures.py` in the exact shape WebAuthn fixes (a `none`
+  ES256 and a `packed` EdDSA whose statement carries an `x5c` array to
+  skip), not captured from hardware: the capture verifies no signature, so
+  only the shape and the exact key bytes matter there. The
+  real-authenticator proof is AC-2, where the key the read returns
+  verifies the assertion spec 037's software authenticator signs.
+- **D-11 (2026-12-08, build; what AC-2 needed from 037).** The live proof
+  signs an ordinary password user in through the cell's origin and
+  registers a software authenticator for that user. 037's
+  `rauthy_session` gains `Passkey::generate_for` (a credential for any
+  login name; `generate` is that for the backup admin) and
+  `AdminSession::login_password`, the password login 037's provisioning
+  already performed inline, which that provisioning now calls (an
+  amending edge; its requests and refusals are unchanged except that the
+  login refusal names the account). The fixture cell's one route reports
+  the read so the test can see it; it is the fixture's own route, as a
+  product's would be, and no chassis route answers the read (B-5). The
+  deletion AC-2 makes is an administrator's, by the cell's passkey-only
+  backup admin through the origin: rauthy 0.38.2 asks a user who holds a
+  passkey for that passkey's assertion (`mfa_code`) before deleting one
+  of their own, and an admin deletion is the "any path" B-4 exists for.
+- **D-12 (2026-12-08, build; B-7's notices).** The consumer contract
+  (`docs/design/01-consumer-contract.md` section 8) states the read and
+  B-7's re-registration in this change. The CHANGELOG entry is written by
+  the release that carries this spec, as every entry is (039 B-2).
+- **D-13 (2026-12-08, build; 025's no-minting guard).** The read and
+  its tests present the API key spec 031 custodies; they mint nothing.
+  025's `no_credential_is_minted_anywhere_in_this_workspace` flags the
+  identifier, so the four files join its allowlist with that reason (an
+  additive edge on 025's test), as 037 and 038 did for theirs.
 
 ## Verification
 
