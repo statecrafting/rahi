@@ -573,9 +573,18 @@ jobs:
             index="$(docker buildx imagetools inspect "${image}:${tag}" --format '{{json .Manifest}}' | jq -r .digest)"
             gh attestation verify "oci://${image}@${index}" --repo "${GITHUB_REPOSITORY}" \
               --signer-workflow "${signer}" --source-ref "${GITHUB_REF}"
-            for digest in $(printf '%s' "${raw}" | jq -r '.manifests[] | select(.platform.os == "linux") | .digest'); do
+            # Both platforms, or the job fails: an empty list must not pass.
+            digests="$(printf '%s' "${raw}" | jq -r '.manifests[] | select(.platform.os == "linux") | .digest')"
+            count="$(printf '%s\n' "${digests}" | grep -c '^sha256:' || true)"
+            [ "${count}" -eq 2 ] \
+              || { echo "::error::${image}:${tag} has ${count} linux platform digests, want 2"; exit 1; }
+            verified=0
+            for digest in ${digests}; do
               gh attestation verify "oci://${image}@${digest}" --repo "${GITHUB_REPOSITORY}" \
                 --predicate-type https://cyclonedx.org/bom \
                 --signer-workflow "${signer}" --source-ref "${GITHUB_REF}"
+              verified=$((verified + 1))
             done
+            [ "${verified}" -eq 2 ] \
+              || { echo "::error::${image}:${tag}: ${verified} SBOM attestations verified, want 2"; exit 1; }
           done
