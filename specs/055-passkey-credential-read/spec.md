@@ -1,7 +1,7 @@
 ---
 id: "055-passkey-credential-read"
 title: "Passkey credential read: the identity proxy records each passkey rauthy accepts, and the cell reads a principal's credential ids and COSE public keys, each confirmed live against rauthy at the read"
-status: draft
+status: approved
 kind: feature
 domain: identity
 created: "2026-12-07"
@@ -196,6 +196,30 @@ the registration the browser sends.
   authenticator already writes the subset by hand; reading it is of the same
   size, and a new crate in `Cargo.toml` beside code is refused by the
   policy-isolation guard.
+- **D-3 (2026-12-08, owner ratification).** On the owner's instruction
+  "I owner approve it all, proceed with all the rahi related side of
+  thing", given after reviewing this spec against platform 009 M-1, this
+  spec moves from `draft` to `approved`. The approval itself is the
+  owner's `statecraft-review-exception` approval on this change's run;
+  this entry records the instruction, it does not substitute for that
+  approval.
+- **D-4 (2026-12-08, ratification check; every registration path).**
+  Upstream rauthy `v0.38.2` (`20f0c20`) registers a passkey only through
+  `POST /users/{id}/webauthn/register/finish` (`src/api/src/users.rs`):
+  the signed-in path calls `reg_finish` and answers `201 Created`, and the
+  magic-link path for a new account or a reset
+  (`password_reset::handle_put_user_passkey_finish`) calls the same
+  `reg_finish` and also answers `201`. `webauthn_finish` and
+  `webauthn/auth/finish` authenticate and register nothing. B-1's one
+  route therefore sees every registration rauthy accepts.
+- **D-5 (2026-12-08, what the counter cannot see).** FR-004 leaves the
+  signature counter to the cell (009 B-5 step 5 keeps
+  `{ tenant, sub, credential_id, last_counter }`). That counter sees only
+  the assertions made for the cell's own acts: a cloned authenticator used
+  only for logins at rauthy is not detected by it, rauthy's own counter is
+  not readable, and synced passkeys report zero, which 009 B-5 skips.
+  This is a limit of the consumer's design, recorded here so it is not
+  read as a guarantee of this seam.
 
 ## Verification
 
