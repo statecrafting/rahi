@@ -504,7 +504,10 @@ jobs:
 
       # 039 D-29: SLSA build provenance for each multi-architecture index,
       # signed keyless by Sigstore and pushed beside the image.
+      # The job is tag-only already; each step says so too, as the build
+      # job's SBOM steps do.
       - name: The index digests
+        if: startsWith(github.ref, 'refs/tags/v')
         id: index
         run: |
           set -euo pipefail
@@ -519,18 +522,21 @@ jobs:
           } | tee -a "${GITHUB_OUTPUT}"
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: startsWith(github.ref, 'refs/tags/v')
         with:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.index.outputs.cell }}
           push-to-registry: true
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: startsWith(github.ref, 'refs/tags/v')
         with:
           subject-name: ${{ env.RUNTIME_IMAGE }}
           subject-digest: ${{ steps.index.outputs.runtime }}
           push-to-registry: true
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: startsWith(github.ref, 'refs/tags/v')
         with:
           subject-name: ${{ env.HELLO_IMAGE }}
           subject-digest: ${{ steps.index.outputs.hello }}
