@@ -179,7 +179,7 @@ impl Cell {
     async fn rows(&self, sub: &str) -> Vec<Row> {
         self.handle()
             .query_consistent(
-                "SELECT name, credential_id, cose_key, alg FROM passkey_credentials \
+                "SELECT name, credential_id, cose_key, alg FROM rahi_passkey_credentials \
                  WHERE sub = ?1 ORDER BY name",
                 vec![rahi_store::Value::from(sub.to_owned())],
             )

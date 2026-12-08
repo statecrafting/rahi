@@ -31,3 +31,16 @@ condition = "AND"
 paths = ['''^docker/(runtime\.)?Dockerfile$''']
 regexTarget = "secret"
 regexes = ['''^[0-9a-f]{64}$''']
+
+# Spec 055 D-15: the expected credential ids and COSE_Keys of the passkey
+# capture's fixtures, which are deterministic filler public-key bytes.
+# generic-api-key reads a long base64 value under `credential_id` or
+# `cose_key` as a credential. The same three conditions: the rule, exactly
+# this one file, and a secret that is url-safe base64 and nothing else.
+[[allowlists]]
+description = "expected passkey credential ids and COSE keys in the 055 fixtures"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^crates/rahi-idp/testdata/passkey/expected\.json$''']
+regexTarget = "secret"
+regexes = ['''^[A-Za-z0-9_-]{16,128}$''']

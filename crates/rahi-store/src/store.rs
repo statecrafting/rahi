@@ -54,7 +54,7 @@ pub const UPGRADE_TRANSITION_TABLE_SQL: &str = "CREATE TABLE IF NOT EXISTS rahi_
 /// SQL for the passkey credentials the identity proxy captures (spec 055
 /// FR-002): one row per `(sub, name)`, the credential id and the COSE_Key
 /// bytes as the authenticator sent them.
-pub const PASSKEY_CREDENTIALS_TABLE_SQL: &str = "CREATE TABLE IF NOT EXISTS passkey_credentials (\
+pub const PASSKEY_CREDENTIALS_TABLE_SQL: &str = "CREATE TABLE IF NOT EXISTS rahi_passkey_credentials (\
     sub TEXT NOT NULL,\
     name TEXT NOT NULL,\
     credential_id BLOB NOT NULL,\
@@ -530,7 +530,7 @@ impl StoreHandle {
         captured_at: i64,
     ) -> Result<(), Error> {
         self.execute(
-            "INSERT INTO passkey_credentials \
+            "INSERT INTO rahi_passkey_credentials \
              (sub, name, credential_id, cose_key, alg, captured_at) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
              ON CONFLICT(sub, name) DO UPDATE SET \
@@ -562,7 +562,7 @@ impl StoreHandle {
     ) -> Result<Vec<PasskeyCredentialRow>, Error> {
         self.query_consistent(
             "SELECT name, credential_id, cose_key, alg, captured_at \
-             FROM passkey_credentials WHERE sub = ?1 ORDER BY name",
+             FROM rahi_passkey_credentials WHERE sub = ?1 ORDER BY name",
             vec![Value::from(sub.to_owned())],
         )
         .await

@@ -302,6 +302,27 @@ the registration the browser sends.
   025's `no_credential_is_minted_anywhere_in_this_workspace` flags the
   identifier, so the four files join its allowlist with that reason (an
   additive edge on 025's test), as 037 and 038 did for theirs.
+- **D-14 (2026-12-08, review of #207; the table's name).** FR-002 names
+  the table `passkey_credentials`. The automated review of #207 found that
+  name open to collision with an app migration that declares the same
+  table, since nothing reserves chassis table names and the chassis
+  creates it with `IF NOT EXISTS` at every store open. The table is
+  created as `rahi_passkey_credentials`, in the namespace spec 043's
+  chassis tables use (`rahi_revocation_jti`, `rahi_revocation_sub`,
+  `rahi_revocation_floor`, `rahi_upgrade_transition`); its columns, key
+  and statements are FR-002's unchanged. FR-002's text is left as it was
+  approved, so the record shows the name asked for beside the name
+  built. No consumer reads the table by name (B-5), so the name is not
+  part of the consumer contract.
+- **D-15 (2026-12-08, CI of #207; the secret scan).** The secret scan's
+  `generic-api-key` rule reads the fixtures' expected `credential_id` and
+  `cose_key` values (url-safe base64 under a name containing "key" or
+  "credential") as credentials. They are deterministic filler public-key
+  bytes (D-10). `.gitleaks.toml` gains one allowlist entry on the
+  mechanism 001 D-28 and 053 D-25 use: all three of the rule, exactly
+  `crates/rahi-idp/testdata/passkey/expected.json`, and a secret of
+  16 to 128 url-safe base64 characters. Renaming the fields to slip the
+  rule was rejected: it hides the scan rather than answering it.
 
 ## 8. Status
 
