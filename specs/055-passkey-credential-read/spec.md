@@ -303,6 +303,18 @@ the registration the browser sends.
   identifier, so the four files join its allowlist with that reason (an
   additive edge on 025's test), as 037 and 038 did for theirs.
 
+## 8. Status
+
+- **2026-12-08 (build session).** B-1 to B-7 and FR-001 to FR-004 are
+  built. AC-1 passes (`tests/passkey.rs`, three tests). AC-2 passes
+  against Rauthy 0.38.2 (a local build of the tree whose `src/` equals tag
+  `v0.38.2`, `20f0c20`), and `spec-spine verify` passes both declared
+  commands; `live.yml` runs it on the pinned image with skips refused.
+  `implementation` stays `in-progress` for AC-3 alone: platform 009's V-2
+  suite needs a cell on a release that carries this spec, so it can only
+  run after that release. It flips to `complete` when the platform records
+  AC-3.
+
 ## Verification
 
 ```verify:cli
