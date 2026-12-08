@@ -158,6 +158,11 @@ fn auth_data_of(object: &[u8]) -> std::result::Result<&[u8], Unread> {
     for _ in 0..pairs {
         let key = reader.text()?;
         if key == "authData" {
+            if found.is_some() {
+                return Err(Unread::Malformed(
+                    "the attestation object names authData twice".to_owned(),
+                ));
+            }
             found = Some(reader.bytes()?);
         } else {
             reader.skip(0)?;
@@ -209,6 +214,9 @@ fn cose_alg(key: &[u8]) -> std::result::Result<i64, Unread> {
     for _ in 0..pairs {
         let label = reader.int_or_skip()?;
         if label == Some(3) {
+            if alg.is_some() {
+                return Err(Unread::Malformed("the key names alg twice".to_owned()));
+            }
             alg = reader.int_or_skip()?;
             if alg.is_none() {
                 return Err(Unread::Malformed(
@@ -703,6 +711,21 @@ mod tests {
         assert_eq!(cose_alg(&key), Ok(-257));
         let key = [0xa1, 0x03, 0x26];
         assert_eq!(cose_alg(&key), Ok(-7));
+    }
+
+    #[test]
+    fn a_duplicated_alg_or_auth_data_is_refused() {
+        // {3: -65536, 3: -7}: the last value must not win.
+        let key = [0xa2, 0x03, 0x39, 0xff, 0xff, 0x03, 0x26];
+        assert!(matches!(cose_alg(&key), Err(Unread::Malformed(_))));
+        // {"authData": h'00', "authData": h'01'}
+        let mut object = vec![0xa2];
+        for byte in [0x00, 0x01] {
+            object.push(0x68);
+            object.extend_from_slice(b"authData");
+            object.extend_from_slice(&[0x41, byte]);
+        }
+        assert!(matches!(auth_data_of(&object), Err(Unread::Malformed(_))));
     }
 
     #[test]
