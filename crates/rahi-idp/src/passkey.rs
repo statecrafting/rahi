@@ -650,14 +650,10 @@ impl PasskeyCredentials {
     /// rauthy's current list for `sub`. A user rauthy does not know has
     /// none.
     async fn listed(&self, sub: &str) -> Result<Vec<Listed>> {
-        let url = format!(
-            "{}{AUTH_PREFIX}/v1/users/{}/webauthn",
-            self.base,
-            url::form_urlencoded::byte_serialize(sub.as_bytes()).collect::<String>()
-        );
+        let url = list_url(&self.base, sub)?;
         let response = self
             .client
-            .get(&url)
+            .get(url.clone())
             .header(
                 reqwest::header::AUTHORIZATION,
                 format!("{API_KEY_SCHEME} {}", self.api_key),
@@ -682,10 +678,30 @@ impl PasskeyCredentials {
     }
 }
 
+/// rauthy's passkey list route for `sub`, the sub one percent-encoded path
+/// segment.
+fn list_url(base: &str, sub: &str) -> Result<url::Url> {
+    let mut url = url::Url::parse(&format!("{base}{AUTH_PREFIX}/v1/users"))
+        .map_err(|err| Error::Upstream(format!("rauthy's base {base} is not a URL: {err}")))?;
+    url.path_segments_mut()
+        .map_err(|()| Error::Upstream(format!("rauthy's base {base} cannot take a path")))?
+        .push(sub)
+        .push("webauthn");
+    Ok(url)
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sub_is_one_percent_encoded_path_segment() {
+        assert_eq!(
+            list_url("http://127.0.0.1:8080", "a b/c").unwrap().as_str(),
+            "http://127.0.0.1:8080/auth/v1/users/a%20b%2Fc/webauthn"
+        );
+    }
 
     #[test]
     fn only_the_finish_path_names_a_sub() {
