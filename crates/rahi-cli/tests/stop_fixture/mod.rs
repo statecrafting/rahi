@@ -27,7 +27,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use axum::Router;
-use axum::extract::State;
+use axum::extract::{RawQuery, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::get;
@@ -136,10 +136,27 @@ impl Cell for StopCell {
     }
 }
 
-async fn deny(State(write): State<Governed<StoreHandle>>) -> Response {
+/// The most a `?pad=N` may add to the actor, well inside the manifest's
+/// `max_record_bytes`.
+pub const MAX_PAD: usize = 16 * 1024;
+
+/// The deny route's actor. `?pad=N` lengthens it by `N` bytes (at most
+/// [`MAX_PAD`]), so each ledgered denial, and the Raft log entry carrying
+/// it, is that much larger: a test that has to fill a log segment does it
+/// in a few hundred writes instead of tens of thousands (spec 053 D-28).
+fn actor(query: Option<&str>) -> Sub {
+    let pad = query
+        .and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("pad=")))
+        .and_then(|n| n.parse::<usize>().ok())
+        .unwrap_or(0)
+        .min(MAX_PAD);
+    Sub::new(format!("spec-043-caller{}", "x".repeat(pad)))
+}
+
+async fn deny(State(write): State<Governed<StoreHandle>>, RawQuery(query): RawQuery) -> Response {
     match write
         .execute(
-            &Sub::new("spec-043-caller"),
+            &actor(query.as_deref()),
             "INSERT INTO items (body) VALUES ('x')",
             vec![],
         )
@@ -699,17 +716,19 @@ pub fn slow_in_flight(addr: &str) -> JoinHandle<Option<u16>> {
     })
 }
 
-/// `count` denials at `addr`, released together; each answer's status and
+/// `count` denials at `addr` on `path` (the deny route, with its query), released
+/// together; each answer's status and
 /// the decision id its body names.
-pub fn deny_batch(addr: &str, count: usize) -> Vec<(Option<u16>, Option<String>)> {
+pub fn deny_batch_at(addr: &str, count: usize, path: &str) -> Vec<(Option<u16>, Option<String>)> {
     let barrier = Arc::new(Barrier::new(count));
     let handles: Vec<JoinHandle<(Option<u16>, Option<String>)>> = (0..count)
         .map(|_| {
             let addr = addr.to_owned();
+            let path = path.to_owned();
             let barrier = Arc::clone(&barrier);
             std::thread::spawn(move || {
                 barrier.wait();
-                match http_get(&addr, DENY_PATH) {
+                match http_get(&addr, &path) {
                     Ok((status, body)) => (Some(status), decision_of(&body)),
                     Err(_) => (None, None),
                 }

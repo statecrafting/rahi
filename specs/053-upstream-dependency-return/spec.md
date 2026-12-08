@@ -63,6 +63,7 @@ extends:
   - { spec: "048-store-clean-shutdown", unit: "crates/rahi-store/tests/lifecycle.rs", nature: amending }
   - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-cli/tests/stop_outcome.rs", nature: amending }
   - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-cli/tests/terminal.rs", nature: amending }
+  - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-cli/tests/stop_fixture/mod.rs", nature: additive }
   - { spec: "047-managed-service-lifecycle", unit: "crates/rahi-cli/tests/stop_budget.rs", nature: amending }
   - { spec: "020-edge-server", unit: "crates/rahi-edge/src/probes.rs", nature: additive }
   - { spec: "011-store-hiqlite", unit: "crates/rahi-store/tests/blob.rs", nature: amending }
@@ -917,6 +918,26 @@ D-1 records the answers; D-10 set P-3 to (a); D-13 withdraws P-2 and P-3.
   split together. Recommended: both; 044 is complete and its cluster exists.
 - **P-6 (order with 052).** Build 052 after this spec, on Rauthy 0.38.0's
   facts, or before it on the patched build's. Recommended: after.
+
+- **D-28 (2026-12-08, maintenance; the terminal test's fill time).** B-13's
+  `LogSync::Immediate` syncs every write, and 043 AC-8's test
+  (`terminal.rs`) reaches its fault by appending denials until hiqlite's
+  log writer must roll into a new segment under a read-only directory.
+  With 0.17's 8 MiB segment and about 466 bytes per denial, that took
+  about 18,000 appends: on CI the test's run went from 184 to 194 s before
+  #202 to 925 to 1008 s on every `main` run after it, against the loop's
+  900 s deadline, so a run passed or failed on which side of it the fault
+  landed, and the merge queue refused #208 and #210 on it. The CI log of a
+  failure shows the fault fired (`RaftErrorFatalDb: when Write Logs`) at
+  decision 17,987, then the exit lost the race. The test's mechanism is
+  kept and the deadline is not raised: the stop fixture's deny route takes
+  `?pad=N` (at most 16 KiB, inside the manifest's `max_record_bytes`) and
+  lengthens the denial's actor by that much, so each ledgered denial and
+  its log entry are larger and the segment fills in a few hundred
+  appends. The fault, the exit code, the readiness window and the
+  every-denial-is-accounted-for check are unchanged; locally the test
+  passes in 69 s. A store knob for the segment size was rejected: it would
+  add to the environment surface to serve a test.
 
 ## Verification
 
