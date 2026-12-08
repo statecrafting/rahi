@@ -268,8 +268,14 @@ the registration the browser sends.
   rahi-edge, and a metrics crate in its manifest would be a policy-path
   change of its own (D-2's reason). The outcomes are `captured`,
   `not_accepted`, `unread`, `malformed`, `unsupported`, `mismatch` and
-  `write_failed`; B-3's warning names the sub, the name and the outcome,
-  never key or id bytes.
+  `write_failed`, each published at zero from the composition. The
+  capture hands its observer the whole event (sub, name, outcome, reason),
+  and the edge logs B-3's warning through `tracing` (target
+  `rahi.passkey`) beside the count, since rahi-idp carries no logging
+  dependency either; it names the sub, the name and the outcome, never key
+  or id bytes. (The first cut printed to stderr; the review of #207 found
+  it outside the structured log, and the labels absent until their first
+  event.)
 - **D-10 (2026-12-08, build; the AC-1 fixtures).** FR-003 asks for
   recorded attestation objects. The ones under `testdata/passkey/` are
   built by `make_fixtures.py` in the exact shape WebAuthn fixes (a `none`

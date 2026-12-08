@@ -849,10 +849,21 @@ async fn identity(inputs: IdentityInputs, budget: Duration) -> Result<IdentityPa
     let resource = Resource::derive(&idp)?;
     // Spec 055 B-1, B-3: the proxy records each passkey rauthy accepts, and
     // counts every registration it saw by outcome.
+    if let Some(obs) = rahi_edge::obs::current() {
+        obs.metrics().init_passkey_capture(
+            &rahi_idp::passkey::Outcome::ALL.map(rahi_idp::passkey::Outcome::label),
+        );
+    }
     let capture = rahi_idp::PasskeyCapture::new(store.clone()).observed(std::sync::Arc::new(
-        |outcome: rahi_idp::passkey::Outcome| {
+        |event: &rahi_idp::passkey::CaptureEvent| {
             if let Some(obs) = rahi_edge::obs::current() {
-                obs.metrics().record_passkey_capture(outcome.label());
+                obs.metrics().record_passkey_capture(
+                    event.outcome.label(),
+                    event.warns(),
+                    &event.sub,
+                    event.name.as_deref(),
+                    &event.why,
+                );
             }
         },
     ));

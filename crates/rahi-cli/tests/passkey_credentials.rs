@@ -322,6 +322,9 @@ async fn prove(origin: &Origin, api_key: &str, backup_admin: &Passkey) -> Result
     if !metrics.contains("rahi_passkey_capture_total{outcome=\"captured\"} 1") {
         return Err("rahi_passkey_capture_total does not count the capture".to_owned());
     }
+    if !metrics.contains("rahi_passkey_capture_total{outcome=\"write_failed\"} 0") {
+        return Err("the capture outcomes are not all published at zero".to_owned());
+    }
 
     // Deleted in rauthy by an administrator: never returned. A user who
     // holds a passkey needs that passkey to delete one of their own, so the

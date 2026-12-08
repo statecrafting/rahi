@@ -412,10 +412,40 @@ impl Metrics {
         }
     }
 
+    /// Publish every passkey capture outcome at zero, so each series is
+    /// present before its first event (spec 055 B-3).
+    pub fn init_passkey_capture(&self, outcomes: &[&str]) {
+        for outcome in outcomes {
+            self.passkey_capture
+                .with_label_values(&[*outcome])
+                .inc_by(0);
+        }
+    }
+
     /// The identity proxy saw a passkey registration and recorded
-    /// `outcome` for it (spec 055 B-3).
-    pub fn record_passkey_capture(&self, outcome: &str) {
+    /// `outcome` for it (spec 055 B-3). When `warn` is set nothing was
+    /// recorded although rauthy accepted or was sent a registration, and
+    /// the event is logged at `warn` with the sub and the name, never key
+    /// or id bytes.
+    pub fn record_passkey_capture(
+        &self,
+        outcome: &str,
+        warn: bool,
+        sub: &str,
+        name: Option<&str>,
+        why: &str,
+    ) {
         self.passkey_capture.with_label_values(&[outcome]).inc();
+        if warn {
+            tracing::warn!(
+                target: "rahi.passkey",
+                sub,
+                name = name.unwrap_or("-"),
+                outcome,
+                why,
+                "a passkey registration was not recorded"
+            );
+        }
     }
 
     /// How many registrations ended in `outcome`, for a test.

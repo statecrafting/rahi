@@ -122,8 +122,12 @@ impl Cell {
             .unwrap();
         let outcomes = Arc::new(Mutex::new(Vec::new()));
         let seen = outcomes.clone();
-        let capture = PasskeyCapture::new(store.handle()).observed(Arc::new(move |o| {
-            seen.lock().unwrap().push(o);
+        let capture = PasskeyCapture::new(store.handle()).observed(Arc::new(move |event| {
+            assert_eq!(
+                event.warns(),
+                !matches!(event.outcome, Outcome::Captured | Outcome::NotAccepted)
+            );
+            seen.lock().unwrap().push(event.outcome);
         }));
         let proxy = proxy_router(
             Proxy::new(&idp_config("https://cell.example.com", upstream.addr))

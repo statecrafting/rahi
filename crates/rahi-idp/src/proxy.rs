@@ -155,7 +155,11 @@ async fn forward(State(proxy): State<Proxy>, request: Request) -> Response {
         .and_then(|v| v.parse::<usize>().ok())
         .filter(|n| *n <= MAX_REGISTRATION_BYTES);
     if declared.is_none() {
-        capture.report(&sub, Outcome::Unread);
+        capture.report(
+            &sub,
+            Outcome::Unread,
+            "no content-length, or one above the bound",
+        );
         return send(
             upstream.body(reqwest::Body::wrap_stream(body.into_data_stream())),
             &url,
@@ -165,7 +169,11 @@ async fn forward(State(proxy): State<Proxy>, request: Request) -> Response {
     let Ok(bytes) = axum::body::to_bytes(body, MAX_REGISTRATION_BYTES).await else {
         // The declared length was not delivered: the client went away
         // mid-body, and there is nothing whole to forward.
-        capture.report(&sub, Outcome::Unread);
+        capture.report(
+            &sub,
+            Outcome::Unread,
+            "the declared body did not arrive whole",
+        );
         return StatusCode::BAD_REQUEST.into_response();
     };
     let response = match upstream.body(bytes.clone()).send().await {

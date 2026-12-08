@@ -400,9 +400,32 @@ impl Outcome {
     }
 }
 
-/// Where a capture reports its outcome: the composer hands the edge's
-/// counter in; a test hands a recorder.
-pub type Observer = Arc<dyn Fn(Outcome) + Send + Sync>;
+/// What one registration came to, as the capture reports it (B-3): the
+/// sub and the name, never key or id bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CaptureEvent {
+    /// The sub the registration path named.
+    pub sub: String,
+    /// The passkey's name, once the body was read.
+    pub name: Option<String>,
+    /// What it came to.
+    pub outcome: Outcome,
+    /// Why nothing was recorded, when that is known.
+    pub why: String,
+}
+
+impl CaptureEvent {
+    /// Whether B-3 asks for a warning: rauthy accepted a registration, or
+    /// sent one this proxy could not read, and nothing was recorded.
+    #[must_use]
+    pub fn warns(&self) -> bool {
+        !matches!(self.outcome, Outcome::Captured | Outcome::NotAccepted)
+    }
+}
+
+/// Where a capture reports every event: the composer hands in the edge's
+/// counter and structured log (spec 055 D-9); a test hands a recorder.
+pub type Observer = Arc<dyn Fn(&CaptureEvent) + Send + Sync>;
 
 /// The proxy's half: record a credential rauthy accepted (B-1 to B-3).
 #[derive(Clone)]
@@ -427,7 +450,7 @@ impl PasskeyCapture {
         }
     }
 
-    /// Report every outcome to `observe`.
+    /// Report every event to `observe`.
     #[must_use]
     pub fn observed(mut self, observe: Observer) -> Self {
         self.observe = observe;
@@ -435,36 +458,50 @@ impl PasskeyCapture {
     }
 
     /// Report an outcome decided before rauthy answered (an unread body).
-    pub fn report(&self, sub: &str, outcome: Outcome) {
-        if outcome != Outcome::Captured && outcome != Outcome::NotAccepted {
-            tracing_warn(sub, None, outcome, "");
-        }
-        (self.observe)(outcome);
+    pub fn report(&self, sub: &str, outcome: Outcome, why: &str) {
+        (self.observe)(&CaptureEvent {
+            sub: sub.to_owned(),
+            name: None,
+            outcome,
+            why: why.to_owned(),
+        });
     }
 
     /// rauthy answered `status` to `body`, a registration for `sub`: record
     /// it when that was `201` (B-1). Never fails; what went wrong is the
-    /// outcome, logged and counted (B-3).
+    /// outcome, reported to the observer (B-3).
     pub async fn capture(&self, sub: &str, status: u16, body: &[u8]) -> Outcome {
-        let outcome = self.decide(sub, status, body).await;
-        (self.observe)(outcome);
-        outcome
+        let event = self.decide(sub, status, body).await;
+        (self.observe)(&event);
+        event.outcome
     }
 
-    async fn decide(&self, sub: &str, status: u16, body: &[u8]) -> Outcome {
+    async fn decide(&self, sub: &str, status: u16, body: &[u8]) -> CaptureEvent {
+        let event = |name: Option<&str>, outcome: Outcome, why: String| CaptureEvent {
+            sub: sub.to_owned(),
+            name: name.map(str::to_owned),
+            outcome,
+            why,
+        };
         if status != 201 {
-            return Outcome::NotAccepted;
+            return event(
+                None,
+                Outcome::NotAccepted,
+                format!("rauthy answered {status}"),
+            );
         }
         let attested = match read_registration(body) {
             Ok(attested) => attested,
-            Err(unread) => {
-                let (outcome, why) = match unread {
-                    Unread::Malformed(why) => (Outcome::Malformed, why),
-                    Unread::Unsupported(alg) => (Outcome::Unsupported, format!("algorithm {alg}")),
-                    Unread::Mismatch => (Outcome::Mismatch, String::new()),
-                };
-                tracing_warn(sub, None, outcome, &why);
-                return outcome;
+            Err(Unread::Malformed(why)) => return event(None, Outcome::Malformed, why),
+            Err(Unread::Unsupported(alg)) => {
+                return event(None, Outcome::Unsupported, format!("algorithm {alg}"));
+            }
+            Err(Unread::Mismatch) => {
+                return event(
+                    None,
+                    Outcome::Mismatch,
+                    "the attested credential id is not data.rawId".to_owned(),
+                );
             }
         };
         let written = self
@@ -479,32 +516,10 @@ impl PasskeyCapture {
             )
             .await;
         match written {
-            Ok(_) => Outcome::Captured,
-            Err(err) => {
-                tracing_warn(
-                    sub,
-                    Some(&attested.name),
-                    Outcome::WriteFailed,
-                    &err.to_string(),
-                );
-                Outcome::WriteFailed
-            }
+            Ok(()) => event(Some(&attested.name), Outcome::Captured, String::new()),
+            Err(err) => event(Some(&attested.name), Outcome::WriteFailed, err.to_string()),
         }
     }
-}
-
-/// B-3's log line: the sub and the name, never the key or id bytes.
-fn tracing_warn(sub: &str, name: Option<&str>, outcome: Outcome, why: &str) {
-    eprintln!(
-        "WARN passkey capture: sub {sub} name {} recorded nothing ({}){}",
-        name.unwrap_or("-"),
-        outcome.label(),
-        if why.is_empty() {
-            String::new()
-        } else {
-            format!(": {why}")
-        }
-    );
 }
 
 fn now_secs() -> i64 {
