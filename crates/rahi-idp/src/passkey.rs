@@ -261,7 +261,8 @@ impl<'a> Cbor<'a> {
 
     /// The major type and the argument of the next head.
     fn head(&mut self) -> std::result::Result<(u8, u64), Unread> {
-        let initial = *self.take(1)?.first().ok_or_else(Self::short)?;
+        let initial = *self.input.get(self.at).ok_or_else(Self::short)?;
+        self.at += 1;
         let major = initial >> 5;
         let info = initial & 0x1f;
         let argument = match info {
@@ -368,8 +369,11 @@ pub enum Outcome {
     Captured,
     /// rauthy answered anything but `201`; nothing is recorded.
     NotAccepted,
-    /// The body was larger than [`MAX_REGISTRATION_BYTES`] or declared no
-    /// length, and was relayed unread.
+    /// The body was not read: it was larger than
+    /// [`MAX_REGISTRATION_BYTES`] or declared no length, and was relayed
+    /// unread; or the length it declared never arrived whole, and the
+    /// proxy answered `400` without reaching rauthy (spec 055 D-6). The
+    /// warning's reason tells the two apart; B-3's label set does not.
     Unread,
     /// The body or its attestation object did not parse.
     Malformed,
