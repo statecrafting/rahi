@@ -6,7 +6,7 @@ kind: feature
 domain: identity
 created: "2026-12-07"
 authors: ["Bartek Kus"]
-implementation: pending
+implementation: in-progress
 risk: critical
 wave: 3
 depends_on:
