@@ -939,6 +939,24 @@ D-1 records the answers; D-10 set P-3 to (a); D-13 withdraws P-2 and P-3.
   passes in 69 s. A store knob for the segment size was rejected: it would
   add to the environment surface to serve a test.
 
+- **D-29 (2026-12-09, maintenance; three timing tests under Immediate
+  sync).** With every write synced (D-28's cause), three tests whose
+  oracles leaned on fixed timings failed intermittently in CI, none of them
+  from a product defect. `unclean_stop.rs` killed `serve` 30 ms into the
+  write burst and then required an acknowledged write; a synced first ack
+  can take longer, so the kill now waits for the first acknowledgement
+  (bounded at 30 s) and keeps the per-run jitter after it. `lock.rs`
+  timed the deadline from after `lease()` returned, while hiqlite starts it
+  inside that call, so a grant 0.5 ms short of ten seconds failed; the lower
+  bound is now measured from before the call and the upper bound from after
+  it. `terminal.rs` judged B-9's readiness window only by the span between
+  the first and last `stopping` answers its poller saw, which shrinks when
+  an answer is slow to arrive (1.6 s seen against 2 s); it now allows for
+  the slowest answer at either end and also asserts the stop record's own
+  `readiness_window` phase, which `serve` measures, is at least B-9's
+  window. No product code changes and no bound is loosened beyond the
+  measurement's own error.
+
 ## Verification
 
 These commands are the acceptance gate. AC-4 is the live workflow
