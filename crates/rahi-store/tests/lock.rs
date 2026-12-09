@@ -185,6 +185,10 @@ async fn a_hung_holder_loses_the_key_at_its_deadline() {
     let store = f.store.handle();
     prepare(&store).await;
 
+    // hiqlite starts the deadline somewhere inside this call: `asked` is
+    // before it and `acquired` after it, so each bound below is measured
+    // from the side that cannot make it pass early (053 D-29).
+    let asked = tokio::time::Instant::now();
     let hung = store.lease("guarded").await.unwrap();
     let acquired = tokio::time::Instant::now();
     assert!(hung.is_held());
@@ -206,11 +210,12 @@ async fn a_hung_holder_loses_the_key_at_its_deadline() {
         .expect("the waiter is granted the key")
         .unwrap()
         .unwrap();
-    let waited = acquired.elapsed();
+    let (since_asked, waited) = (asked.elapsed(), acquired.elapsed());
     let deadline = Duration::from_secs(rahi_store::LEASE_TTL_SECONDS);
     assert!(
-        waited >= deadline && waited <= deadline + Duration::from_secs(1),
-        "granted {waited:?} after the hung holder acquired; its deadline is {deadline:?}"
+        since_asked >= deadline && waited <= deadline + Duration::from_secs(1),
+        "granted {since_asked:?} after the hung holder asked and {waited:?} after it \
+         acquired; its deadline is {deadline:?}"
     );
     assert!(
         fresh.token > hung.token,

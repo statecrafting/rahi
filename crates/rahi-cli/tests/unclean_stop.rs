@@ -150,9 +150,14 @@ fn a_sigkill_is_refused_then_recovered_by_b8_with_every_acknowledged_write() {
         // so the kill lands inside that first burst while writes commit.
         let flowing = Arc::new(AtomicBool::new(true));
         let next_id = Arc::new(AtomicU64::new(1));
+        let first_ack = Arc::new(AtomicU64::new(0));
         let writers: Vec<_> = (0..8)
             .map(|_| {
-                let (flowing, next_id) = (Arc::clone(&flowing), Arc::clone(&next_id));
+                let (flowing, next_id, first_ack) = (
+                    Arc::clone(&flowing),
+                    Arc::clone(&next_id),
+                    Arc::clone(&first_ack),
+                );
                 let listen = node.listen.clone();
                 std::thread::spawn(move || {
                     let mut acked = Vec::new();
@@ -160,7 +165,10 @@ fn a_sigkill_is_refused_then_recovered_by_b8_with_every_acknowledged_write() {
                     while flowing.load(Ordering::SeqCst) {
                         let id = next_id.fetch_add(1, Ordering::SeqCst);
                         match http_get(&listen, &format!("/api/put/{id}")) {
-                            Ok((200, _)) => acked.push(id),
+                            Ok((200, _)) => {
+                                acked.push(id);
+                                first_ack.fetch_add(1, Ordering::SeqCst);
+                            }
                             Ok((status, _)) => *other.entry(Some(status)).or_default() += 1,
                             Err(_) => *other.entry(None).or_default() += 1,
                         }
@@ -169,7 +177,15 @@ fn a_sigkill_is_refused_then_recovered_by_b8_with_every_acknowledged_write() {
                 })
             })
             .collect();
-        std::thread::sleep(Duration::from_millis(30 + 10 * run));
+        // The kill lands after the first acknowledged write, not after a
+        // fixed sleep: with every write synced to disk (053) the first ack
+        // can take longer than any fixed delay (053 D-29). The jitter keeps
+        // each run's kill at a different point in the burst.
+        let ack_by = std::time::Instant::now() + Duration::from_secs(30);
+        while first_ack.load(Ordering::SeqCst) == 0 && std::time::Instant::now() < ack_by {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        std::thread::sleep(Duration::from_millis(10 * run));
         serve.sigkill();
         let killed = serve.wait(Duration::from_secs(10));
         flowing.store(false, Ordering::SeqCst);

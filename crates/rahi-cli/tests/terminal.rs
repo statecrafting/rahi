@@ -47,13 +47,17 @@ fn a_terminal_store_failure_fails_readiness_records_storage_terminal_and_exits_t
         let watching = watching.clone();
         std::thread::spawn(move || {
             let mut first_failure = None;
-            let mut stopping: Vec<Instant> = Vec::new();
+            // Each `stopping` answer as (asked, answered): an answer that is
+            // slow to arrive shortens the span this thread can see, so the
+            // check below allows for the slowest one (053 D-29).
+            let mut stopping: Vec<(Instant, Instant)> = Vec::new();
             while watching.load(Ordering::SeqCst) {
+                let asked = Instant::now();
                 if let Ok((status, body)) = http_get(&listen, READYZ_PATH)
                     && status != 200
                 {
                     if body.contains("\"stopping\"") {
-                        stopping.push(Instant::now());
+                        stopping.push((asked, Instant::now()));
                     }
                     if first_failure.is_none() {
                         first_failure = Some((status, body, Instant::now()));
@@ -118,16 +122,33 @@ fn a_terminal_store_failure_fails_readiness_records_storage_terminal_and_exits_t
     let (Some(first), Some(last)) = (stopping.first(), stopping.last()) else {
         panic!("`/readyz` never answered `stopping`\n{}", stopped.logs());
     };
+    // Seen from outside: the span between the first and the last `stopping`
+    // answer, give or take the polling interval and the slowest answer at
+    // either end.
+    let slowest = stopping
+        .iter()
+        .map(|(asked, answered)| answered.duration_since(*asked))
+        .max()
+        .unwrap_or_default();
+    let seen = last.1.duration_since(first.1);
     assert!(
-        last.duration_since(*first) + READINESS_ASK * 4 >= READINESS_WINDOW,
-        "`stopping` was answered for {:?}, below B-9's window {READINESS_WINDOW:?}",
-        last.duration_since(*first)
+        seen + READINESS_ASK * 4 + slowest * 2 >= READINESS_WINDOW,
+        "`stopping` was answered for {seen:?} (slowest answer {slowest:?}), below B-9's window {READINESS_WINDOW:?}"
     );
     assert!(
         exited.1.duration_since(failed_at) < TERMINAL_BOUND,
         "serve exited within B-9's bound of failing readiness"
     );
     let record = node.stop_record().unwrap();
+    // Seen from inside: the stop measured its own readiness window.
+    let window = stop_fixture::phases(&record)
+        .get("readiness_window")
+        .copied()
+        .unwrap_or_else(|| panic!("the stop records its readiness window: {record:?}"));
+    assert!(
+        u128::from(window) >= READINESS_WINDOW.as_millis(),
+        "the stop held readiness `stopping` for {window} ms, below B-9's window {READINESS_WINDOW:?}"
+    );
     let Some(Outcome::Unconfirmed { reasons }) = &record.outcome else {
         panic!("an unconfirmed outcome: {record:?}");
     };
