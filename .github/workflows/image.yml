@@ -504,7 +504,10 @@ jobs:
 
       # 039 D-29: SLSA build provenance for each multi-architecture index,
       # signed keyless by Sigstore and pushed beside the image.
+      # The job is tag-only already; each step says so too, as the build
+      # job's SBOM steps do.
       - name: The index digests
+        if: startsWith(github.ref, 'refs/tags/v')
         id: index
         run: |
           set -euo pipefail
@@ -519,18 +522,21 @@ jobs:
           } | tee -a "${GITHUB_OUTPUT}"
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: startsWith(github.ref, 'refs/tags/v')
         with:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.index.outputs.cell }}
           push-to-registry: true
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: startsWith(github.ref, 'refs/tags/v')
         with:
           subject-name: ${{ env.RUNTIME_IMAGE }}
           subject-digest: ${{ steps.index.outputs.runtime }}
           push-to-registry: true
 
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: startsWith(github.ref, 'refs/tags/v')
         with:
           subject-name: ${{ env.HELLO_IMAGE }}
           subject-digest: ${{ steps.index.outputs.hello }}
@@ -567,9 +573,18 @@ jobs:
             index="$(docker buildx imagetools inspect "${image}:${tag}" --format '{{json .Manifest}}' | jq -r .digest)"
             gh attestation verify "oci://${image}@${index}" --repo "${GITHUB_REPOSITORY}" \
               --signer-workflow "${signer}" --source-ref "${GITHUB_REF}"
-            for digest in $(printf '%s' "${raw}" | jq -r '.manifests[] | select(.platform.os == "linux") | .digest'); do
+            # Both platforms, or the job fails: an empty list must not pass.
+            digests="$(printf '%s' "${raw}" | jq -r '.manifests[] | select(.platform.os == "linux") | .digest')"
+            count="$(printf '%s\n' "${digests}" | grep -c '^sha256:' || true)"
+            [ "${count}" -eq 2 ] \
+              || { echo "::error::${image}:${tag} has ${count} linux platform digests, want 2"; exit 1; }
+            verified=0
+            for digest in ${digests}; do
               gh attestation verify "oci://${image}@${digest}" --repo "${GITHUB_REPOSITORY}" \
                 --predicate-type https://cyclonedx.org/bom \
                 --signer-workflow "${signer}" --source-ref "${GITHUB_REF}"
+              verified=$((verified + 1))
             done
+            [ "${verified}" -eq 2 ] \
+              || { echo "::error::${image}:${tag}: ${verified} SBOM attestations verified, want 2"; exit 1; }
           done
