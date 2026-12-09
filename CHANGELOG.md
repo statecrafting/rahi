@@ -10,6 +10,50 @@ Every chassis crate carries one version, and a release is an annotated tag
 `vX.Y.Z` on a `main` commit whose `make ci` passed. Pre-1.0, a minor bump may
 change the consumer contract and a patch bump may not.
 
+## 0.10.1, release candidate 2026-12-08
+
+Every change since `v0.10.0`. All nine chassis crates move together. It is
+a patch bump under 039 B-1: the consumer contract is unchanged, and the
+crates and images are 0.10.0's code apart from the serde patch below. What changes is how they are
+published, so a consumer on 0.10.0 moves to 0.10.1 with no code change and
+should, because 0.10.1 is the first rahi release that carries provenance.
+
+- **Crates published by trusted publishing (039 D-29).** The nine crates
+  are published from the tag's `release.yml` run through crates.io trusted
+  publishing: a short-lived token from the run's OIDC identity, with no
+  stored token and no fallback to one. crates.io records the repository,
+  the run and the commit as each version's `trustpub_data`, and the
+  release job fails unless every crate carries it.
+- **Images attested (039 D-29).** `ghcr.io/statecrafting/rahi`,
+  `rahi-runtime` and `rahi-hello-cell` carry SLSA build provenance on each
+  multi-architecture index and a CycloneDX SBOM on each platform digest,
+  signed keyless through Sigstore and stored beside the image. The tag's
+  `image.yml` run verifies every one before it ends.
+- **Versions 0.1.0 to 0.10.0 have no provenance**, and cannot gain it after
+  publication. Pin 0.10.1 or later.
+- **serde 1.0.230 (#213).** serde, serde_core and serde_derive 1.0.229
+  were yanked from crates.io; the lock file, and so the images, move to
+  1.0.230. A consumer's own lock file resolves serde for the crates.
+- **Tests only (053 D-28, #212).** The terminal-failure test reaches its
+  fault in about half a minute instead of fifteen; no shipped code changes.
+
+To verify:
+
+```sh
+# a crate: crates.io names this repository as its trusted publisher
+curl -s https://crates.io/api/v1/crates/rahi-cli/0.10.1 | jq .version.trustpub_data
+# an image: provenance on the multi-architecture index
+gh attestation verify oci://ghcr.io/statecrafting/rahi:0.10.1 \
+  --repo statecrafting/rahi \
+  --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
+  --source-ref refs/tags/v0.10.1
+# and the CycloneDX SBOM on each platform digest
+gh attestation verify oci://ghcr.io/statecrafting/rahi@<platform-digest> \
+  --repo statecrafting/rahi --predicate-type https://cyclonedx.org/bom \
+  --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
+  --source-ref refs/tags/v0.10.1
+```
+
 ## 0.10.0, release candidate 2026-12-08
 
 Every change since `v0.9.0`. All nine chassis crates move together. It is a

@@ -807,6 +807,20 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   consumer contract, only the provenance D-29 adds to how it is
   published, so a consumer on 0.10.0 moves to it without a code change.
 
+- **D-31 (2026-12-08, release coordination under B-1 and B-2; 0.10.1).**
+  Under the owner's instruction recorded in D-29, this is the
+  release-notes pull request. The versions moved to 0.10.1 when the cycle
+  opened (D-30) and do not move here. The CHANGELOG gains "0.10.1", which
+  names the provenance D-29 adds and how a consumer verifies it; the
+  README status follows; the consumer contract's section 2.0 becomes
+  0.10.1 with 0.10.0 demoted to 2.0-0.10.0; and `deploy/k8s` and
+  `deploy/n3-split` move to `newTag: 0.10.1`. The tag names this pull
+  request's squash merge after exact-merge CI (D-18), and is the first to
+  run D-29's trusted publishing and attestation jobs; the release is not
+  reported verified until crates.io shows `trustpub_data` on all nine
+  crates and `gh attestation verify` passes on all three images. No
+  GitHub Release object is created.
+
 ## Verification
 
 ```verify:cli
