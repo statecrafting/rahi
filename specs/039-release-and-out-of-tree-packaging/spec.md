@@ -759,6 +759,45 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   names this pull request's squash merge after exact-merge CI (D-18). No
   GitHub Release object is created.
 
+- **D-29 (2026-12-08, owner decision; provenance; supersedes D-11's
+  credential).** The owner's standing rule is that every package
+  published to a registry carries provenance from CI, through trusted
+  publishing first, and that a version public without it is a failed
+  release. 0.1.0 through 0.10.0 do not meet it: D-11 publishes the crates
+  over the long-lived `secrets.CARGO_REGISTRY_TOKEN`, so crates.io records
+  a person as their publisher and no `trustpub_data`, and `image.yml`
+  writes no attestation (`gh attestation verify` answers `404` for
+  `ghcr.io/statecrafting/rahi:0.10.0`). On 2026-12-08 the owner approved
+  the fix ("I approve, fix provenance and cut 0.10.1") and chose the
+  pattern `rustev` already ships (its spec 058 3.3.1 and 060 3.3.4):
+  - `publish-crates` exchanges the job's OIDC token for a short-lived
+    crates.io token with `rust-lang/crates-io-auth-action`, pinned by
+    commit, and reads no secret. There is no fallback to a stored token:
+    a version a token published has no provenance, so the job fails
+    instead. It then reads every crate back from crates.io and requires
+    `trustpub_data.repository` to be this repository. Each of the nine
+    crates must name `statecrafting/rahi` and `release.yml` as its trusted
+    publisher on crates.io, which is an owner act on crates.io; after the
+    first release under it the `CARGO_REGISTRY_TOKEN` secret has no
+    reader and is removed.
+  - `image.yml` attests SLSA build provenance on each of the three
+    multi-architecture index digests (`rahi`, `rahi-runtime`,
+    `rahi-hello-cell`) and a CycloneDX SBOM, made by `syft` 1.54.1 pinned
+    by hash, on each platform digest, all keyless through Sigstore with
+    `push-to-registry`. A `verify-attestations` job then checks each one
+    with `gh attestation verify` against this workflow and the tag, as a
+    consumer would.
+  The rest of D-11 holds: the human tags, the tag publishes, and
+  `publish-crate.sh` stays idempotent. B-2's, B-3's and D-11's text is
+  left as written. The rejected alternative was spec-spine's fallback to
+  the stored token when the exchange fails: it keeps a release green
+  that the rule calls failed. The token lives 30 minutes, so a crates.io
+  rate-limit wait (D-12) longer than that fails the job; it is
+  re-runnable, since publication is idempotent. Versions already public
+  stay without provenance: crates.io cannot add it after the fact, and
+  attesting an existing image from a later run would describe a
+  different build. 0.10.1 is the first release under this decision.
+
 ## Verification
 
 ```verify:cli

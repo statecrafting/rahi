@@ -106,13 +106,13 @@
       "contentHash": "1c089327ed7cbf58b2d23b162aad905c735fd7ed797e55af72c856c8163e784a"
     },
     ".github/workflows/image.yml": {
-      "contentHash": "092ce1f865d8f14b66357447c6324bce497ef73f78a84f242e95acc23060718d"
+      "contentHash": "7ebc9702ec5e2453157209262bc11fa2c61407775f2121b2906888c026b07068"
     },
     ".github/workflows/live.yml": {
       "contentHash": "f61e670ee1ec058c3e212d839b56dd5548016a9197f940e6779ac2145e4c620a"
     },
     ".github/workflows/release.yml": {
-      "contentHash": "c90d258e1e4aae6c03266d8891dee7704f2648c52b7a1c242f9168ed31244a72"
+      "contentHash": "d3b1c53e9154eecd0ad4b7ce4d45cbce50053b78cd6c0402a7056061e2b966dd"
     },
     ".github/workflows/statecraft-ai-review.yml": {
       "contentHash": "f47b22fd54ddac616ceef064b8a424030da5e259d1e6f6242f96876df71d75de"
