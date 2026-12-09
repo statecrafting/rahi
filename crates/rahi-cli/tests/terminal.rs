@@ -19,7 +19,7 @@ use rahi_ops::stop::{Outcome, READINESS_WINDOW, Reason};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use stop_fixture::{Node, READY_BUDGET, deny_batch, http_get};
+use stop_fixture::{DENY_PATH, MAX_PAD, Node, READY_BUDGET, deny_batch_at, http_get};
 
 fixture_entry!();
 
@@ -71,7 +71,11 @@ fn a_terminal_store_failure_fails_readiness_records_storage_terminal_and_exits_t
 
     // Denials append to the chain through the log until the writer's
     // rollover fails and the node goes out of service. The last batches
-    // are the denials queued at the fault.
+    // are the denials queued at the fault. Each carries a padded actor:
+    // with every write synced (053 B-13), unpadded denials took about
+    // 18,000 appends and fifteen minutes to fill hiqlite's 8 MiB segment,
+    // against this loop's 900 s; padded, a few hundred do (053 D-28).
+    let padded = format!("{DENY_PATH}?pad={MAX_PAD}");
     let started = Instant::now();
     let mut recent: Vec<Vec<String>> = Vec::new();
     let exited = loop {
@@ -83,7 +87,7 @@ fn a_terminal_store_failure_fails_readiness_records_storage_terminal_and_exits_t
             "no terminal failure\n{}",
             serve.logs()
         );
-        let ids = deny_batch(&node.listen, 200)
+        let ids = deny_batch_at(&node.listen, 200, &padded)
             .into_iter()
             .filter_map(|(status, id)| (status == Some(403)).then_some(id).flatten())
             .collect();
