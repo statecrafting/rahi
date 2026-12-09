@@ -798,6 +798,15 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   attesting an existing image from a later run would describe a
   different build. 0.10.1 is the first release under this decision.
 
+- **D-30 (2026-12-08, release coordination under B-1 and B-2; 0.10.1
+  opens).** Under the owner's instruction recorded in D-29, this opens
+  the 0.10.1 cycle: all nine chassis versions, their internal
+  requirements, and `hello-cell`, which inherits the workspace version,
+  move to 0.10.1 in `Cargo.toml` and `Cargo.lock`, and nothing else
+  changes. It is a patch bump under B-1: 0.10.1 carries no change to the
+  consumer contract, only the provenance D-29 adds to how it is
+  published, so a consumer on 0.10.0 moves to it without a code change.
+
 ## Verification
 
 ```verify:cli
