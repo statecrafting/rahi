@@ -174,8 +174,12 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           # 039 D-32: no buildx attestation manifest, so the pushed digest is
-          # the platform image the tag's index lists, and the signed SBOM
-          # and provenance below name exactly what a consumer pulls.
+          # the platform image the tag's index lists. buildx's unsigned
+          # attestations are replaced, not lost: this job's `attest-sbom`
+          # steps sign an SBOM for this digest, the `manifest` job's
+          # `attest-build-provenance` steps sign provenance for the index,
+          # and `verify-attestations` fails the tag's run unless every one
+          # verifies against this workflow and the tag (039 D-29).
           provenance: false
           sbom: false
           build-args: |
@@ -194,8 +198,12 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.RUNTIME_IMAGE }},push-by-digest=true,name-canonical=true,push=true
           # 039 D-32: no buildx attestation manifest, so the pushed digest is
-          # the platform image the tag's index lists, and the signed SBOM
-          # and provenance below name exactly what a consumer pulls.
+          # the platform image the tag's index lists. buildx's unsigned
+          # attestations are replaced, not lost: this job's `attest-sbom`
+          # steps sign an SBOM for this digest, the `manifest` job's
+          # `attest-build-provenance` steps sign provenance for the index,
+          # and `verify-attestations` fails the tag's run unless every one
+          # verifies against this workflow and the tag (039 D-29).
           provenance: false
           sbom: false
 
@@ -213,8 +221,12 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.HELLO_IMAGE }},push-by-digest=true,name-canonical=true,push=true
           # 039 D-32: no buildx attestation manifest, so the pushed digest is
-          # the platform image the tag's index lists, and the signed SBOM
-          # and provenance below name exactly what a consumer pulls.
+          # the platform image the tag's index lists. buildx's unsigned
+          # attestations are replaced, not lost: this job's `attest-sbom`
+          # steps sign an SBOM for this digest, the `manifest` job's
+          # `attest-build-provenance` steps sign provenance for the index,
+          # and `verify-attestations` fails the tag's run unless every one
+          # verifies against this workflow and the tag (039 D-29).
           provenance: false
           sbom: false
           build-args: |
