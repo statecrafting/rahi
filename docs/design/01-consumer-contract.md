@@ -84,7 +84,9 @@ nothing in the chassis distributes jobs to workers.
 
 All nine inherited chassis versions and internal requirements are 0.10.1.
 It is a patch bump under 039 B-1: the consumer contract and the code are
-0.10.0's, unchanged. 0.10.1 is the first rahi release published with
+0.10.0's, unchanged; the lock file, and so the images, move serde from the
+yanked 1.0.229 to 1.0.230 (#213), and a consumer's own lock file resolves
+serde for the crates. 0.10.1 is the first rahi release published with
 provenance (039 D-29): every crate through crates.io trusted publishing,
 with the repository, run and commit recorded as its `trustpub_data`, and
 every image with SLSA build provenance on its multi-architecture index and
