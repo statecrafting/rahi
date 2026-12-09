@@ -14,7 +14,7 @@ change the consumer contract and a patch bump may not.
 
 Every change since `v0.10.0`. All nine chassis crates move together. It is
 a patch bump under 039 B-1: the consumer contract is unchanged, and the
-crates and images are 0.10.0's code. What changes is how they are
+crates and images are 0.10.0's code apart from the serde patch below. What changes is how they are
 published, so a consumer on 0.10.0 moves to 0.10.1 with no code change and
 should, because 0.10.1 is the first rahi release that carries provenance.
 
@@ -31,6 +31,11 @@ should, because 0.10.1 is the first rahi release that carries provenance.
   `image.yml` run verifies every one before it ends.
 - **Versions 0.1.0 to 0.10.0 have no provenance**, and cannot gain it after
   publication. Pin 0.10.1 or later.
+- **serde 1.0.230 (#213).** serde, serde_core and serde_derive 1.0.229
+  were yanked from crates.io; the lock file, and so the images, move to
+  1.0.230. A consumer's own lock file resolves serde for the crates.
+- **Tests only (053 D-28, #212).** The terminal-failure test reaches its
+  fault in about half a minute instead of fifteen; no shipped code changes.
 
 To verify:
 
