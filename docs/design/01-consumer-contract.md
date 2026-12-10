@@ -89,9 +89,12 @@ yanked 1.0.229 to 1.0.230 (#213), and a consumer's own lock file resolves
 serde for the crates. 0.10.1 is the first rahi release published with
 provenance (039 D-29): every crate through crates.io trusted publishing,
 with the repository, run and commit recorded as its `trustpub_data`, and
-every image with SLSA build provenance on its multi-architecture index and
-a CycloneDX SBOM on each platform digest, attested through Sigstore. A
-consumer pins 0.10.1 or later and can verify what it pins:
+every image with SLSA build provenance on its multi-architecture index,
+attested through Sigstore. 0.10.1's images have no usable SBOM: it was
+attested to a per-architecture digest the tag does not list (039 D-32,
+D-33), and 0.10.2 is the first release whose images carry a CycloneDX SBOM
+on each platform digest. A consumer pins 0.10.1 or later and can verify
+what it pins:
 
 ```sh
 # a crate: crates.io names this repository as its trusted publisher
@@ -101,11 +104,15 @@ gh attestation verify oci://ghcr.io/statecrafting/rahi:0.10.1 \
   --repo statecrafting/rahi \
   --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
   --source-ref refs/tags/v0.10.1
-# and the CycloneDX SBOM on each platform digest
+```
+
+From 0.10.2, the CycloneDX SBOM on each platform digest also verifies:
+
+```sh
 gh attestation verify oci://ghcr.io/statecrafting/rahi@<platform-digest> \
   --repo statecrafting/rahi --predicate-type https://cyclonedx.org/bom \
   --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
-  --source-ref refs/tags/v0.10.1
+  --source-ref refs/tags/v0.10.2
 ```
 
 Versions 0.1.0 to 0.10.0 carry no provenance and cannot gain it. The full

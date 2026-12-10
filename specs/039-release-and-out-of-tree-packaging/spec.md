@@ -839,6 +839,19 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   corrected, its images keep their verified provenance without an SBOM,
   and 0.10.2 is the first release whose images carry both.
 
+- **D-33 (2026-12-10, release coordination; 0.10.1's record corrected).**
+  D-31's notes said 0.10.1's images carry a CycloneDX SBOM on each platform
+  digest; D-32 found they do not. The `CHANGELOG.md` 0.10.1 entry, the
+  consumer contract's section 2.0 and the README status now say 0.10.1's
+  images carry verified build provenance and no usable SBOM, and that
+  0.10.2 is the first release with both. Under D-31's own condition,
+  0.10.1 is reported verified for its crates (all nine record
+  `trustpub_data.repository` `statecrafting/rahi`, run 48275008608, commit
+  `eca0aa3`, published on the owner's correction of the crates.io
+  trusted-publisher entries on 2026-12-09) and for its images' provenance
+  (`gh attestation verify` on the index of `rahi`, `rahi-runtime` and
+  `rahi-hello-cell`), and not for SBOMs.
+
 ## Verification
 
 ```verify:cli

@@ -24,11 +24,14 @@ should, because 0.10.1 is the first rahi release that carries provenance.
   stored token and no fallback to one. crates.io records the repository,
   the run and the commit as each version's `trustpub_data`, and the
   release job fails unless every crate carries it.
-- **Images attested (039 D-29).** `ghcr.io/statecrafting/rahi`,
+- **Images attested (039 D-29), provenance only.** `ghcr.io/statecrafting/rahi`,
   `rahi-runtime` and `rahi-hello-cell` carry SLSA build provenance on each
-  multi-architecture index and a CycloneDX SBOM on each platform digest,
-  signed keyless through Sigstore and stored beside the image. The tag's
-  `image.yml` run verifies every one before it ends.
+  multi-architecture index, signed keyless through Sigstore and stored
+  beside the image. **0.10.1's images have no usable SBOM:** the SBOMs
+  were attested to a per-architecture digest the tag does not list, so
+  the tag's `verify-attestations` job failed and no SBOM verifies against
+  a platform digest (039 D-32, D-33). 0.10.2 is the first release whose
+  images carry both.
 - **Versions 0.1.0 to 0.10.0 have no provenance**, and cannot gain it after
   publication. Pin 0.10.1 or later.
 - **serde 1.0.230 (#213).** serde, serde_core and serde_derive 1.0.229
@@ -47,11 +50,15 @@ gh attestation verify oci://ghcr.io/statecrafting/rahi:0.10.1 \
   --repo statecrafting/rahi \
   --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
   --source-ref refs/tags/v0.10.1
-# and the CycloneDX SBOM on each platform digest
+```
+
+From 0.10.2, the CycloneDX SBOM on each platform digest also verifies:
+
+```sh
 gh attestation verify oci://ghcr.io/statecrafting/rahi@<platform-digest> \
   --repo statecrafting/rahi --predicate-type https://cyclonedx.org/bom \
   --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
-  --source-ref refs/tags/v0.10.1
+  --source-ref refs/tags/v0.10.2
 ```
 
 ## 0.10.0, release candidate 2026-12-08
