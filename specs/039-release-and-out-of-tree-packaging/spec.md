@@ -862,6 +862,16 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   on each platform digest (D-32), so a consumer on 0.10.1 moves to it
   without a code change.
 
+- **D-35 (2026-12-10, release coordination under B-1 and B-2; 0.10.2).**
+  The release notes for the cycle D-34 opened: the `CHANGELOG.md` 0.10.2
+  entry, the consumer contract's section 2.0 for 0.10.2 with the 0.10.1
+  section kept as history, the README status, and `newTag: 0.10.2` in
+  `deploy/k8s` and `deploy/n3-split`. 0.10.2 is not reported verified
+  until all nine crates carry `trustpub_data.repository`
+  `statecrafting/rahi` at 0.10.2 and, for `rahi`, `rahi-runtime` and
+  `rahi-hello-cell`, `gh attestation verify` passes for the index's
+  provenance and for a CycloneDX SBOM on each of its two platform digests.
+
 ## Verification
 
 ```verify:cli
