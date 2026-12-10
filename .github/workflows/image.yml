@@ -173,6 +173,15 @@ jobs:
           file: docker/Dockerfile
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          # 039 D-32: no buildx attestation manifest, so the pushed digest is
+          # the platform image the tag's index lists. buildx's unsigned
+          # attestations are replaced, not lost: this job's `attest-sbom`
+          # steps sign an SBOM for this digest, the `manifest` job's
+          # `attest-build-provenance` steps sign provenance for the index,
+          # and `verify-attestations` fails the tag's run unless every one
+          # verifies against this workflow and the tag (039 D-29).
+          provenance: false
+          sbom: false
           build-args: |
             RAHI_BUILD_REVISION=${{ github.sha }}
             RAHI_BUILD_VERSION=${{ steps.identity.outputs.version }}
@@ -188,6 +197,15 @@ jobs:
           file: docker/runtime.Dockerfile
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.RUNTIME_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          # 039 D-32: no buildx attestation manifest, so the pushed digest is
+          # the platform image the tag's index lists. buildx's unsigned
+          # attestations are replaced, not lost: this job's `attest-sbom`
+          # steps sign an SBOM for this digest, the `manifest` job's
+          # `attest-build-provenance` steps sign provenance for the index,
+          # and `verify-attestations` fails the tag's run unless every one
+          # verifies against this workflow and the tag (039 D-29).
+          provenance: false
+          sbom: false
 
       # Spec 039 AC-3 and D-14: the criterion runs 034's AC-2 procedure
       # against the *published* hello-cell image, so the tag has to publish
@@ -202,6 +220,15 @@ jobs:
           file: docker/Dockerfile
           platforms: linux/${{ matrix.arch }}
           outputs: type=image,name=${{ env.HELLO_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          # 039 D-32: no buildx attestation manifest, so the pushed digest is
+          # the platform image the tag's index lists. buildx's unsigned
+          # attestations are replaced, not lost: this job's `attest-sbom`
+          # steps sign an SBOM for this digest, the `manifest` job's
+          # `attest-build-provenance` steps sign provenance for the index,
+          # and `verify-attestations` fails the tag's run unless every one
+          # verifies against this workflow and the tag (039 D-29).
+          provenance: false
+          sbom: false
           build-args: |
             RAHI_PACKAGE=hello-cell
             RAHI_BIN=hello-cell

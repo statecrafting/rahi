@@ -821,6 +821,24 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   crates and `gh attestation verify` passes on all three images. No
   GitHub Release object is created.
 
+- **D-32 (2026-12-09, release coordination; the SBOM's subject).** The
+  first tag under D-29, `v0.10.1`, published its images with signed build
+  provenance on each multi-architecture index, which `gh attestation
+  verify` accepts for all three, but its SBOM attestations name the wrong
+  digest. `docker/build-push-action` adds buildx's own provenance by
+  default, so each push-by-digest produced a per-architecture index (the
+  image plus an attestation manifest) and `steps.push.outputs.digest` was
+  that index's digest; `imagetools create` then listed the platform
+  images themselves, so the SBOM was attached to a digest no tag names
+  and `verify-attestations` failed. The three push steps now set
+  `provenance: false` and `sbom: false`: the pushed digest is the platform
+  image, buildx's unsigned attestation manifests are dropped in favour of
+  D-29's signed ones, and the SBOM's subject is what the tag lists. On the
+  owner's decision of 2026-12-09, 0.10.1's crates are published from the
+  existing tag once the crates.io trusted-publisher configuration is
+  corrected, its images keep their verified provenance without an SBOM,
+  and 0.10.2 is the first release whose images carry both.
+
 ## Verification
 
 ```verify:cli
