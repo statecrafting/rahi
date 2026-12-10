@@ -10,6 +10,49 @@ Every chassis crate carries one version, and a release is an annotated tag
 `vX.Y.Z` on a `main` commit whose `make ci` passed. Pre-1.0, a minor bump may
 change the consumer contract and a patch bump may not.
 
+## 0.10.2, release candidate 2026-12-10
+
+Every change since `v0.10.1`. All nine chassis crates move together. It is
+a patch bump under 039 B-1: the consumer contract and the shipped code are
+0.10.1's, unchanged, so a consumer on 0.10.1 moves to 0.10.2 with no code
+change.
+
+- **Images carry an SBOM on each platform digest (039 D-32, #215).**
+  `ghcr.io/statecrafting/rahi`, `rahi-runtime` and `rahi-hello-cell` carry
+  SLSA build provenance on each multi-architecture index, as 0.10.1's do,
+  and now a CycloneDX SBOM on each platform digest the tag lists, signed
+  keyless through Sigstore. The push steps no longer add buildx's own
+  unsigned attestation manifests, so each platform digest is the image a
+  consumer pulls. The tag's `image.yml` run verifies every attestation
+  before it ends.
+- **Crates by trusted publishing (039 D-29)**, as for 0.10.1: each records
+  this repository, the run and the commit as its `trustpub_data`.
+- **0.10.1's record corrected (039 D-33, #221)**: its images carry
+  provenance and no usable SBOM.
+- **Tests only (053 D-29, #216).** Three timing tests wait on what they
+  measure instead of a fixed delay; no shipped code changes.
+
+To verify:
+
+```sh
+# a crate: crates.io names this repository as its trusted publisher
+curl -s https://crates.io/api/v1/crates/rahi-cli/0.10.2 | jq .version.trustpub_data
+# an image: provenance on the multi-architecture index
+gh attestation verify oci://ghcr.io/statecrafting/rahi:0.10.2 \
+  --repo statecrafting/rahi \
+  --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
+  --source-ref refs/tags/v0.10.2
+# the CycloneDX SBOM on each platform digest the tag lists
+docker buildx imagetools inspect ghcr.io/statecrafting/rahi:0.10.2 --raw \
+  | jq -r '.manifests[] | select(.platform.os == "linux") | .digest' \
+  | while read -r digest; do
+      gh attestation verify "oci://ghcr.io/statecrafting/rahi@${digest}" \
+        --repo statecrafting/rahi --predicate-type https://cyclonedx.org/bom \
+        --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
+        --source-ref refs/tags/v0.10.2
+    done
+```
+
 ## 0.10.1, release candidate 2026-12-08
 
 Every change since `v0.10.0`. All nine chassis crates move together. It is
