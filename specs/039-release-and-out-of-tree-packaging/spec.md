@@ -852,6 +852,16 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   (`gh attestation verify` on the index of `rahi`, `rahi-runtime` and
   `rahi-hello-cell`), and not for SBOMs.
 
+- **D-34 (2026-12-10, release coordination under B-1 and B-2; 0.10.2
+  opens).** On the owner's decision recorded in D-32, this opens the
+  0.10.2 cycle: all nine chassis versions, their internal requirements,
+  and `hello-cell`, which inherits the workspace version, move to 0.10.2
+  in `Cargo.toml` and `Cargo.lock`, and nothing else changes. It is a
+  patch bump under B-1: 0.10.2 carries no change to the consumer
+  contract; it is the first release whose images carry a CycloneDX SBOM
+  on each platform digest (D-32), so a consumer on 0.10.1 moves to it
+  without a code change.
+
 ## Verification
 
 ```verify:cli
