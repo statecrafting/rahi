@@ -4,9 +4,9 @@ version = 4
 
 [[package]]
 name = "action-gate-core"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "462261da44651a95c079c2e4a9f5f777eaa1bb22f76157bf70bc04b8e9a6e2b3"
+checksum = "405073f772b061804c71f54bf85ee41dbd98ee8f9e469445f6b34c2b7cb292fa"
 dependencies = [
  "action-gate-types",
  "canonical-keysort-json",
@@ -14,7 +14,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
 ]
 
 [[package]]
