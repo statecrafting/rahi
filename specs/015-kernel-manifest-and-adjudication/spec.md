@@ -320,6 +320,21 @@ degradation (a later spec if a product needs them).
   closed mode would change the gate's hash and is a separate decision of
   this spec, not taken here.
 
+- **D-13 (2026-12-11, maintenance; reads no B-n: a dependency pin,
+  replacing Dependabot's #218).** `action-gate-core` moves from exactly
+  `=0.3.0` to exactly `=0.3.1`. action-gate's 0.3.1 changelog states no
+  API or behavior change: `sha2` moves from 0.10 to 0.11 inside
+  `sha256_hex` and `Gate::config_hash`, and the digests are unchanged.
+  Checked rather than assumed, as in D-12: `tests/manifest.rs`, which pins
+  the manifest hash of `testdata/manifests/valid.toml`, passes on 0.3.1
+  with the whole `rahi-kernel` suite, so no deployed cell's manifest hash
+  or chain root moves. The lock file changes only `action-gate-core` and
+  its `sha2` edge; cargo's re-resolution of `tempfile` onto `getrandom`
+  0.3.4 was reverted by hand. `action-gate-core` 0.3.1 was published
+  without crates.io trusted-publishing provenance (`trustpub_data` null);
+  that is action-gate's to correct and does not block this pin, since
+  0.3.0 carries none either.
+
 ## Verification
 
 ```verify:cli
