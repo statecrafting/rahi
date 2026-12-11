@@ -329,8 +329,14 @@ degradation (a later spec if a product needs them).
   the manifest hash of `testdata/manifests/valid.toml`, passes on 0.3.1
   with the whole `rahi-kernel` suite, so no deployed cell's manifest hash
   or chain root moves. The lock file changes only `action-gate-core` and
-  its `sha2` edge; cargo's re-resolution of `tempfile` onto `getrandom`
-  0.3.4 was reverted by hand. `action-gate-core` 0.3.1 was published
+  its `sha2` edge. `cargo update` also moved `tempfile` from `getrandom`
+  0.4.3 to 0.3.4; both satisfy its `>=0.3, <0.5`, and that edge is kept on
+  0.4.3, because a fresh `cargo generate-lockfile` resolves it to the
+  0.4 line too: 0.3.4 is an artifact of the incremental update, not the
+  resolver's preference, and a later incremental update that picks it
+  again is reverted the same way (Dependabot's #220 did). The pin lives here, as D-11 and D-12 did,
+  because this spec holds the `extends` edge on the workspace
+  `Cargo.toml` for `action-gate-core`. `action-gate-core` 0.3.1 was published
   without crates.io trusted-publishing provenance (`trustpub_data` null);
   that is action-gate's to correct and does not block this pin, since
   0.3.0 carries none either.
