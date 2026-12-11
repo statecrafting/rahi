@@ -99,7 +99,7 @@ opentelemetry-otlp = { version = "0.33", default-features = false, features = ["
 # that reads them (constitution XII). Both are pure Rust and add no second
 # copy of a primitive already in the tree.
 tar = "0.4"
-age = { version = "0.12", default-features = false }
+age = { version = "0.13", default-features = false }
 # Restore (spec 036 D-12) establishes an archive's schema compatibility
 # before it replaces the destination. An archive written before that spec
 # records no history in its manifest, but its app part is the destination's
