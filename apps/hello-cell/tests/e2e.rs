@@ -96,6 +96,9 @@ async fn the_cell_end_to_end() {
         page.contains("<title>hello-cell</title>"),
         "the page is served"
     );
+    // Spec 034 D-12: the page runs under the edge's own policy with nothing
+    // inline, so a browser raises no violation loading it.
+    assert_page_runs_under_the_edge_policy(&client, "/").await;
     let script = client.expect_get("/app.js", StatusCode::OK).await.unwrap();
     assert!(
         script.contains("X-CSRF-Token"),
@@ -748,6 +751,232 @@ async fn assert_page_admits_its_own_inline_code(client: &rahi_harness::Client, p
             );
         }
     }
+}
+
+/// Fetch the cell's own page `path` and assert a browser would load it
+/// under the edge's policy without one violation (spec 034 D-12): the
+/// response carries the edge's policy, that policy refuses inline style and
+/// script (so the check is not vacuous), the page carries no inline
+/// `<script>`, `<style>`, `style=` attribute or `on*=` event handler, and
+/// every script and stylesheet it names is a same-origin path the cell
+/// serves with the right media type.
+async fn assert_page_runs_under_the_edge_policy(client: &rahi_harness::Client, path: &str) {
+    let answer = client.get(path).await.unwrap();
+    assert_eq!(answer.status(), StatusCode::OK, "GET {path}");
+    let mut policies: Vec<String> = Vec::new();
+    for value in answer.headers().get_all("content-security-policy") {
+        let value = value.to_str().expect("a policy is ASCII");
+        policies.extend(value.split(',').map(|p| p.trim().to_owned()));
+    }
+    assert!(!policies.is_empty(), "GET {path}: the edge sent no policy");
+    // Several policies all apply, so the combined policy refuses an inline
+    // kind when any one of them refuses it.
+    for kind in ["style-src", "script-src"] {
+        assert!(
+            policies.iter().any(|p| !admits_inline(p, kind, None)),
+            "GET {path}: no policy refuses inline {kind}, so this check would prove nothing: \
+             {policies:?}"
+        );
+    }
+    let page = answer.text().await.unwrap();
+    policies.extend(meta_policies(&page));
+
+    assert!(
+        inline_scripts(&page).is_empty(),
+        "GET {path}: the page carries an inline script"
+    );
+    assert!(
+        !page.contains("<style"),
+        "GET {path}: the page carries an inline <style>"
+    );
+    for tag in tags(&page) {
+        for (name, _) in attributes(tag) {
+            assert!(
+                name != "style" && !name.starts_with("on"),
+                "GET {path}: inline `{name}` attribute in <{tag}>"
+            );
+        }
+    }
+
+    let mut subresources: Vec<(String, &str, &str)> = Vec::new();
+    for tag in tags(&page) {
+        let lower = tag.to_ascii_lowercase();
+        if lower.starts_with("script") {
+            if let Some(src) = attribute(tag, "src") {
+                subresources.push((src, "script-src", "javascript"));
+            }
+        } else if lower.starts_with("link")
+            && attribute(tag, "rel").as_deref() == Some("stylesheet")
+        {
+            let href = attribute(tag, "href").expect("a stylesheet link names its href");
+            subresources.push((href, "style-src", "text/css"));
+        }
+    }
+    assert!(
+        subresources.iter().any(|(_, kind, _)| *kind == "style-src"),
+        "GET {path}: the page names no stylesheet"
+    );
+    for (url, kind, media) in &subresources {
+        assert!(
+            url.starts_with('/') && !url.starts_with("//") && !url.contains('\\'),
+            "GET {path}: {url} is not a same-origin path"
+        );
+        for policy in &policies {
+            let sources = directive(policy, kind)
+                .or_else(|| directive(policy, "default-src"))
+                .unwrap_or_else(|| vec!["'self'".to_owned()]);
+            assert!(
+                sources.iter().any(|s| s == "'self'"),
+                "GET {path}: the policy `{policy}` does not admit same-origin {kind} {url}"
+            );
+        }
+        let fetched = client.get(url).await.unwrap();
+        assert_eq!(fetched.status(), StatusCode::OK, "GET {url}");
+        let content_type = fetched
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+            .to_owned();
+        assert!(
+            content_type.contains(media),
+            "GET {url}: served as {content_type:?}, not {media}"
+        );
+    }
+}
+
+/// The inside of every tag in `page` (between `<` and the `>` that closes
+/// it, a `>` inside a quoted attribute value not counting), skipping
+/// comments, the doctype, and closing tags. A `<` not followed by a letter,
+/// `/` or `!` is text, as a browser reads it; a tag that never closes fails
+/// the check rather than hiding the tags after it.
+fn tags(page: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = page;
+    while let Some(at) = rest.find('<') {
+        let after = &rest[at + 1..];
+        if !after
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '/' || c == '!')
+        {
+            rest = after;
+            continue;
+        }
+        let mut quote: Option<char> = None;
+        let mut end = None;
+        for (i, c) in after.char_indices() {
+            match (quote, c) {
+                (Some(q), c) if c == q => quote = None,
+                (Some(_), _) => {}
+                (None, '"' | '\'') => quote = Some(c),
+                (None, '>') => {
+                    end = Some(i);
+                    break;
+                }
+                (None, _) => {}
+            }
+        }
+        let Some(end) = end else {
+            panic!(
+                "the page has a tag that never closes: <{}",
+                after.chars().take(40).collect::<String>()
+            )
+        };
+        let tag = &after[..end];
+        if !(tag.starts_with('/') || tag.starts_with('!')) {
+            out.push(tag);
+        }
+        rest = &after[end + 1..];
+    }
+    out
+}
+
+/// One tag's attributes as (lowercase name, value), reading double-quoted,
+/// single-quoted, unquoted and valueless attributes as a browser does.
+fn attributes(tag: &str) -> Vec<(String, Option<String>)> {
+    let mut out = Vec::new();
+    let chars: Vec<char> = tag.chars().collect();
+    let mut i = chars
+        .iter()
+        .position(|c| c.is_whitespace())
+        .unwrap_or(chars.len());
+    while i < chars.len() {
+        while i < chars.len() && (chars[i].is_whitespace() || chars[i] == '/') {
+            i += 1;
+        }
+        let start = i;
+        while i < chars.len() && !chars[i].is_whitespace() && chars[i] != '=' && chars[i] != '/' {
+            i += 1;
+        }
+        if start == i {
+            break;
+        }
+        let name = chars[start..i]
+            .iter()
+            .collect::<String>()
+            .to_ascii_lowercase();
+        while i < chars.len() && chars[i].is_whitespace() {
+            i += 1;
+        }
+        let mut value = None;
+        if i < chars.len() && chars[i] == '=' {
+            i += 1;
+            while i < chars.len() && chars[i].is_whitespace() {
+                i += 1;
+            }
+            if i < chars.len() && (chars[i] == '"' || chars[i] == '\'') {
+                let q = chars[i];
+                i += 1;
+                let v = i;
+                while i < chars.len() && chars[i] != q {
+                    i += 1;
+                }
+                value = Some(chars[v..i.min(chars.len())].iter().collect());
+                i += 1;
+            } else {
+                let v = i;
+                while i < chars.len() && !chars[i].is_whitespace() {
+                    i += 1;
+                }
+                value = Some(chars[v..i].iter().collect());
+            }
+        }
+        out.push((name, value));
+    }
+    out
+}
+
+/// The value of attribute `name` in one tag's inside, however it is quoted.
+fn attribute(tag: &str, name: &str) -> Option<String> {
+    attributes(tag)
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .and_then(|(_, v)| v)
+}
+
+#[test]
+fn the_page_check_reads_tags_and_attributes() {
+    let names =
+        |tag: &str| -> Vec<String> { attributes(tag).into_iter().map(|(n, _)| n).collect() };
+    let page = "<!doctype html><a id=\"x\" href=\"/a>b\" onclick=\"go()\">t</a>\
+                <p title='on>no' hidden STYLE=color:red>p</p><link rel=stylesheet href='/s.css'>";
+    let found = tags(page);
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert_eq!(tags("<p>1 < 2 and 3 <= 4</p><b>x</b>"), ["p", "b"]);
+    assert!(std::panic::catch_unwind(|| tags("<p>ok</p><a href=\"/x\"")).is_err());
+    assert_eq!(names(found[0]), ["id", "href", "onclick"]);
+    assert_eq!(attribute(found[0], "href").as_deref(), Some("/a>b"));
+    assert_eq!(names(found[1]), ["title", "hidden", "style"]);
+    assert_eq!(attribute(found[1], "title").as_deref(), Some("on>no"));
+    assert_eq!(attribute(found[2], "rel").as_deref(), Some("stylesheet"));
+    assert_eq!(attribute(found[2], "href").as_deref(), Some("/s.css"));
+    assert!(!admits_inline("default-src 'self'", "style-src", None));
+    assert!(admits_inline(
+        "default-src 'self'; style-src 'unsafe-inline'",
+        "style-src",
+        None
+    ));
 }
 
 /// The sources of `name` in `policy`, or `None` when it has no such
