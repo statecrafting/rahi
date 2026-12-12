@@ -21,48 +21,6 @@
         "path": "crates/rahi-ops/tests/operator_key.rs"
       }
     ],
-    "extends": [
-      {
-        "nature": "additive",
-        "spec": "030-operational-verbs",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-ops/src/lib.rs"
-        }
-      },
-      {
-        "nature": "additive",
-        "spec": "030-operational-verbs",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-cli/src/verbs.rs"
-        }
-      },
-      {
-        "nature": "additive",
-        "spec": "030-operational-verbs",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-cli/src/main.rs"
-        }
-      },
-      {
-        "nature": "additive",
-        "spec": "031-single-container-packaging",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-ops/src/rauthy_env.rs"
-        }
-      },
-      {
-        "nature": "additive",
-        "spec": "031-single-container-packaging",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-ops/src/supervise.rs"
-        }
-      }
-    ],
     "extraFrontmatter": {
       "wave": 3
     },
@@ -106,6 +64,6 @@
     "summary": "The one rauthy API key a cell custodies (031 B-2, `ADMIN_KEY_NAME`) holds exactly what the chassis presents it for (031 D-8): clients, the client secret, user creation, roles, scopes, and session deletion. It cannot read or lift rauthy's IP blacklist and cannot delete a user, so an operator whose address rauthy blocked (a block survives a restart) or who needs a temporary user gone has no supported path. This spec keeps the app key as it is and adds a second key, `rahi-operator`, holding only `Blacklist` read and delete and `Users` read and delete, minted through the passkey-only backup admin's session (037 B-1) the way 043 D-24 already re-applies the app key's access, custodied in the key set, never loaded by `serve`, and presented only by three operator verbs: list the blocked addresses, lift one block, delete one user.\n",
     "title": "Give the operator a second, narrowly scoped rauthy API key to lift an IP block and remove a user, and the verbs that use it"
   },
-  "shardHash": "6fae456d7d01e32a7d6d65d1780d255048266cde007973560e4a6a09726f2d75",
+  "shardHash": "d42fb3103ee528acb942dc58eb686bbb24d1fc8d92804714af7fd1911ee29667",
   "specVersion": "1.11.0"
 }
