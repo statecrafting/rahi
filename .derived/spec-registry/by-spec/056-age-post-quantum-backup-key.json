@@ -15,10 +15,6 @@
       {
         "kind": "file",
         "path": "crates/rahi-ops/tests/backup_key_pq.rs"
-      },
-      {
-        "kind": "file",
-        "path": "crates/rahi-ops/testdata/age-0-12-archive/"
       }
     ],
     "extends": [
@@ -112,18 +108,18 @@
     "kind": "kernel",
     "risk": "critical",
     "sectionDigests": {
-      "056-move-backups-to-age-0-13-with-a-post-quantum-backup-key": "5160285c52da091c565bd867d46b33b8519651b72597338ed25182f331989dd5",
-      "1-purpose": "800cb5d320e8474ffe449fc28311aa75ce4cce2f339e27df9772464f11478d91",
-      "2-territory": "15eb153226b609a44aa0fdcbaca6ce0eb00cace0cff83ba1f0ef3832bbfe2e42",
-      "3-behavior": "a01a326f1d77333b1a8808ee237eca01303991903bb337a64a0b75f0566e1bc2",
-      "4-functional-requirements": "3cb36e1034647133a134564afec222bb0727def294c050f16857011f86691a3a",
-      "5-acceptance-criteria": "7b3c2e6bfc9dbbc07ba3279ed32c7948448ab23c059e8d6c151f3fb578d0df52",
-      "6-out-of-scope": "47ee06f818d87af295d437a963bd2c600e955141172897d2c518eb2bc2da1fc9",
-      "7-resolved-decisions": "d7be19c9e6bd85760902fed83746394f4979ecc8de551731d1d6b442d5be56d4",
+      "056-move-backups-to-age-0-13-with-a-post-quantum-backup-key-only": "376b3e15384c91cb7dfaeababfc2759019de04dc6d3c071b3f2fc88f69b66bf2",
+      "1-purpose": "a092d455559ad6637a0da5cf6833308b445c3e8e847e8f7252827744efc383dc",
+      "2-territory": "7e50d9fcbb382368eefdec939576b161d2c3c57d24acb59908792200ed06758a",
+      "3-behavior": "5c77188ab7a3fad0a785dc41eef6c1187bcfecc58479df7efd16c12503779ea4",
+      "4-functional-requirements": "eeaa3f22bf7c7eae03d8a51bf17904d187b876b8be3d715818326d78c06a8fb5",
+      "5-acceptance-criteria": "fbea3519950590a1d3e88b7fde4374a8566c129ba328e8d702964efb48947a08",
+      "6-out-of-scope": "86b7e05a39553fb984b0255585aee3c9d52782d23e0ae64e35693a1a6239cfbd",
+      "7-resolved-decisions": "c06205decdafaa99fab1a39012d05a151ff8558b08eabfcdb089785faff97574",
       "verification": "9902258bce7d6b5e1cca16609896a2495cb5889832fff09addb403d3077f91fe"
     },
     "sectionHeadings": [
-      "056: Move backups to age 0.13 with a post-quantum backup key",
+      "056: Move backups to age 0.13 with a post-quantum backup key only",
       "1. Purpose",
       "2. Territory",
       "3. Behavior",
@@ -135,9 +131,9 @@
     ],
     "specPath": "specs/056-age-post-quantum-backup-key/spec.md",
     "status": "draft",
-    "summary": "age 0.13 deprecates the X25519 recipient, puts it behind new `legacy` and `legacy-decrypt` features (rahi builds age with default features off, so the Dependabot bump in PR 219 fails to compile with seven errors), and adds the hybrid post-quantum `age::pq` recipient. rahi seals every backup to the X25519 identity in `keys/backup.key` (030 D-4), and a backup is the consumer's only recovery path, so the move is a key-material change, not a lockfile bump. This spec moves rahi-ops to age 0.13, has first boot mint a post-quantum backup identity, keeps a key set minted by 0.10.x sealing to its X25519 identity with no operator action, and proves that an archive a 0.10.x release wrote still restores. As a side effect it removes the two advisory ignores 010 D-8 and D-9 hold for age 0.12's dependency tree.\n",
-    "title": "Move backups to age 0.13: new key sets seal to a post-quantum recipient, and every archive a 0.10.x release wrote still restores"
+    "summary": "age 0.13 deprecates the X25519 recipient, puts it behind new `legacy` and `legacy-decrypt` features (rahi builds age with default features off, so the Dependabot bump in PR 219 fails to compile with seven errors), and adds the hybrid post-quantum `age::pq` recipient. rahi seals every backup to the X25519 identity in `keys/backup.key` (030 D-4). No deployment written by a 0.10.x release needs to be carried forward, so this spec takes the future-proof path: rahi-ops moves to age 0.13 with neither legacy feature, `backup.key` is a post-quantum identity, every backup seals to its post-quantum recipient, and an X25519 key or an X25519-sealed archive is refused with a message that names the cause. It also removes the advisory ignores 010 D-8 and D-9 hold for age 0.12's dependency tree.\n",
+    "title": "Move backups to age 0.13 with a post-quantum backup key only: no classic recipient is sealed to or accepted"
   },
-  "shardHash": "f636e29feefb3c290d839c3e2abea0698e8e1e3686b241425f3db97e09c95144",
+  "shardHash": "4fceefe3059a6f2f32e89255358131572cf33565c932e587c91852387593c49e",
   "specVersion": "1.11.0"
 }

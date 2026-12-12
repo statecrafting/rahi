@@ -6,11 +6,6 @@
         "code": "W-001",
         "message": "spec '056-age-post-quantum-backup-key' file unit 'crates/rahi-ops/tests/backup_key_pq.rs' does not exist",
         "path": "crates/rahi-ops/tests/backup_key_pq.rs"
-      },
-      {
-        "code": "W-001",
-        "message": "spec '056-age-post-quantum-backup-key' file unit 'crates/rahi-ops/testdata/age-0-12-archive/' does not exist",
-        "path": "crates/rahi-ops/testdata/age-0-12-archive/"
       }
     ]
   },
@@ -63,15 +58,6 @@
       }
     ],
     "resolvedUnits": [
-      {
-        "locations": [],
-        "ownership": true,
-        "sourceField": "establishes",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-ops/testdata/age-0-12-archive/"
-        }
-      },
       {
         "locations": [],
         "ownership": true,
@@ -221,5 +207,5 @@
     "specStatus": "draft"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "e5cd18f3fb97eaf1f1f33fe83bfe47d3e556907e682619885950caa01daa5061"
+  "shardHash": "b5f98316bb5cf3ce82e9c7ea51db5869e619bc16967823bb08cacdb85a40e520"
 }
