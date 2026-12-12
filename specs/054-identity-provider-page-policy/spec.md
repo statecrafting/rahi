@@ -6,7 +6,7 @@ kind: feature
 domain: edge
 created: "2026-12-05"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: high
 wave: 3
 depends_on:
@@ -226,6 +226,48 @@ the floor, not this spec. Upstream rauthy changes.
 
 ## Status
 
+- **2026-12-12 (complete; AC-2 and AC-3 recorded by a maintenance
+  session).**
+  **AC-2.** The `live` workflow's scheduled run 48862129744 (2026-12-11,
+  `main` at `b2ae271`, which contains this spec's change `63a3e2d`) ran the
+  whole suite with `RAHI_REQUIRE_RAUTHY=1` against the pinned rauthy.
+  `hello-cell`'s `tests/e2e.rs` passed both its tests,
+  `the_inline_check_reads_a_page_as_a_browser_does` and
+  `the_cell_end_to_end`, in 38.79 s. The second carries FR-003's page
+  check on its rauthy path, which that variable makes a failure to skip.
+  **AC-3, the browser.** The published reference image
+  `ghcr.io/statecrafting/rahi-hello-cell@sha256:7df290dfa4e7537e1f8a8e2bb48fce0c9b1da99c6f8da6c4d1264dd6f9fc88f4`
+  (tag `0.10.2`, `rahi --version` answering `rahi 0.10.2`; this spec is in
+  every tag from `v0.10.0`) ran on a fresh volume at
+  `http://localhost:18080`. Google Chrome 158.0.8127.109 (headless, fresh
+  profile, driven by `puppeteer-core` 26.1.0) listened for
+  `securitypolicyviolation` events and console messages. It loaded
+  `/auth/v1/admin`, which with no session rauthy renders as its own login
+  ("Login: Rauthy"), and then the login page reached from `/session/login`
+  through `/auth/v1/oidc/authorize` ("Login: hello-cell"). Both answered
+  `200` under `frame-ancestors 'none'; object-src 'none';, frame-ancestors
+  'none'`. Neither raised a violation event or a CSP console message.
+  rauthy's two-step password login then completed for a throwaway user
+  created on that cell (its first `POST` answers `400 PasswordRequired` by
+  design, before the password field shows). The browser came back to
+  `http://localhost:18080/` holding the `session` cookie, and `GET
+  /api/notes` from the page answered `200`.
+  **AC-3, the person.** A person completing a login, and using rauthy's
+  admin pages, on a cell of a release carrying this spec is recorded in
+  statecrafting/statecraft: section 7 of
+  `docs/acceptance/2026-12-12-rahi-0.10.0-roll.md` (squash commit
+  `10d3269`). On `https://cell.statecraft.ing` on rahi 0.10.0, the owner
+  signed in, and its "Sign-in finding" is what spec 057 now addresses. The
+  owner also deleted a temporary user, which is done from rauthy's admin
+  panel. That record does not read the browser console, so the console
+  half of AC-3 rests on the headless run above.
+  **Found on the way, not this spec's.** On the same run, `hello-cell`'s
+  own page `/` raised one violation: its inline `<style>` (`web/index.html`
+  line 7) is refused by the edge's default `default-src 'self'`, so the
+  reference page renders unstyled. That page is spec 034's and the policy
+  is 020's; it is reported for its own change and does not bear on
+  rauthy's pages. With AC-1, AC-2 and AC-3 recorded, `implementation`
+  flips to `complete`.
 - **2026-12-05 (in-progress).** AC-1 passes locally. FR-003's unit test
   passes locally, and the e2e runs with its rauthy path skipped (no Linux
   rauthy on the build host, D-5). AC-2 waits on the `live` workflow's run on

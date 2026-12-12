@@ -58,7 +58,7 @@
       "wave": 3
     },
     "id": "054-identity-provider-page-policy",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "kind": "feature",
     "references": [
       {
@@ -78,7 +78,7 @@
     ],
     "risk": "high",
     "sectionDigests": {
-      "054-identity-provider-page-policy": "75aa3dd436197954a256b230d25cd55e2822eb45c422b86061a14ba2b58fe3ef",
+      "054-identity-provider-page-policy": "83cc19d7289610c2ae3f4594f5c5923ed5af621f455310ba15cfa9e6dc819a26",
       "1-purpose": "877f03ed90460f6ccbc2b2e4d2fcca53fdaa8fa344f0193ec96195be3ed3eca5",
       "2-territory": "8158436e89752c28103490cb3a7f08021ef093931f9cfec8876e8208d0ada2be",
       "3-behavior": "f15c6d0b12f9546d72efda0d34558794f59348b894426529c18e6ca674e42f08",
@@ -86,7 +86,7 @@
       "5-acceptance-criteria": "8897dd75e1ca08382ef37e84f4b2b2d6483f1c671668bc46a44a0c7d0658f3eb",
       "6-out-of-scope": "260ad4da2e7aea48e49eaf85d7a3d7981c5cbd6ce9ece59bc5c0952e4540cd6a",
       "7-resolved-decisions": "da508bf6100b559ea50ab709fa406c58bdbd0e5c6f83b642cbee6aaafe68c654",
-      "status": "38f3fb2df44e7799024a8a70f5aaa3ef4bdbcb9a2efddba3c0d85f09c6d4d33e",
+      "status": "96589d9d6b6686ee9ad5422615610285ac23c422369eb60198305980936fae37",
       "verification": "9634af7a447cbe9366463af278cdf98444ca8e162cbccabedc55289d13cc1e1c"
     },
     "sectionHeadings": [
@@ -106,6 +106,6 @@
     "summary": "Spec 020 B-3 sets one Content-Security-Policy, default-src 'self'; frame-ancestors 'none', on every answer and overwrites whatever the inner service sent (FR-003). The rauthy proxy (021 B-2) is inside that layer, so rauthy's own pages lose their policy and gain one that refuses their inline script and style: the admin UI, the account page, the device page and the OIDC login page all render blank, and nobody can sign in through a browser on a deployed cell. This spec lets the composer mount the proxy as the identity provider's, the edge marks that mount's answers with a type no other crate can construct, and such an answer keeps the policy the provider sent with the edge's frame-ancestors 'none' appended as a further policy. An app route that sets its own policy is overwritten exactly as before.\n",
     "title": "Identity provider page policy: an answer from the identity provider's proxy mount keeps the Content-Security-Policy the provider sent, with the edge's frame-ancestors 'none' enforced beside it, so rauthy's pages run their own inline script; every other answer keeps the fixed floor"
   },
-  "shardHash": "90c8b4f328984e7c905fb3fc653b2c59e9d0c2facc01cf1a789fbdfd70deee1b",
+  "shardHash": "2eabbab51d43f05d1a5fc1a3de3573408968664dddb12a81b5aa142ef9a61d6c",
   "specVersion": "1.11.0"
 }
