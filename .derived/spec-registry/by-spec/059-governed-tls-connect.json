@@ -20,73 +20,6 @@
         "path": "crates/rahi-kernel/tests/connect.rs"
       }
     ],
-    "extends": [
-      {
-        "nature": "amending",
-        "spec": "015-kernel-manifest-and-adjudication",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-kernel/src/capability.rs"
-        }
-      },
-      {
-        "nature": "additive",
-        "spec": "015-kernel-manifest-and-adjudication",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-kernel/src/manifest.rs"
-        }
-      },
-      {
-        "nature": "additive",
-        "spec": "015-kernel-manifest-and-adjudication",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-kernel/src/adjudicate.rs"
-        }
-      },
-      {
-        "nature": "additive",
-        "spec": "015-kernel-manifest-and-adjudication",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-kernel/src/facade.rs"
-        }
-      },
-      {
-        "nature": "additive",
-        "spec": "015-kernel-manifest-and-adjudication",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-kernel/src/lib.rs"
-        }
-      },
-      {
-        "nature": "additive",
-        "spec": "015-kernel-manifest-and-adjudication",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-kernel/Cargo.toml"
-        }
-      },
-      {
-        "nature": "amending",
-        "spec": "010-workspace-and-core-types",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-types/src/version.rs"
-        }
-      },
-      {
-        "nature": "additive",
-        "spec": "010-workspace-and-core-types",
-        "unit": {
-          "anchor": "workspace.dependencies",
-          "file": "Cargo.toml",
-          "kind": "section"
-        }
-      }
-    ],
     "extraFrontmatter": {
       "wave": 3
     },
@@ -121,6 +54,6 @@
     "summary": "The kernel governs egress with one kind, `http.egress`: it admits a host and hands back a `Permit`, and the caller opens the connection with its own client (015 B-5, `Governed<Egress>::permit`). That fits HTTP, whose client the app already carries, and says nothing about a port, a protocol, or where the name resolved. A consumer that needs a raw TLS socket (aicortex 067, mail over IMAPS) has no governed path: spending an HTTP permit on a socket makes the manifest say less than the cell does. This spec adds a second egress kind, `net.connect`, in the same policy model as `http.egress`: the same `resources.egress` host patterns, the same matcher, the same adjudication and denial record. Its grants must also fix a port and a protocol label. The facade performs the connection itself. It admits the request before any socket opens, resolves the name once, refuses loopback, link-local and other special-purpose addresses (and private ranges unless the grant opts in), and connects to the pinned address. It completes TLS with the declared host as the verified name and returns the stream. Plaintext and STARTTLS are not offered.\n",
     "title": "Govern a non-HTTP outbound connection: a net.connect capability that declares host, port and protocol, admits before connecting, pins the resolved address, and hands back a verified TLS stream"
   },
-  "shardHash": "0292e301bd7b8d4f51b40ad2b7adf6c2a31ea6c1b7bb1f681bb25bd3a1e1141d",
+  "shardHash": "e2ba9418bff3ae9b166642a95f171e5583c636e76191a165d72bad7a1e2a1ec1",
   "specVersion": "1.11.0"
 }

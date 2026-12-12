@@ -29,15 +29,23 @@ summary: >
   (and private ranges unless the grant opts in), and connects to the pinned
   address. It completes TLS with the declared host as the verified name and
   returns the stream. Plaintext and STARTTLS are not offered.
-extends:
-  - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/capability.rs", nature: amending }
-  - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/manifest.rs", nature: additive }
-  - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/adjudicate.rs", nature: additive }
-  - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/facade.rs", nature: additive }
-  - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/lib.rs", nature: additive }
-  - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/Cargo.toml", nature: additive }
-  - { spec: "010-workspace-and-core-types", unit: "crates/rahi-types/src/version.rs", nature: amending }
-  - { spec: "010-workspace-and-core-types", unit: { kind: section, file: "Cargo.toml", anchor: "workspace.dependencies" }, nature: additive }
+# No extends edge while this spec is draft: the ratification check in
+# scripts/statecraft/gate.sh (function ratified) counts a draft's extends edge
+# as ownership and refuses a change to any path a draft owns, so these edges
+# froze approved rahi-kernel and rahi-types files and the workspace manifest
+# for all work. No code for this spec exists yet.
+# Constitution III (standards/spec/constitution.md, spec-first development)
+# still binds: the change that approves this spec restores the edges below,
+# before any code is written. Edges to restore:
+# extends:
+#   - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/capability.rs", nature: amending }
+#   - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/manifest.rs", nature: additive }
+#   - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/adjudicate.rs", nature: additive }
+#   - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/facade.rs", nature: additive }
+#   - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/lib.rs", nature: additive }
+#   - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/Cargo.toml", nature: additive }
+#   - { spec: "010-workspace-and-core-types", unit: "crates/rahi-types/src/version.rs", nature: amending }
+#   - { spec: "010-workspace-and-core-types", unit: { kind: section, file: "Cargo.toml", anchor: "workspace.dependencies" }, nature: additive }
 establishes:
   - "crates/rahi-kernel/src/connect.rs"
   - "crates/rahi-kernel/tests/connect.rs"
