@@ -6,7 +6,7 @@ kind: feature
 domain: identity
 created: "2026-11-24"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: high
 wave: 3
 depends_on:
@@ -275,6 +275,26 @@ to the product that speaks MCP (025 section 6).
 
 ## Status
 
+- **2026-12-12 (complete; AC-3 recorded by a maintenance session).** An
+  MCP client's anonymous `initialize` `POST` met the challenge on a cell
+  built from a release carrying this spec. The cell was the published
+  reference image
+  `ghcr.io/statecrafting/rahi-hello-cell@sha256:7df290dfa4e7537e1f8a8e2bb48fce0c9b1da99c6f8da6c4d1264dd6f9fc88f4`
+  (tag `0.10.2`; `rahi --version` answered `rahi 0.10.2`; 051's code is in
+  every tag from `v0.10.0`), run on a fresh volume with
+  `RAHI_PUBLIC_URL=http://localhost:18080`. The client was the official
+  MCP TypeScript SDK, `@modelcontextprotocol/sdk` 1.32.2
+  (`Client` over `StreamableHTTPClientTransport`, protocol version
+  `2025-11-25`), pointed at `POST /api/v1/notes`, a route under the cell's
+  declared bearer prefix `/api/v1` (034's `notes::BEARER_PREFIX`). Its
+  first request, the `initialize` call with no credential, answered `401`
+  `{"error":"unauthorized","message":"this request carries no credential"}`
+  with `WWW-Authenticate: Bearer realm="http://localhost:18080",
+  resource_metadata="http://localhost:18080/.well-known/oauth-protected-resource"`,
+  not `403` `csrf`. AC-3 names an MCP client and a cell on the release, and
+  this run has both. aicortex 021 AC-2 is still the expected first consumer
+  run; it will be recorded beside this one and does not hold the flip. With
+  AC-1, AC-2 and AC-3 recorded, `implementation` flips to `complete`.
 - **2026-12-02 (in-progress, D-9).** AC-1 and AC-2 pass; AC-3 is the one
   criterion left, and the flip to `complete` waits on its recorded run.
 - **2026-11-27 (implemented; AC-3 open).** AC-1 and AC-2 pass locally (the
