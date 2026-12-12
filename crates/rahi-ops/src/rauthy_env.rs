@@ -8,7 +8,7 @@
 //! cannot drift; the rendering is a pure function of the public URL, the
 //! ports, and the secrets minted into the key set.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use base64::Engine as _;
@@ -202,7 +202,28 @@ impl std::fmt::Debug for RauthySecrets {
     }
 }
 
+/// What the registration token is derived under: the label is the message,
+/// the API key's secret is the key (spec 052 D-6). A new version of the
+/// derivation takes a new label, never a reinterpretation of this one.
+pub const REGISTRATION_TOKEN_LABEL: &[u8] = b"rahi dynamic client registration token v1";
+
 impl RauthySecrets {
+    /// The token a client presents to rauthy's registration endpoint when
+    /// registration is `token` (spec 025 B-7, 052 B-1).
+    ///
+    /// It comes from the key set without being a file in it (052 D-6):
+    /// HMAC-SHA-256 over [`REGISTRATION_TOKEN_LABEL`], keyed with the API
+    /// key's secret, as URL-safe base64. A key set minted before this spec,
+    /// a restored one, and a read-only Secret mounted on every replica all
+    /// yield the same token with nothing written, and the token does not
+    /// reveal the secret it was derived from.
+    #[must_use]
+    pub fn registration_token(&self) -> String {
+        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, self.api_key_secret.as_bytes());
+        let tag = ring::hmac::sign(&key, REGISTRATION_TOKEN_LABEL);
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(tag.as_ref())
+    }
+
     /// The token the app presents: `name$secret`.
     #[must_use]
     pub fn api_token(&self) -> String {
@@ -355,6 +376,66 @@ pub fn values(
     ]))
 }
 
+/// rauthy's dynamic client settings for this cell (spec 052 B-1 to B-4):
+/// what [`rahi_idp::Registration::rauthy_env`] renders for the setting in
+/// `env`, plus the registration token when the setting is `token`.
+///
+/// Everything is derived, nothing is read from a request or an operator's
+/// list: the allowed resource is the one the cell publishes
+/// ([`rahi_idp::Resource`], 052 B-2), the scopes are `openid` and the ones
+/// the manifest declares ([`declared_scopes`], 052 D-7), and the lifetime is
+/// the manifest's access token lifetime, which is the ceiling the resource
+/// server enforces (043 B-6).
+///
+/// These are not in the template (052 D-8). The template is rendered once
+/// per volume and never again, and these follow the manifest and
+/// `RAHI_IDP_REGISTRATION`, both of which change with a deploy; the
+/// supervisor applies them to the child at every start
+/// ([`crate::supervise::apply_dynamic_clients`]) and a standalone Rauthy's
+/// Secret carries them ([`standalone_env`]).
+///
+/// # Errors
+///
+/// [`Error::Config`] when the registration setting does not parse, when no
+/// resource derives from the public URL, or when a declared scope or the
+/// lifetime cannot be rendered exactly.
+pub fn dynamic_clients(
+    config: &Config,
+    env: &dyn rahi_types::EnvReader,
+    manifest: &rahi_kernel::Manifest,
+    secrets: &RauthySecrets,
+) -> Result<Vec<(&'static str, String)>> {
+    let registration = rahi_idp::Registration::from_env(env)?;
+    let idp = rahi_idp::IdpConfig::derive(config, manifest.app.name.as_str())?;
+    let resource = rahi_idp::Resource::derive(&idp)?;
+    let settings = rahi_idp::registration::DynamicClients::new(
+        &resource,
+        declared_scopes(manifest),
+        manifest.access_token_lifetime_secs(),
+    )?;
+    let mut pairs = registration.rauthy_env(&settings);
+    if registration.needs_token() {
+        pairs.push((
+            rahi_idp::registration::RAUTHY_TOKEN_VAR,
+            secrets.registration_token(),
+        ));
+    }
+    Ok(pairs)
+}
+
+/// The scopes the manifest declares (spec 052 B-4, D-7): the union of its
+/// native clients' scopes, each of which spec 038 B-2 holds to a scope a
+/// bearer route requires. A scope no declaration names is not granted to a
+/// client nobody has seen.
+#[must_use]
+pub fn declared_scopes(manifest: &rahi_kernel::Manifest) -> BTreeSet<String> {
+    manifest
+        .native_clients()
+        .iter()
+        .flat_map(|client| client.scopes.iter().cloned())
+        .collect()
+}
+
 /// Render the template for `config`.
 ///
 /// # Errors
@@ -405,18 +486,22 @@ pub const STANDALONE_HTTPS_PORT: u16 = 8443;
 /// values replaced. The node id comes from the pod's ordinal
 /// (`HQL_NODE_ID_FROM=k8s`), the peers from [`ENV_RAUTHY_HQL_NODES`], the
 /// listeners bind the pod network, the proxy is trusted from
-/// [`ENV_RAUTHY_TRUSTED_PROXIES`], and the HTTP surface is native TLS.
+/// [`ENV_RAUTHY_TRUSTED_PROXIES`], and the HTTP surface is native TLS. No
+/// supervisor starts a standalone Rauthy, so its dynamic client settings
+/// ([`dynamic_clients`], spec 052 B-1 to B-4) are part of this document.
 ///
 /// # Errors
 ///
 /// [`Error::Config`] when [`ENV_RAUTHY_HQL_NODES`] or
-/// [`ENV_RAUTHY_TRUSTED_PROXIES`] is unset, or as [`render`].
+/// [`ENV_RAUTHY_TRUSTED_PROXIES`] is unset, or as [`render`] and
+/// [`dynamic_clients`].
 pub fn standalone_env(
     config: &Config,
     secrets: &RauthySecrets,
-    app_name: &str,
+    manifest: &rahi_kernel::Manifest,
     env: &dyn rahi_types::EnvReader,
 ) -> Result<Vec<(String, String)>> {
+    let app_name = manifest.app.name.as_str();
     let nodes = env
         .get(ENV_RAUTHY_HQL_NODES)
         .ok_or_else(|| {
@@ -456,6 +541,7 @@ pub fn standalone_env(
         &tls.join("tls.key"),
         STANDALONE_HTTPS_PORT,
     ))
+    .chain(dynamic_clients(config, env, manifest, secrets)?)
     .map(|(k, v)| (k.to_owned(), v))
     .collect();
     // Every key an override sets is dropped from the template first, so the
@@ -484,7 +570,7 @@ pub fn standalone_env(
 pub fn standalone_secret(
     config: &Config,
     secrets: &RauthySecrets,
-    app_name: &str,
+    manifest: &rahi_kernel::Manifest,
     env: &dyn rahi_types::EnvReader,
 ) -> Result<String> {
     let mut out = format!(
@@ -493,7 +579,7 @@ pub fn standalone_secret(
          apiVersion: v1\nkind: Secret\nmetadata:\n  name: {STANDALONE_SECRET_NAME}\ntype: Opaque\n\
          stringData:\n"
     );
-    for (key, value) in standalone_env(config, secrets, app_name, env)? {
+    for (key, value) in standalone_env(config, secrets, manifest, env)? {
         let quoted = serde_json::to_string(&value)
             .map_err(|err| Error::Config(format!("{key} cannot be quoted: {err}")))?;
         out.push_str(&format!("  {key}: {quoted}\n"));
@@ -548,8 +634,276 @@ pub fn parse(text: &str) -> Vec<(String, String)> {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod tests {
     use super::*;
+
+    use rahi_idp::registration::{
+        ENV_REGISTRATION, RAUTHY_ALLOWED_RESOURCES_VAR, RAUTHY_ALLOWED_SCOPES_VAR,
+        RAUTHY_DEFAULT_SCOPES_VAR, RAUTHY_DYNAMIC_CLIENT_VARS, RAUTHY_ENABLE_VAR,
+        RAUTHY_TOKEN_LIFETIME_VAR, RAUTHY_TOKEN_VAR,
+    };
+
+    const PUBLIC_URL: &str = "https://cell.example.com";
+
+    /// A manifest with a ten minute ceiling and two native clients whose
+    /// scopes overlap.
+    const MANIFEST: &str = r#"
+schema_version = "1.0.0"
+
+[app]
+name = "ops-fixture"
+org = "statecrafting"
+
+[services.notes]
+capabilities = []
+
+[ledger]
+schema_version = "1.0.0"
+max_record_bytes = 65536
+
+[observability]
+metrics_path = "/metrics"
+otel = false
+
+[auth]
+operator_role = "rahi-operator"
+access_token_lifetime_secs = 600
+
+[[auth.native_clients]]
+id = "fixture-cli"
+flows = ["device_code"]
+scopes = ["notes:write", "notes:read"]
+
+[[auth.native_clients]]
+id = "fixture-agent"
+flows = ["device_code"]
+scopes = ["notes:read"]
+
+[contract]
+version = "1.0.0"
+"#;
+
+    fn secrets(api_key_secret: &str) -> RauthySecrets {
+        RauthySecrets {
+            enc_key_id: "k1".to_owned(),
+            enc_key: "a".to_owned(),
+            secret_raft: "b".to_owned(),
+            secret_api: "c".to_owned(),
+            admin_email: "admin@localhost".to_owned(),
+            admin_password: "d".to_owned(),
+            api_key_name: "rahi".to_owned(),
+            api_key_secret: api_key_secret.to_owned(),
+        }
+    }
+
+    fn manifest(text: &str) -> rahi_kernel::Manifest {
+        rahi_kernel::Manifest::parse(text).expect("the fixture manifest parses")
+    }
+
+    /// The dynamic client settings for `registration` (unset when `None`).
+    fn settings(
+        registration: Option<&str>,
+        manifest_text: &str,
+    ) -> Result<BTreeMap<&'static str, String>> {
+        let mut env = BTreeMap::from([("RAHI_PUBLIC_URL", PUBLIC_URL)]);
+        if let Some(registration) = registration {
+            env.insert(ENV_REGISTRATION, registration);
+        }
+        let config = Config::from_env(&env).expect("the fixture environment is well formed");
+        let pairs = dynamic_clients(&config, &env, &manifest(manifest_text), &secrets("e"))?;
+        let count = pairs.len();
+        let map: BTreeMap<&'static str, String> = pairs.into_iter().collect();
+        assert_eq!(map.len(), count, "no variable is set twice");
+        Ok(map)
+    }
+
+    /// Spec 052 FR-001, `off`: the switch and nothing else, so rauthy's
+    /// allow-list stays empty and its registration endpoint answers 404.
+    #[test]
+    fn off_disables_registration_and_allows_nothing() {
+        let env = settings(Some("off"), MANIFEST).expect("off derives");
+        assert_eq!(
+            env,
+            BTreeMap::from([(RAUTHY_ENABLE_VAR, "false".to_owned())])
+        );
+    }
+
+    /// Spec 052 FR-001, `token` and `open`: the enable flag, the token only
+    /// under `token`, the published resource alone on the allow-list, the
+    /// manifest's scopes beside `openid`, and the lifetime at the ceiling.
+    #[test]
+    fn token_and_open_enable_registration_and_bound_what_it_yields() {
+        let ceiling = manifest(MANIFEST).access_token_lifetime_secs();
+        assert_eq!(ceiling, 600);
+        for (registration, wants_token) in
+            [(Some("token"), true), (None, true), (Some("open"), false)]
+        {
+            let env = settings(registration, MANIFEST).expect("derives");
+            assert_eq!(
+                env.get(RAUTHY_ENABLE_VAR).map(String::as_str),
+                Some("true"),
+                "{registration:?}"
+            );
+            assert_eq!(
+                env.contains_key(RAUTHY_TOKEN_VAR),
+                wants_token,
+                "{registration:?}: the registration token is present only under `token`, \
+                 which is also the default"
+            );
+            assert_eq!(
+                env.get(RAUTHY_ALLOWED_RESOURCES_VAR).map(String::as_str),
+                Some(PUBLIC_URL),
+                "{registration:?}: the resource the metadata publishes, verbatim, and no other"
+            );
+            assert_eq!(
+                env.get(RAUTHY_ALLOWED_SCOPES_VAR).map(String::as_str),
+                Some("notes:read\nnotes:write\nopenid"),
+                "{registration:?}: `openid` and the manifest's scopes, one per line"
+            );
+            assert_eq!(
+                env.get(RAUTHY_DEFAULT_SCOPES_VAR).map(String::as_str),
+                Some("openid"),
+                "{registration:?}: nothing the manifest names is granted unasked"
+            );
+            let lifetime = env
+                .get(RAUTHY_TOKEN_LIFETIME_VAR)
+                .and_then(|v| v.strip_suffix('s'))
+                .and_then(|v| v.parse::<u64>().ok())
+                .expect("a number of seconds with its unit");
+            assert!(
+                lifetime <= ceiling && lifetime > 0,
+                "{registration:?}: {lifetime}s is within the {ceiling}s ceiling"
+            );
+            for name in env.keys() {
+                assert!(
+                    RAUTHY_DYNAMIC_CLIENT_VARS.contains(name),
+                    "{name} would survive the supervisor's clearing"
+                );
+            }
+        }
+        let token = settings(Some("token"), MANIFEST).expect("derives");
+        assert_eq!(
+            token.get(RAUTHY_TOKEN_VAR),
+            Some(&secrets("e").registration_token())
+        );
+    }
+
+    /// The allow-list is exactly what the resource metadata publishes
+    /// (spec 052 B-2): the same derivation, not a second opinion about it.
+    #[test]
+    fn the_allowed_resource_is_the_published_resource() {
+        for url in [
+            "https://cell.example.com",
+            "https://cell.example.com:8443",
+            "http://localhost:8080",
+        ] {
+            let env = BTreeMap::from([("RAHI_PUBLIC_URL", url), (ENV_REGISTRATION, "open")]);
+            let config = Config::from_env(&env).expect("the fixture environment is well formed");
+            let manifest = manifest(MANIFEST);
+            let idp = rahi_idp::IdpConfig::derive(&config, manifest.app.name.as_str())
+                .expect("the identity derives");
+            let published = rahi_idp::Resource::derive(&idp)
+                .expect("the resource derives")
+                .metadata()
+                .resource;
+            let pairs = dynamic_clients(&config, &env, &manifest, &secrets("e")).expect("derives");
+            let allowed: Vec<&str> = pairs
+                .iter()
+                .filter(|(name, _)| *name == RAUTHY_ALLOWED_RESOURCES_VAR)
+                .flat_map(|(_, value)| value.lines())
+                .collect();
+            assert_eq!(allowed, vec![published.as_str()], "{url}");
+        }
+    }
+
+    /// A manifest that declares no scope yields `openid` alone, and its
+    /// lifetime is the manifest default rather than rauthy's thirty minutes.
+    #[test]
+    fn a_manifest_with_no_declared_scope_grants_openid_alone() {
+        let bare = MANIFEST
+            .split("[[auth.native_clients]]")
+            .next()
+            .expect("the head of the fixture")
+            .replace("access_token_lifetime_secs = 600\n", "")
+            + "[contract]\nversion = \"1.0.0\"\n";
+        let env = settings(Some("open"), &bare).expect("derives");
+        assert_eq!(
+            env.get(RAUTHY_ALLOWED_SCOPES_VAR).map(String::as_str),
+            Some("openid")
+        );
+        assert_eq!(
+            env.get(RAUTHY_TOKEN_LIFETIME_VAR),
+            Some(&format!(
+                "{}s",
+                manifest(&bare).access_token_lifetime_secs()
+            ))
+        );
+    }
+
+    /// A setting nobody defined is refused, never read as a default: the
+    /// two neighbours of a typo are `off` and `open`.
+    #[test]
+    fn a_misspelled_registration_setting_derives_nothing() {
+        let err = settings(Some("opne"), MANIFEST).expect_err("a typo is not a setting");
+        assert_eq!(err.kind(), "config");
+    }
+
+    /// Spec 052 D-6: the registration token is a function of the key set and
+    /// of nothing else, does not repeat the secret it is derived from, and
+    /// differs between two key sets.
+    #[test]
+    fn the_registration_token_is_derived_from_the_key_set() {
+        let one = secrets("an-api-key-secret-for-tests").registration_token();
+        assert_eq!(
+            one,
+            secrets("an-api-key-secret-for-tests").registration_token()
+        );
+        assert_ne!(one, secrets("another-api-key-secret").registration_token());
+        assert_eq!(one.len(), 43, "32 bytes as unpadded URL-safe base64");
+        assert!(
+            one.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
+            "safe in a header and an environment: {one}"
+        );
+        assert!(!one.contains("an-api-key-secret-for-tests"));
+    }
+
+    /// A standalone Rauthy has no supervisor, so its Secret carries the same
+    /// settings (spec 044, 052 D-8), each exactly once.
+    #[test]
+    fn a_standalone_rauthys_environment_carries_the_dynamic_client_settings() {
+        let env = BTreeMap::from([
+            ("RAHI_PUBLIC_URL", PUBLIC_URL),
+            (ENV_REGISTRATION, "open"),
+            (ENV_RAUTHY_HQL_NODES, "1 rauthy-0:8100 rauthy-0:8200"),
+            (ENV_RAUTHY_TRUSTED_PROXIES, "10.244.0.0/16"),
+        ]);
+        let config = Config::from_env(&env).expect("the fixture environment is well formed");
+        let pairs = standalone_env(&config, &secrets("e"), &manifest(MANIFEST), &env)
+            .expect("the standalone environment renders");
+        let of = |key: &str| -> Vec<&str> {
+            pairs
+                .iter()
+                .filter(|(name, _)| name == key)
+                .map(|(_, value)| value.as_str())
+                .collect()
+        };
+        assert_eq!(of(RAUTHY_ENABLE_VAR), vec!["true"]);
+        assert_eq!(of(RAUTHY_ALLOWED_RESOURCES_VAR), vec![PUBLIC_URL]);
+        assert_eq!(
+            of(RAUTHY_ALLOWED_SCOPES_VAR),
+            vec!["notes:read\nnotes:write\nopenid"]
+        );
+        assert_eq!(of(RAUTHY_TOKEN_LIFETIME_VAR), vec!["600s"]);
+        assert!(of(RAUTHY_TOKEN_VAR).is_empty(), "open needs no token");
+        let secret = standalone_secret(&config, &secrets("e"), &manifest(MANIFEST), &env)
+            .expect("the Secret renders");
+        assert!(
+            secret.contains("  DYN_CLIENT_ALLOWED_SCOPES: \"notes:read\\nnotes:write\\nopenid\"\n"),
+            "a list survives the Secret as one quoted scalar:\n{secret}"
+        );
+    }
 
     /// Spec 053 B-16, FR-012: Rauthy's log syncs every write before it
     /// acknowledges it, as the app store's does; B-8: `/auth/v1/health`

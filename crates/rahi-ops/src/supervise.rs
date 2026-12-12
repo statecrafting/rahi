@@ -438,6 +438,24 @@ pub fn apply_device_grant_lifetime(command: &mut Command, manifest: &rahi_kernel
     );
 }
 
+/// Give rauthy the dynamic client settings this start derived (spec 052 B-1
+/// to B-4): `settings` is [`rauthy_env::dynamic_clients`].
+///
+/// Every variable of that family is cleared from the child first and only
+/// the derived ones are set, so the child's settings are exactly this
+/// start's: a line somebody added to the rendered environment cannot enable
+/// the endpoint, drop its token, or allow a second resource. Applied at
+/// every start, so a changed manifest or `RAHI_IDP_REGISTRATION` takes
+/// effect at the restart that re-reads it (052 D-8).
+pub fn apply_dynamic_clients(command: &mut Command, settings: &[(&'static str, String)]) {
+    for name in rahi_idp::registration::RAUTHY_DYNAMIC_CLIENT_VARS {
+        command.env_remove(name);
+    }
+    for (name, value) in settings {
+        command.env(name, value);
+    }
+}
+
 /// Seconds in the hour rauthy counts the refresh lifetime in.
 const SECONDS_PER_HOUR: u64 = 3_600;
 
@@ -789,5 +807,80 @@ async fn stop_rauthy(child: &mut Child, grace: Duration, observed: &mut Observed
         observed.reason(StopReason::RauthyKilled);
     } else if ended.code != 0 {
         observed.reason(StopReason::RauthyNonzero { code: ended.code });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use rahi_idp::registration::{
+        RAUTHY_ALLOWED_RESOURCES_VAR, RAUTHY_DYNAMIC_CLIENT_VARS, RAUTHY_ENABLE_VAR,
+        RAUTHY_TOKEN_VAR,
+    };
+
+    /// What the child will see for `name`: `Some(Some(_))` set, `Some(None)`
+    /// explicitly removed, `None` untouched.
+    fn seen(command: &Command, name: &str) -> Option<Option<String>> {
+        command
+            .as_std()
+            .get_envs()
+            .find(|(key, _)| *key == std::ffi::OsStr::new(name))
+            .map(|(_, value)| value.map(|v| v.to_string_lossy().into_owned()))
+    }
+
+    /// Spec 052 B-1, B-2: the child's dynamic client settings are exactly
+    /// the derived ones. A line somebody added to the rendered environment
+    /// (an open endpoint, a second resource, a token of their own) is
+    /// cleared, not merged.
+    #[test]
+    fn the_derived_settings_replace_whatever_the_rendered_environment_said() {
+        let mut command = Command::new("rauthy");
+        command
+            .env_clear()
+            .env(RAUTHY_ENABLE_VAR, "true")
+            .env(RAUTHY_TOKEN_VAR, "somebody-elses-token")
+            .env(
+                RAUTHY_ALLOWED_RESOURCES_VAR,
+                "https://cell.example.com\nhttps://elsewhere.example.com",
+            )
+            .env("PUB_URL", "cell.example.com");
+
+        apply_dynamic_clients(&mut command, &[(RAUTHY_ENABLE_VAR, "false".to_owned())]);
+
+        assert_eq!(
+            seen(&command, RAUTHY_ENABLE_VAR),
+            Some(Some("false".to_owned()))
+        );
+        for name in RAUTHY_DYNAMIC_CLIENT_VARS {
+            if name != RAUTHY_ENABLE_VAR {
+                assert!(
+                    !matches!(seen(&command, name), Some(Some(_))),
+                    "{name} is cleared"
+                );
+            }
+        }
+        assert_eq!(
+            seen(&command, "PUB_URL"),
+            Some(Some("cell.example.com".to_owned())),
+            "nothing outside the family is touched"
+        );
+    }
+
+    #[test]
+    fn every_derived_setting_reaches_the_child() {
+        let mut command = Command::new("rauthy");
+        command.env_clear();
+        let settings = [
+            (RAUTHY_ENABLE_VAR, "true".to_owned()),
+            (
+                RAUTHY_ALLOWED_RESOURCES_VAR,
+                "https://cell.example.com".to_owned(),
+            ),
+        ];
+        apply_dynamic_clients(&mut command, &settings);
+        for (name, value) in &settings {
+            assert_eq!(seen(&command, name), Some(Some(value.clone())), "{name}");
+        }
     }
 }

@@ -628,6 +628,7 @@ pub async fn compose_parts<C: Cell>(
             kernel: kernel.clone(),
             lifetime: Duration::from_secs(booted.manifest.access_token_lifetime_secs()),
             declared_bearer: declared_bearer.clone(),
+            registration: rahi_idp::Registration::from_env(env)?,
             custody: (mode == RauthyMode::Remote).then(|| booted.manifest.clone()),
         })
     };
@@ -725,6 +726,10 @@ struct IdentityInputs {
     kernel: Kernel,
     lifetime: Duration,
     declared_bearer: rahi_idp::BearerRoutes,
+    /// Whether rauthy's registration endpoint is advertised (spec 025 B-7,
+    /// 052 B-1): the same setting the packaging hands rauthy, so the
+    /// metadata never names an endpoint rauthy is not serving.
+    registration: rahi_idp::Registration,
     /// A remote cell has no supervisor to register its OIDC client and
     /// custody the secret (spec 021 B-5, 038 B-3), so its composition does it
     /// first, idempotently (spec 044 D-5). `None` where `supervise` already
@@ -782,6 +787,7 @@ async fn identity(inputs: IdentityInputs, budget: Duration) -> Result<IdentityPa
         kernel,
         lifetime,
         declared_bearer,
+        registration,
         custody,
     } = inputs;
     let discovery = Discovery::fetch_within(&idp, budget).await?;
@@ -846,7 +852,7 @@ async fn identity(inputs: IdentityInputs, budget: Duration) -> Result<IdentityPa
         key,
         client_secret,
     )?;
-    let resource = Resource::derive(&idp)?;
+    let resource = Resource::derive(&idp)?.with_registration(registration);
     // Spec 055 B-1, B-3: the proxy records each passkey rauthy accepts, and
     // counts every registration it saw by outcome.
     if let Some(obs) = rahi_edge::obs::current() {

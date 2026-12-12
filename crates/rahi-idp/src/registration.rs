@@ -23,8 +23,12 @@
 //! the supported flow for a client that cannot open a browser redirect.
 //! Nothing in this chassis implements a leg of it.
 
+use std::collections::BTreeSet;
+
 use rahi_types::{EnvReader, Error, Result};
 use serde::{Deserialize, Serialize};
+
+use crate::resource::Resource;
 
 /// rauthy's dynamic client registration endpoint, under the issuer path.
 pub const REGISTRATION_PATH: &str = "/auth/v1/clients_dyn";
@@ -36,6 +40,132 @@ pub const ENV_REGISTRATION: &str = "RAHI_IDP_REGISTRATION";
 pub const RAUTHY_ENABLE_VAR: &str = "ENABLE_DYN_CLIENT_REG";
 /// rauthy's own variable for the registration token.
 pub const RAUTHY_TOKEN_VAR: &str = "DYN_CLIENT_REG_TOKEN";
+/// rauthy's allow-list of RFC 8707 resources a dynamic client may ask for
+/// (`dynamic_clients.allowed_resources`, spec 052 B-2). One value per line,
+/// matched verbatim, empty by default.
+pub const RAUTHY_ALLOWED_RESOURCES_VAR: &str = "DYN_CLIENT_ALLOWED_RESOURCES";
+/// The scopes a dynamic client is registered with, which is every scope it
+/// can ever be granted (`dynamic_clients.allowed_scopes`, spec 052 B-4). One
+/// value per line.
+pub const RAUTHY_ALLOWED_SCOPES_VAR: &str = "DYN_CLIENT_ALLOWED_SCOPES";
+/// The scopes a dynamic client is granted without asking
+/// (`dynamic_clients.default_scopes`). One value per line.
+pub const RAUTHY_DEFAULT_SCOPES_VAR: &str = "DYN_CLIENT_DEFAULT_SCOPES";
+/// The access token lifetime a dynamic client is registered with
+/// (`dynamic_clients.default_token_lifetime`, spec 052 B-4): a number and a
+/// unit, because rauthy reads a duration by its last character.
+pub const RAUTHY_TOKEN_LIFETIME_VAR: &str = "DYN_CLIENT_DEFAULT_TOKEN_LIFETIME";
+/// Every rauthy variable [`Registration::rauthy_env`] may set, and
+/// [`RAUTHY_TOKEN_VAR`], which the packaging adds beside them. A supervisor
+/// clears all of them before applying the rendered set, so a value nobody
+/// derived never reaches rauthy.
+pub const RAUTHY_DYNAMIC_CLIENT_VARS: [&str; 6] = [
+    RAUTHY_ENABLE_VAR,
+    RAUTHY_TOKEN_VAR,
+    RAUTHY_ALLOWED_RESOURCES_VAR,
+    RAUTHY_ALLOWED_SCOPES_VAR,
+    RAUTHY_DEFAULT_SCOPES_VAR,
+    RAUTHY_TOKEN_LIFETIME_VAR,
+];
+/// The one scope every dynamic client holds: without it rauthy issues no id
+/// token and the authorization code flow has nothing to return.
+pub const SCOPE_OPENID: &str = "openid";
+/// The first rauthy release that reads [`RAUTHY_ALLOWED_RESOURCES_VAR`]
+/// (upstream `0eb1b589`, released in `v0.37.0`). An older rauthy ignores the
+/// variable and refuses every `resource` from a dynamic client.
+pub const RAUTHY_ALLOWED_RESOURCES_SINCE: (u64, u64, u64) = (0, 37, 0);
+/// The longest lifetime rauthy's duration parser takes, in seconds: it
+/// reads the number as a `u32`.
+const MAX_RAUTHY_DURATION_SECS: u64 = u32::MAX as u64;
+
+/// What a client that registers itself may obtain (spec 052 B-2, B-4): the
+/// one resource it may name, the scopes it may be granted, and how long its
+/// access token lives.
+///
+/// Built from the cell's own published resource and its manifest, never
+/// from a request. Everything here is a ceiling on an anonymous party, so
+/// the constructor refuses a value it cannot render exactly: rauthy reads
+/// its lists one entry per line, and a stray line break inside a value
+/// would be a second entry nobody declared.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DynamicClients {
+    resource: String,
+    scopes: BTreeSet<String>,
+    token_lifetime_secs: u64,
+}
+
+impl DynamicClients {
+    /// The settings for `resource`, the scopes the manifest declares, and
+    /// the cell's access token lifetime in seconds.
+    ///
+    /// [`SCOPE_OPENID`] is always among the scopes. The resource is the
+    /// published one and nothing else: no wildcard, no second form.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`] when the resource or a scope is empty or holds
+    /// whitespace or a control character, or when the lifetime is zero or
+    /// longer than rauthy can read.
+    pub fn new<I, S>(resource: &Resource, scopes: I, token_lifetime_secs: u64) -> Result<Self>
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        let resource = resource.as_str();
+        if !is_one_entry(resource) {
+            return Err(Error::Config(format!(
+                "the resource {resource:?} cannot be allow-listed for dynamic clients: it is \
+                 empty or holds whitespace or a control character"
+            )));
+        }
+        let mut granted = BTreeSet::from([SCOPE_OPENID.to_owned()]);
+        for scope in scopes {
+            let scope: String = scope.into();
+            if !is_one_entry(&scope) {
+                return Err(Error::Config(format!(
+                    "the scope {scope:?} cannot be allowed for dynamic clients: it is empty or \
+                     holds whitespace or a control character"
+                )));
+            }
+            granted.insert(scope);
+        }
+        if token_lifetime_secs == 0 || token_lifetime_secs > MAX_RAUTHY_DURATION_SECS {
+            return Err(Error::Config(format!(
+                "a dynamic client's access token lifetime of {token_lifetime_secs}s is not \
+                 between 1 and {MAX_RAUTHY_DURATION_SECS} seconds"
+            )));
+        }
+        Ok(Self {
+            resource: resource.to_owned(),
+            scopes: granted,
+            token_lifetime_secs,
+        })
+    }
+
+    /// The one resource a dynamic client may name (B-2).
+    #[must_use]
+    pub fn resource(&self) -> &str {
+        &self.resource
+    }
+
+    /// The scopes a dynamic client may be granted (B-4), ordered.
+    #[must_use]
+    pub const fn scopes(&self) -> &BTreeSet<String> {
+        &self.scopes
+    }
+
+    /// A dynamic client's access token lifetime, in seconds (B-4).
+    #[must_use]
+    pub const fn token_lifetime_secs(&self) -> u64 {
+        self.token_lifetime_secs
+    }
+}
+
+/// Whether `value` is exactly one entry of a list rauthy reads line by line:
+/// not empty, and free of whitespace and control characters.
+fn is_one_entry(value: &str) -> bool {
+    !value.is_empty() && !value.chars().any(|c| c.is_whitespace() || c.is_control())
+}
 
 /// Whether a client may register itself, and on what terms (B-7).
 #[derive(
@@ -116,17 +246,41 @@ impl Registration {
         matches!(self, Self::Token)
     }
 
-    /// What rauthy is configured with for this setting (B-7).
+    /// What rauthy is configured with for this setting (025 B-7, 052 B-1 to
+    /// B-4).
     ///
-    /// Spec 031 writes these into the container and, when
+    /// `off` is the switch and nothing else: with no allow-list rauthy
+    /// refuses every `resource` from a dynamic client. `token` and `open`
+    /// enable the endpoint and bound what a client that used it can obtain:
+    /// the one resource it may name, the scopes it may hold, the scope it
+    /// holds unasked, and its access token lifetime.
+    ///
+    /// The packaging applies these to rauthy and, when
     /// [`Registration::needs_token`] is true, adds [`RAUTHY_TOKEN_VAR`] from
     /// the key set: the token itself is a secret and this crate never holds
     /// one.
     #[must_use]
-    pub const fn rauthy_env(self) -> &'static [(&'static str, &'static str)] {
+    pub fn rauthy_env(self, settings: &DynamicClients) -> Vec<(&'static str, String)> {
         match self {
-            Self::Off => &[(RAUTHY_ENABLE_VAR, "false")],
-            Self::Token | Self::Open => &[(RAUTHY_ENABLE_VAR, "true")],
+            Self::Off => vec![(RAUTHY_ENABLE_VAR, "false".to_owned())],
+            Self::Token | Self::Open => vec![
+                (RAUTHY_ENABLE_VAR, "true".to_owned()),
+                (RAUTHY_ALLOWED_RESOURCES_VAR, settings.resource.clone()),
+                (
+                    RAUTHY_ALLOWED_SCOPES_VAR,
+                    settings
+                        .scopes
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                ),
+                (RAUTHY_DEFAULT_SCOPES_VAR, SCOPE_OPENID.to_owned()),
+                (
+                    RAUTHY_TOKEN_LIFETIME_VAR,
+                    format!("{}s", settings.token_lifetime_secs),
+                ),
+            ],
         }
     }
 
@@ -212,19 +366,104 @@ mod tests {
         );
     }
 
+    fn settings(scopes: &[&str], lifetime: u64) -> Result<DynamicClients> {
+        let config = rahi_types::Config::from_env(&BTreeMap::from([(
+            "RAHI_PUBLIC_URL",
+            "https://cell.example.com",
+        )]))
+        .expect("the fixture environment is well formed");
+        let idp = crate::IdpConfig::derive(&config, "cell").expect("the identity derives");
+        let resource = Resource::derive(&idp).expect("the resource derives");
+        DynamicClients::new(&resource, scopes.iter().copied(), lifetime)
+    }
+
+    fn value<'a>(env: &'a [(&'static str, String)], key: &str) -> Option<&'a str> {
+        env.iter()
+            .find(|(name, _)| *name == key)
+            .map(|(_, value)| value.as_str())
+    }
+
     #[test]
     fn rauthy_is_told_the_setting_and_only_token_needs_a_secret() {
+        let settings = settings(&["notes:write"], 600).expect("the settings build");
         assert_eq!(
-            Registration::Off.rauthy_env(),
-            &[(RAUTHY_ENABLE_VAR, "false")]
+            Registration::Off.rauthy_env(&settings),
+            vec![(RAUTHY_ENABLE_VAR, "false".to_owned())],
+            "off is the switch and no allow-list at all"
         );
-        assert_eq!(
-            Registration::Open.rauthy_env(),
-            &[(RAUTHY_ENABLE_VAR, "true")]
-        );
+        for mode in [Registration::Token, Registration::Open] {
+            let env = mode.rauthy_env(&settings);
+            assert_eq!(value(&env, RAUTHY_ENABLE_VAR), Some("true"));
+            assert_eq!(
+                value(&env, RAUTHY_TOKEN_VAR),
+                None,
+                "the token is the packaging's to add; this crate never holds it"
+            );
+        }
         assert!(Registration::Token.needs_token());
         assert!(!Registration::Open.needs_token());
         assert!(!Registration::Off.needs_token());
+    }
+
+    #[test]
+    fn an_enabled_endpoint_bounds_what_a_self_registered_client_obtains() {
+        let settings = settings(&["notes:write", "notes:read", "notes:write"], 600)
+            .expect("the settings build");
+        let env = Registration::Open.rauthy_env(&settings);
+        assert_eq!(
+            value(&env, RAUTHY_ALLOWED_RESOURCES_VAR),
+            Some("https://cell.example.com"),
+            "the published resource and nothing else: one line, no wildcard, no second form"
+        );
+        assert_eq!(
+            value(&env, RAUTHY_ALLOWED_SCOPES_VAR),
+            Some("notes:read\nnotes:write\nopenid"),
+            "one scope per line, which is how rauthy reads a list from its environment"
+        );
+        assert_eq!(value(&env, RAUTHY_DEFAULT_SCOPES_VAR), Some("openid"));
+        assert_eq!(
+            value(&env, RAUTHY_TOKEN_LIFETIME_VAR),
+            Some("600s"),
+            "rauthy reads a duration by its last character, so the unit is part of the value"
+        );
+        for (name, _) in &env {
+            assert!(
+                RAUTHY_DYNAMIC_CLIENT_VARS.contains(name),
+                "{name} is set and a supervisor would not clear it"
+            );
+        }
+    }
+
+    #[test]
+    fn no_scope_declared_is_openid_alone() {
+        let settings = settings(&[], 600).expect("the settings build");
+        let env = Registration::Token.rauthy_env(&settings);
+        assert_eq!(value(&env, RAUTHY_ALLOWED_SCOPES_VAR), Some("openid"));
+    }
+
+    #[test]
+    fn a_value_that_would_render_as_a_second_entry_is_refused() {
+        for scope in ["", "notes write", "notes:write\nadmin", "a\tb", "a\u{0}b"] {
+            let err = settings(&[scope], 600).expect_err("not one entry");
+            assert_eq!(err.kind(), "config", "{scope:?}");
+        }
+        for lifetime in [0, u64::from(u32::MAX) + 1] {
+            let err = settings(&[], lifetime).expect_err("not a lifetime rauthy reads");
+            assert_eq!(err.kind(), "config", "{lifetime}");
+        }
+    }
+
+    #[test]
+    fn the_metadata_advertises_registration_exactly_when_rauthy_serves_it() {
+        let settings = settings(&[], 600).expect("the settings build");
+        for mode in [Registration::Off, Registration::Token, Registration::Open] {
+            let env = mode.rauthy_env(&settings);
+            assert_eq!(
+                mode.is_advertised(),
+                value(&env, RAUTHY_ENABLE_VAR) == Some("true"),
+                "{mode:?}: an endpoint is advertised exactly when rauthy is told to serve it"
+            );
+        }
     }
 
     #[test]
