@@ -141,8 +141,17 @@ so the capability belongs here.
   - IPv4: `0.0.0.0/8`, `127.0.0.0/8`, `169.254.0.0/16`, `224.0.0.0/4`,
     `240.0.0.0/4` (which contains `255.255.255.255`);
   - IPv6: `::/128`, `::1/128`, `fe80::/10`, `ff00::/8`;
-  - any address whose IPv4 form under `::ffff:0:0/96` or `64:ff9b::/96`
-    is refused by the rules above.
+  - IPv6 forms whose embedded IPv4 cannot be read reliably, or that are
+    deprecated: `::/96` (IPv4-compatible), `::ffff:0:0:0/96` (SIIT
+    IPv4-translated), `64:ff9b:1::/48` (RFC 8215 local-use NAT64, whose
+    embedding depends on a prefix length the cell cannot know), and
+    `2001::/32` (Teredo, whose IPv4 is obfuscated);
+  - any address that embeds an IPv4 address the IPv4 rules above, or
+    the private rules below, would refuse: `::ffff:0:0/96`
+    (IPv4-mapped, the low 32 bits), `64:ff9b::/96` (RFC 6052 well-known
+    NAT64, the low 32 bits), and `2002::/16` (6to4, bits 16 to 47). The
+    embedded address is judged exactly as if it had been answered
+    directly, `allow_private` included.
 
   These are refused unless the grant declares `allow_private = true`:
   - IPv4: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
@@ -191,7 +200,10 @@ so the capability belongs here.
   refuse-unless-private (with the range name). It is unit tested at
   every range's first and last address and at one address outside each,
   including `::ffff:127.0.0.1`, `::ffff:10.0.0.1`, `64:ff9b::a9fe:a9fe`,
-  and `169.254.169.254`.
+  `64:ff9b:1::7f00:1`, `2002:7f00:1::1` (6to4 for `127.0.0.1`),
+  `2002:0a00:5::1` (6to4 for `10.0.0.5`, refused unless private is
+  allowed), `2001:0:4136:e378::1` (Teredo), `::7f00:1`, and
+  `169.254.169.254`.
 - **FR-002.** Resolution and dialing sit behind two narrow seams, a
   resolver (name to addresses) and a dialer (address to TCP stream),
   passed to the connector by its constructor. Production uses
@@ -295,7 +307,6 @@ so the capability belongs here.
 
 ```verify:cli
 cargo test -p rahi-kernel --locked
-cargo test -p rahi-kernel --locked --test connect
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo deny check
 ```
