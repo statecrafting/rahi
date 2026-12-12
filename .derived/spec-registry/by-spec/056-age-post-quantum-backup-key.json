@@ -108,7 +108,7 @@
     "kind": "kernel",
     "risk": "critical",
     "sectionDigests": {
-      "056-move-backups-to-age-0-13-with-a-post-quantum-backup-key-only": "376b3e15384c91cb7dfaeababfc2759019de04dc6d3c071b3f2fc88f69b66bf2",
+      "056-move-backups-to-age-0-13-with-a-post-quantum-backup-key-only": "e3cbecc584ef8f6bae4a4b173b8a0cda415cd8a6f93f9ad0b7a4a4275ff89fa5",
       "1-purpose": "a092d455559ad6637a0da5cf6833308b445c3e8e847e8f7252827744efc383dc",
       "2-territory": "7e50d9fcbb382368eefdec939576b161d2c3c57d24acb59908792200ed06758a",
       "3-behavior": "5c77188ab7a3fad0a785dc41eef6c1187bcfecc58479df7efd16c12503779ea4",
@@ -116,7 +116,7 @@
       "5-acceptance-criteria": "fbea3519950590a1d3e88b7fde4374a8566c129ba328e8d702964efb48947a08",
       "6-out-of-scope": "86b7e05a39553fb984b0255585aee3c9d52782d23e0ae64e35693a1a6239cfbd",
       "7-resolved-decisions": "c06205decdafaa99fab1a39012d05a151ff8558b08eabfcdb089785faff97574",
-      "verification": "9902258bce7d6b5e1cca16609896a2495cb5889832fff09addb403d3077f91fe"
+      "verification": "18ea3fa863c7bc3f09c2c26ac267b641c98d0d844f7ad5c60ea408e02446aefd"
     },
     "sectionHeadings": [
       "056: Move backups to age 0.13 with a post-quantum backup key only",
@@ -134,6 +134,6 @@
     "summary": "age 0.13 deprecates the X25519 recipient, puts it behind new `legacy` and `legacy-decrypt` features (rahi builds age with default features off, so the Dependabot bump in PR 219 fails to compile with seven errors), and adds the hybrid post-quantum `age::pq` recipient. rahi seals every backup to the X25519 identity in `keys/backup.key` (030 D-4). No deployment written by a 0.10.x release needs to be carried forward, so this spec takes the future-proof path: rahi-ops moves to age 0.13 with neither legacy feature, `backup.key` is a post-quantum identity, every backup seals to its post-quantum recipient, and an X25519 key or an X25519-sealed archive is refused with a message that names the cause. It also removes the advisory ignores 010 D-8 and D-9 hold for age 0.12's dependency tree.\n",
     "title": "Move backups to age 0.13 with a post-quantum backup key only: no classic recipient is sealed to or accepted"
   },
-  "shardHash": "4fceefe3059a6f2f32e89255358131572cf33565c932e587c91852387593c49e",
+  "shardHash": "a0051fea29077732355f46fafd25aaae701464196313812431241d076632678f",
   "specVersion": "1.11.0"
 }

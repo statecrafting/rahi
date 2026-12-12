@@ -176,4 +176,6 @@ cargo test -p rahi-ops --locked --test backup_key_pq
 cargo test -p rahi-cli --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo deny check
+sh -c '! cargo tree -e features -p rahi-ops --locked | grep -qE "age feature \"legacy(-decrypt)?\""'
+sh -c '! grep -rn "allow(deprecated)" crates apps --include=*.rs'
 ```
