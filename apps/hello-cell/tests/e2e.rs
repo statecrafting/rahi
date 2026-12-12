@@ -787,7 +787,7 @@ async fn assert_page_runs_under_the_edge_policy(client: &rahi_harness::Client, p
         "GET {path}: the page carries an inline <style>"
     );
     for tag in tags(&page) {
-        for name in attribute_names(tag) {
+        for (name, _) in attributes(tag) {
             assert!(
                 name != "style" && !name.starts_with("on"),
                 "GET {path}: inline `{name}` attribute in <{tag}>"
@@ -842,14 +842,29 @@ async fn assert_page_runs_under_the_edge_policy(client: &rahi_harness::Client, p
     }
 }
 
-/// The inside of every tag in `page` (between `<` and `>`), skipping
+/// The inside of every tag in `page` (between `<` and the `>` that closes
+/// it, a `>` inside a quoted attribute value not counting), skipping
 /// comments, the doctype, and closing tags.
 fn tags(page: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut rest = page;
     while let Some(at) = rest.find('<') {
         let after = &rest[at + 1..];
-        let Some(end) = after.find('>') else { break };
+        let mut quote: Option<char> = None;
+        let mut end = None;
+        for (i, c) in after.char_indices() {
+            match (quote, c) {
+                (Some(q), c) if c == q => quote = None,
+                (Some(_), _) => {}
+                (None, '"' | '\'') => quote = Some(c),
+                (None, '>') => {
+                    end = Some(i);
+                    break;
+                }
+                (None, _) => {}
+            }
+        }
+        let Some(end) = end else { break };
         let tag = &after[..end];
         if !(tag.starts_with('/') || tag.starts_with('!')) {
             out.push(tag);
@@ -859,63 +874,83 @@ fn tags(page: &str) -> Vec<&str> {
     out
 }
 
-/// The lowercase attribute names of one tag's inside, quoted values skipped.
-fn attribute_names(tag: &str) -> Vec<String> {
-    let mut names = Vec::new();
-    let mut chars = tag.char_indices().peekable();
-    // Skip the element name.
-    while let Some((_, c)) = chars.peek() {
-        if c.is_whitespace() {
+/// One tag's attributes as (lowercase name, value), reading double-quoted,
+/// single-quoted, unquoted and valueless attributes as a browser does.
+fn attributes(tag: &str) -> Vec<(String, Option<String>)> {
+    let mut out = Vec::new();
+    let chars: Vec<char> = tag.chars().collect();
+    let mut i = chars
+        .iter()
+        .position(|c| c.is_whitespace())
+        .unwrap_or(chars.len());
+    while i < chars.len() {
+        while i < chars.len() && (chars[i].is_whitespace() || chars[i] == '/') {
+            i += 1;
+        }
+        let start = i;
+        while i < chars.len() && !chars[i].is_whitespace() && chars[i] != '=' && chars[i] != '/' {
+            i += 1;
+        }
+        if start == i {
             break;
         }
-        chars.next();
-    }
-    let mut name = String::new();
-    while let Some((_, c)) = chars.next() {
-        match c {
-            '"' | '\'' => {
-                for (_, d) in chars.by_ref() {
-                    if d == c {
-                        break;
-                    }
-                }
-            }
-            '=' | '/' => {
-                if !name.is_empty() {
-                    names.push(std::mem::take(&mut name).to_ascii_lowercase());
-                }
-            }
-            c if c.is_whitespace() => {
-                if !name.is_empty() {
-                    names.push(std::mem::take(&mut name).to_ascii_lowercase());
-                }
-            }
-            c => name.push(c),
+        let name = chars[start..i]
+            .iter()
+            .collect::<String>()
+            .to_ascii_lowercase();
+        while i < chars.len() && chars[i].is_whitespace() {
+            i += 1;
         }
+        let mut value = None;
+        if i < chars.len() && chars[i] == '=' {
+            i += 1;
+            while i < chars.len() && chars[i].is_whitespace() {
+                i += 1;
+            }
+            if i < chars.len() && (chars[i] == '"' || chars[i] == '\'') {
+                let q = chars[i];
+                i += 1;
+                let v = i;
+                while i < chars.len() && chars[i] != q {
+                    i += 1;
+                }
+                value = Some(chars[v..i.min(chars.len())].iter().collect());
+                i += 1;
+            } else {
+                let v = i;
+                while i < chars.len() && !chars[i].is_whitespace() {
+                    i += 1;
+                }
+                value = Some(chars[v..i].iter().collect());
+            }
+        }
+        out.push((name, value));
     }
-    if !name.is_empty() {
-        names.push(name.to_ascii_lowercase());
-    }
-    names
+    out
 }
 
-/// The double-quoted value of attribute `name` in one tag's inside.
+/// The value of attribute `name` in one tag's inside, however it is quoted.
 fn attribute(tag: &str, name: &str) -> Option<String> {
-    let needle = format!(" {name}=\"");
-    let at = tag.find(&needle)? + needle.len();
-    tag.get(at..)?.split('"').next().map(str::to_owned)
+    attributes(tag)
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .and_then(|(_, v)| v)
 }
 
 #[test]
 fn the_page_check_reads_tags_and_attributes() {
-    let page = "<!doctype html><a id=\"x\" href=\"/y\">t</a><button onclick=\"go()\">b</button>\
-                <p title=\"onclick=no\" hidden>p</p><link rel=\"stylesheet\" href=\"/s.css\">";
+    let names =
+        |tag: &str| -> Vec<String> { attributes(tag).into_iter().map(|(n, _)| n).collect() };
+    let page = "<!doctype html><a id=\"x\" href=\"/a>b\" onclick=\"go()\">t</a>\
+                <p title='on>no' hidden STYLE=color:red>p</p><link rel=stylesheet href='/s.css'>";
     let found = tags(page);
-    assert_eq!(found.len(), 4, "{found:?}");
-    assert_eq!(attribute_names(found[0]), ["id", "href"]);
-    assert_eq!(attribute_names(found[1]), ["onclick"]);
-    assert_eq!(attribute_names(found[2]), ["title", "hidden"]);
-    assert_eq!(attribute(found[3], "href").as_deref(), Some("/s.css"));
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert_eq!(names(found[0]), ["id", "href", "onclick"]);
+    assert_eq!(attribute(found[0], "href").as_deref(), Some("/a>b"));
+    assert_eq!(names(found[1]), ["title", "hidden", "style"]);
+    assert_eq!(attribute(found[1], "title").as_deref(), Some("on>no"));
+    assert_eq!(attribute(found[2], "rel").as_deref(), Some("stylesheet"));
+    assert_eq!(attribute(found[2], "href").as_deref(), Some("/s.css"));
     assert!(!admits_inline("default-src 'self'", "style-src", None));
     assert!(admits_inline(
         "default-src 'self'; style-src 'unsafe-inline'",
