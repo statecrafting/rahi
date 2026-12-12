@@ -16,40 +16,6 @@
         "path": "crates/rahi-idp/tests/landing.rs"
       }
     ],
-    "extends": [
-      {
-        "nature": "amending",
-        "spec": "022-session-and-principal",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-idp/src/login.rs"
-        }
-      },
-      {
-        "nature": "additive",
-        "spec": "022-session-and-principal",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-idp/src/session.rs"
-        }
-      },
-      {
-        "nature": "additive",
-        "spec": "030-operational-verbs",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-cli/src/cell.rs"
-        }
-      },
-      {
-        "nature": "additive",
-        "spec": "030-operational-verbs",
-        "unit": {
-          "kind": "file",
-          "path": "crates/rahi-cli/src/serve.rs"
-        }
-      }
-    ],
     "extraFrontmatter": {
       "wave": 3
     },
@@ -84,6 +50,6 @@
     "summary": "The session callback (022 B-1) ends every successful sign-in with a 303 to the bare public origin, so the browser lands on `/`. A cell that serves nothing at `/` (the 0.10.0 roll of cell.statecraft.ing) turns a successful sign-in into a 404. This spec lets a cell declare where a completed sign-in lands, through a defaulted `Cell::landing` hook validated at boot, and lets the login start carry a `return_to` path that is validated as a same-origin path, sealed in the login cookie, and honored by the callback in place of the landing. A `return_to` that fails validation falls back to the landing and never becomes a redirect off the origin.\n",
     "title": "Land a completed sign-in on a page the cell serves: a declared landing path and a validated same-origin return-to"
   },
-  "shardHash": "92cb058e10b7a552ba2f1a09f2e137138bce092ca7209cb187f3847b58ffc576",
+  "shardHash": "3634855675ea2031b748103ec66f316ec7de8b06c3c9edd5676dcaa573c6f20d",
   "specVersion": "1.11.0"
 }

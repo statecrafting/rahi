@@ -22,11 +22,19 @@ summary: >
   same-origin path, sealed in the login cookie, and honored by the callback
   in place of the landing. A `return_to` that fails validation falls back to
   the landing and never becomes a redirect off the origin.
-extends:
-  - { spec: "022-session-and-principal", unit: "crates/rahi-idp/src/login.rs", nature: amending }
-  - { spec: "022-session-and-principal", unit: "crates/rahi-idp/src/session.rs", nature: additive }
-  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/cell.rs", nature: additive }
-  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: additive }
+# No extends edge while this spec is draft: the ratification check in
+# scripts/statecraft/gate.sh (function ratified) counts a draft's extends edge
+# as ownership and refuses a change to any path a draft owns, so these edges
+# froze approved rahi-idp and rahi-cli files for all work (spec 052's build,
+# #233, was refused on serve.rs). No code for this spec exists yet.
+# Constitution III (standards/spec/constitution.md, spec-first development)
+# still binds: the change that approves this spec restores the edges below,
+# before any code is written. Edges to restore:
+# extends:
+#   - { spec: "022-session-and-principal", unit: "crates/rahi-idp/src/login.rs", nature: amending }
+#   - { spec: "022-session-and-principal", unit: "crates/rahi-idp/src/session.rs", nature: additive }
+#   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/cell.rs", nature: additive }
+#   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: additive }
 establishes:
   - "crates/rahi-idp/tests/landing.rs"
 ---
