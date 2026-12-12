@@ -6,7 +6,7 @@ kind: feature
 domain: identity
 created: "2026-12-07"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: critical
 wave: 3
 depends_on:
@@ -354,8 +354,9 @@ the registration the browser sends.
   answered `201` with assurance `passkey` and attestation
   `d0cd64e18867790ed1b744a5ab1bed8d2af3f430b1ec3b4018fdf410797aec20`.
   The record is section 7 of
-  `docs/acceptance/2026-12-12-rahi-0.10.0-roll.md`, statecraft PR #162
-  (pending merge at this entry). (b) The refusal: the V-2 test
+  `docs/acceptance/2026-12-12-rahi-0.10.0-roll.md`, statecraft PR #162,
+  squash commit `10d3269654ddde34e7abe16a2e21b16b649cbc77` on statecraft
+  main. (b) The refusal: the V-2 test
   `rahis_credential_read_is_the_passkey_source` in
   `crates/statecraft-platform/tests/human_act_routes.rs` (added in
   `0f08e7b`, #148; unchanged on statecraft main `2996c92`) runs over the
@@ -365,6 +366,7 @@ the registration the browser sends.
   rauthy no longer lists the same way (B-4). It runs in the platform's CI
   on every PR. It was not run live on the cell, which would need a second
   person's passkey; AC-3 names the suite, so the suite is the evidence.
+  With both halves recorded, `implementation` flips to `complete`.
 
 ## Verification
 
