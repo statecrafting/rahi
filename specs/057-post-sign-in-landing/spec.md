@@ -83,22 +83,38 @@ only as a path on this origin, and it rides inside the sealed login cookie
   `LoginState` and sealed in the login cookie with the rest of the login
   (022 B-1). When it is absent or fails B-4, `LoginState` carries none and
   the login proceeds unchanged; a failed value never refuses the login.
-- **B-4 (same-origin path).** A value is a same-origin path when all of
-  these hold: it is at most 2048 bytes; it begins with exactly one `/`
-  (not `//`, not `/\`); it contains no `\`, no ASCII control character,
-  and no whitespace; it parses as a relative reference with no scheme and
-  no authority; its path, after percent-decoding, does not begin with `//`
-  or `/\` and has no `.` or `..` segment; and that decoded path, taken
-  without its query and fragment, is neither `/session` nor `/auth` and
-  does not begin with `/session/` or `/auth/`. The last rule keeps the
-  browser out of the session routes (a loop through the login) and out of
-  rauthy's raw prefix, whether the value names the prefix bare, with a
-  trailing slash, with a query, percent-encoded, or behind a dot segment
-  a browser would remove. A query and a fragment are otherwise allowed. One function in
+- **B-4 (same-origin path).** The value judged is the `return_to`
+  parameter as the query string delivers it, after the one
+  form-urlencoded decoding every query parameter undergoes; call that the
+  raw form. The check decodes the raw form's percent-escapes exactly once
+  into a decoded form, used only to judge and never to answer, and never
+  decodes a second time. A value is a same-origin path when all of these
+  hold:
+  - the raw form is at most 2048 bytes and begins with exactly one `/`;
+  - every `%` in the raw form starts a well-formed escape (`%` and two hex
+    digits), or the value is refused;
+  - neither form contains a control character (C0 `0x00` to `0x1F`, or
+    `0x7F`), whitespace, or `\`, so `%0D`, `%0A`, `%00`, and `%09` are
+    refused as surely as the bytes themselves;
+  - neither form begins with `//` or `/\`;
+  - the raw form parses as a relative reference with no scheme and no
+    authority;
+  - the decoded path has no `.` or `..` segment;
+  - the decoded path, taken without its query and fragment, is neither
+    `/session` nor `/auth` and does not begin with `/session/` or
+    `/auth/`. This keeps the browser out of the session routes (a loop
+    through the login) and out of rauthy's raw prefix, whether the value
+    names the prefix bare, with a trailing slash, with a query,
+    percent-encoded, or behind a dot segment a browser would remove.
+
+  A query and a fragment are otherwise allowed. One function in
   `rahi-idp` decides this for both B-2 and B-3.
 - **B-5 (callback target).** On success the callback MUST answer 303 to
   the origin joined with the sealed return-to when the login cookie holds
-  one, otherwise with the landing. The target is never read from the
+  one, otherwise with the landing. The value sealed is the raw form that
+  passed B-4, byte for byte, still percent-encoded; `Location` is the
+  origin concatenated with exactly those bytes, and no decoded form is
+  ever sealed or written to a header. The target is never read from the
   callback's query or from any header. The callback's failure answers
   (022 B-1) are unchanged.
 - **B-6 (cookies in flight).** A login cookie sealed before this spec,
@@ -108,12 +124,16 @@ only as a path on this origin, and it rides inside the sealed login cookie
 ## 4. Functional requirements
 
 - **FR-001.** The same-origin check is a pure function over a `&str` with
-  no I/O, unit tested with at least: `/`, `/app/`, `/app?x=1#y` accepted;
-  `//evil.example`, `/\evil.example`, `/%2F%2Fevil.example`,
-  `https://evil.example/`, `evil`, `""`, a value with a space, a value with
-  a control character, `/session`, `/session?x=1`, `/session/login`,
+  no I/O, unit tested with at least these accepted: `/`, `/app/`,
+  `/app?x=1#y`, and `/app/%250D%250A`, which decodes once to the inert text
+  `/app/%0D%0A` and is answered unchanged as `<origin>/app/%250D%250A`;
+  and these refused: `//evil.example`, `/\evil.example`,
+  `/%2F%2Fevil.example`, `/%5Cevil.example`, `https://evil.example/`,
+  `evil`, `""`, a value with a space, a value with a control character,
+  `/app%0D%0A`, `/app%0d%0aSet-Cookie:x=1`, `/app%00`, `/app%09`,
+  `/app%zz`, `/app%4`, `/session`, `/session?x=1`, `/session/login`,
   `/auth`, `/auth/v1/`, `/%73ession/login`, `/./session/login`,
-  `/app/../auth`, and a 2049-byte path refused.
+  `/app/../auth`, and a 2049-byte path.
 - **FR-002.** `Sessions` exposes the landing through a builder in the
   style of `with_login_ttl`, returning `Result` so B-2's refusal is typed.
 - **FR-003.** `LoginState`'s return-to field deserializes as absent when
@@ -174,7 +194,11 @@ only as a path on this origin, and it rides inside the sealed login cookie
   sealed login cookie, not in the OAuth `state` parameter and not in a
   second cookie. The login cookie is already sealed under the session key
   and cleared on every callback outcome (022 B-1), so the value inherits
-  its integrity and lifetime with no new secret and no new cookie.
+  its integrity and lifetime with no new secret and no new cookie. What is
+  sealed is the validated raw form, byte for byte (B-5): decoding is a
+  judging step only, so the bytes that reach `Location` are the bytes B-4
+  approved, and an escape that decodes to a control character can never
+  reach a header.
 
 ## Verification
 
