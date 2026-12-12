@@ -1,0 +1,181 @@
+---
+id: "056-age-post-quantum-backup-key"
+title: "Move backups to age 0.13 with a post-quantum backup key only: no classic recipient is sealed to or accepted"
+status: draft
+kind: kernel
+domain: ops
+created: "2026-12-11"
+authors: ["Bartek Kus"]
+implementation: pending
+risk: critical
+wave: 3
+depends_on:
+  - "010-workspace-and-core-types"
+  - "030-operational-verbs"
+  - "031-single-container-packaging"
+summary: >
+  age 0.13 deprecates the X25519 recipient, puts it behind new `legacy` and
+  `legacy-decrypt` features (rahi builds age with default features off, so
+  the Dependabot bump in PR 219 fails to compile with seven errors), and adds
+  the hybrid post-quantum `age::pq` recipient. rahi seals every backup to
+  the X25519 identity in `keys/backup.key` (030 D-4). No deployment written
+  by a 0.10.x release needs to be carried forward, so this spec takes the
+  future-proof path: rahi-ops moves to age 0.13 with neither legacy feature,
+  `backup.key` is a post-quantum identity, every backup seals to its
+  post-quantum recipient, and an X25519 key or an X25519-sealed archive is
+  refused with a message that names the cause. It also removes the advisory
+  ignores 010 D-8 and D-9 hold for age 0.12's dependency tree.
+extends:
+  - { spec: "010-workspace-and-core-types", unit: { kind: section, file: "Cargo.toml", anchor: "workspace.dependencies" }, nature: amending }
+  - { spec: "010-workspace-and-core-types", unit: "deny.toml", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/Cargo.toml", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/lib.rs", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/archive.rs", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/restore.rs", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/preflight.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/tests/backup.rs", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/tests/restore.rs", nature: amending }
+  - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/keys.rs", nature: amending }
+establishes:
+  - "crates/rahi-ops/tests/backup_key_pq.rs"
+---
+
+# 056: Move backups to age 0.13 with a post-quantum backup key only
+
+## 1. Purpose
+
+Constitution invariant: backup is one artifact with its keys, and restore is
+the consumer's recovery path. Spec 030 seals that artifact with age, to the
+X25519 identity in `keys/backup.key` (030 D-4), with `age` pinned at 0.12
+and `default-features = false`.
+
+age 0.13.0 (2026-12-01) changes three things rahi depends on:
+
+- `age::x25519` is gated behind the new `legacy-decrypt` feature, and
+  X25519 encryption (`Identity::generate`, the `Recipient` impl and
+  `FromStr`) behind `legacy`. Both are default features, which rahi turns
+  off, so the Dependabot bump (PR 219) fails to compile with seven errors
+  in rahi-ops.
+- X25519 encryption is deprecated, and upstream says both legacy features
+  will be off by default in a future release. `age::pq` (ML-KEM-768 plus
+  X25519, hybrid) is the native recipient upstream now recommends, and it
+  needs no feature.
+- The dependency tree moves to `x25519-dalek 3` (`curve25519-dalek 5`) and
+  `p256 0.14`, the versions 010 D-8 (RUSTSEC-2026-0387) and D-9
+  (RUSTSEC-2026-0620, its 4.x half) wait for before removing their
+  `deny.toml` ignores.
+
+No deployment or archive written by a 0.10.x release has to survive this
+change (D-1). The spec therefore puts rahi on the recipient upstream is
+moving to, with no deprecated API in the build and nothing that a later age
+release turning the legacy features off could break.
+
+## 2. Territory
+
+The workspace dependency entry for `age` and the rahi-ops manifest's use of
+it; the backup key type and its parse and mint functions in
+`crates/rahi-ops/src/lib.rs`; `archive::seal` and `archive::open`; the
+identity read in `restore.rs`; first boot's minting of `backup.key` in
+`keys.rs`; one preflight check; the two `deny.toml` ignores 010 D-8 and D-9
+hold for age 0.12. It establishes one test file.
+
+## 3. Behavior
+
+- **B-1 (age 0.13, no legacy features).** The workspace pins `age` at
+  `0.13` with `default-features = false` and enables neither `legacy` nor
+  `legacy-decrypt`. rahi uses no deprecated age item and allows the
+  `deprecated` lint nowhere.
+- **B-2 (the backup key file).** `keys/backup.key` holds exactly one age
+  post-quantum identity (`AGE-SECRET-KEY-PQ-1...`). The key file's name,
+  mode, and place in the key set are unchanged from 030 D-4; its content
+  kind is what this spec changes.
+- **B-3 (first boot mints post-quantum).** First boot (031 B-2) mints the
+  post-quantum identity into `backup.key`.
+- **B-4 (backup seals post-quantum).** `backup` seals each archive to the
+  post-quantum recipient derived from `backup.key`. The archive format other
+  than the age header's stanza is unchanged.
+- **B-5 (restore opens post-quantum).** `restore` opens an archive sealed to
+  a post-quantum recipient given the matching identity through `--key` or
+  the key set. A non-matching post-quantum key is refused as today
+  (`Error::Unauthorized`), before anything is written.
+- **B-6 (classic keys and archives are refused, by name).** A `backup.key`
+  or `--key` file holding an X25519 identity (`AGE-SECRET-KEY-1...`) is
+  refused with `Error::Config` whose message says the key is a classic age
+  X25519 key, which this release does not accept, and that the key set
+  predates spec 056. An archive whose header carries only an `X25519`
+  stanza is refused before anything is written, with a message naming the
+  same cause, not reported as a key mismatch or as damage. `preflight`
+  fails its key check on an X25519 `backup.key` with the same message.
+- **B-7 (advisory ignores end).** `deny.toml` drops the RUSTSEC-2026-0387
+  ignore (010 D-8) and the 4.x half of the RUSTSEC-2026-0620 ignore (010
+  D-9) when `cargo deny check` passes without them on the age 0.13 tree. If
+  either advisory still matches a crate in the tree, its ignore stays with a
+  dated decision in this spec naming the crate that still pulls it.
+
+## 4. Functional requirements
+
+- **FR-001.** `KeySet::backup_identity` returns an `age::pq::Identity` and
+  `KeySet::backup_recipient` an `age::pq::Recipient`. `archive::seal` and
+  `archive::open` take them through age's `Recipient` and `Identity`
+  traits, so a later recipient kind changes the key type and not the
+  archive code.
+- **FR-002.** `parse_backup_identity` accepts a post-quantum identity and
+  distinguishes the X25519 prefix from other parse failures, so B-6's
+  message is exact. It recognises the classic prefix by its text, without
+  the `legacy-decrypt` feature.
+- **FR-003.** `generate_backup_identity()` returns a serialised
+  post-quantum identity.
+- **FR-004.** Tests cover: a backup and restore round trip with a
+  post-quantum key set; refusal of a non-matching post-quantum key; refusal
+  of an X25519 `backup.key` at backup, restore, and preflight with B-6's
+  message; refusal of an archive whose header carries only an `X25519`
+  stanza (built in the test from the header bytes, with no legacy feature);
+  first boot minting a post-quantum `backup.key`.
+
+## 5. Acceptance criteria
+
+- **AC-1.** `cargo test -p rahi-ops --locked` and `cargo test -p rahi-cli
+  --locked` pass with `age` at 0.13.
+- **AC-2.** `cargo test -p rahi-ops --locked --test backup_key_pq` passes
+  (FR-004).
+- **AC-3.** `cargo clippy --workspace --all-targets --locked -- -D
+  warnings` passes; `cargo tree -e features -p rahi-ops` shows neither
+  `age/legacy` nor `age/legacy-decrypt`; no source file in the workspace
+  contains `allow(deprecated)` for an age item.
+- **AC-4.** `cargo deny check` passes, and `deny.toml` carries no ignore
+  for RUSTSEC-2026-0387 or the 4.x half of RUSTSEC-2026-0620 unless a
+  dated decision in this spec names the crate still pulling it (B-7).
+
+## 6. Out of scope
+
+- Restoring an archive, or adopting a key set, written by a 0.10.x release
+  (D-1).
+- Passphrase (`scrypt`), SSH, tag, and plugin recipients.
+- The archive layout and manifest (030, 036).
+
+## 7. Resolved decisions
+
+- **D-1 (2026-12-11, owner decision).** No deployment or archive written by
+  a 0.10.x release needs to be carried forward ("this is a fresh build, do
+  what is future proof"). rahi therefore builds age with neither legacy
+  feature, accepts only post-quantum backup keys, and refuses classic keys
+  and archives by name (B-6). Alternatives rejected: (a) keeping existing
+  X25519 key sets sealing through `legacy`, which depends on a deprecated
+  API upstream will turn off by default; (b) `legacy-decrypt` alone, so
+  0.10.x archives still restore, which keeps a deprecated, soon
+  default-off feature in the build for archives nobody needs; (c) staying
+  on age 0.12, which leaves the 010 D-8 and D-9 advisory ignores with no
+  exit. 030 D-4's "one age X25519 identity" is superseded for `backup.key`
+  by B-2; 030's text is left as written, and this decision is the record.
+
+## Verification
+
+```verify:cli
+cargo test -p rahi-ops --locked
+cargo test -p rahi-ops --locked --test backup_key_pq
+cargo test -p rahi-cli --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo deny check
+sh -c '! cargo tree -e features -p rahi-ops --locked | grep -qE "age feature \"legacy(-decrypt)?\""'
+sh -c '! grep -rn "allow(deprecated)" crates apps --include=*.rs'
+```
