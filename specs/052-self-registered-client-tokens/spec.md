@@ -36,6 +36,10 @@ extends:
   - { spec: "025-api-tokens-and-resource-server", unit: "crates/rahi-idp/src/bearer.rs", nature: amending }
   - { spec: "025-api-tokens-and-resource-server", unit: "crates/rahi-idp/src/resource.rs", nature: amending }
   - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/rauthy_env.rs", nature: additive }
+  - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/supervise.rs", nature: additive }
+  - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/first_boot.rs", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/lib.rs", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: additive }
 references:
   - { unit: { kind: file, path: "docker/Dockerfile" }, role: context }
 ---
@@ -270,6 +274,75 @@ is 051.
   the units the build may touch into `extends` edges (`bearer.rs` and
   `resource.rs` `amending`, since D-3's fallback and D-4 change 025 B-3;
   the rest `additive`).
+- **D-6 (2026-12-12, build session; where B-1's registration token comes
+  from).** B-1 says `token` enables registration "with the registration
+  token from the key set", and the key set holds none: spec 031's
+  `keys::generate` mints no such file, first boot is the only place a key is
+  minted, a key set mounted as a read-only Secret (032 B-2) can never gain
+  one, and every volume that exists today predates this spec. The token is
+  therefore derived from the key set instead of stored in it:
+  HMAC-SHA-256 over the label `rahi dynamic client registration token v1`,
+  keyed with the rauthy API key's secret from `keys/rauthy.json`, as
+  unpadded URL-safe base64 (`RauthySecrets::registration_token`). Every
+  replica, a restored volume, and an old key set derive the same value with
+  nothing written, and the token does not reveal the secret under it.
+  Rejected: a new key file minted at first boot, which leaves `token`, the
+  default, unusable on every existing volume and on every read-only key
+  mount. Rejected: minting the file when it is absent at a later start,
+  which makes a second place keys are minted and still fails read-only.
+  What this leaves open: no verb prints the derived token, so an operator
+  who wants to hand it to a client has no supported way to read it yet.
+  That surface is a new verb or a line of an existing one, which this spec
+  does not name; it is recorded in the Status note for the owner.
+- **D-7 (2026-12-12, build session; which scopes B-4 means).** B-4 names
+  "the scopes the manifest declares for bearer routes (the set 025 B-2
+  advertises as `scopes_supported`)" as one set, and they are two. The
+  manifest declares scopes in exactly one place, `auth.native_clients[]
+  .scopes` (038 B-2, each held to a scope a bearer route requires). The set
+  025 B-2 advertises is published by the scope gates as the routes are
+  built, inside `serve`, after the supervisor has already started rauthy,
+  and `dynamic_clients.allowed_scopes` is read once at rauthy's start and
+  copied onto each client as it registers. The build takes the manifest's
+  set: `openid` plus the union of the declared native clients' scopes. It is
+  known before rauthy starts, it is the ceiling the manifest declares, and
+  it is the narrower of the two, so a client nobody has seen is never
+  granted a scope no declaration names. B-4's catalog requirement then
+  holds with no new code: those are the scopes 038's native client
+  provisioning already creates in rauthy's catalog at every start. Rejected:
+  the published union, which would need the routes built before rauthy is
+  spawned (a reordering of `supervise` and `serve` outside this territory)
+  or a restart of rauthy after `serve` composes. Consequence, recorded for
+  the owner: a cell whose bearer routes require scopes that no native
+  client declares (aicortex today) grants a self-registered client `openid`
+  alone until its manifest declares them; a manifest field for that, apart
+  from a native client, would be a spec of its own. `default_scopes` is
+  pinned to `openid`, rauthy's own default, so nothing the manifest names is
+  granted unasked.
+- **D-8 (2026-12-12, build session; where the settings are applied).**
+  Section 2 puts the settings in "the rauthy environment" without saying
+  which of its two forms. The template (`rauthy.env.template`) is rendered
+  once per volume and never again (031 B-2), so a key added to it reaches no
+  existing deployment and cannot follow a manifest or a
+  `RAHI_IDP_REGISTRATION` that changes with a deploy. The settings are
+  therefore derived at every start by `rauthy_env::dynamic_clients` (which
+  calls `Registration::rauthy_env`, as section 2 says) and applied to the
+  rauthy child by `supervise::apply_dynamic_clients`, the way 038 D-11
+  applies the device grant's refresh lifetime. The supervisor clears every
+  variable of the family from the child before setting the derived ones, so
+  a line added to the rendered file cannot enable the endpoint, drop its
+  token, or allow a second resource. A standalone Rauthy (044) has no
+  supervisor, so `first-boot --export` writes the same settings into its
+  Secret; `first_boot::export_with` and `rauthy_env::standalone_env` take
+  the manifest for that. `serve` reads the same setting for the metadata
+  (`Resource::with_registration`), which until now always advertised the
+  default. Under `off` only the switch is set: with rauthy's allow-list
+  empty, no dynamic client can name a resource. rauthy's registration rate
+  limit (`DYN_CLIENT_RATE_LIMIT_REG`, one registration per address per hour,
+  applied only when no token is required) is left at its default. Rejected:
+  template placeholders, for the reason above. A consequence for upgrades:
+  a cell left at the default `token` starts serving rauthy's registration
+  endpoint, gated by D-6's token, where its rauthy answered `404` before;
+  that is what 025 B-7 always said the default was.
 
 ## Verification
 

@@ -123,19 +123,13 @@ async fn dispatch<C: Cell>(verb: Verb, env: &dyn EnvReader) -> Result<i32> {
             // Spec 044: a remote-identity cell also gets Rauthy's own
             // environment, from the same key set.
             let standalone = if RauthyMode::from_env(env)? == RauthyMode::Remote {
-                Some(
-                    rahi_kernel::Manifest::parse(C::manifest())?
-                        .app
-                        .name
-                        .as_str()
-                        .to_owned(),
-                )
+                Some(rahi_kernel::Manifest::parse(C::manifest())?)
             } else {
                 None
             };
             print!(
                 "{}",
-                rahi_ops::first_boot::export_with(env, standalone.as_deref())?
+                rahi_ops::first_boot::export_with(env, standalone.as_ref())?
             );
             Ok(0)
         }
@@ -205,6 +199,13 @@ async fn supervise<C: Cell>(env: &dyn EnvReader) -> Result<i32> {
     // number of hours in its own configuration rather than as a client
     // field, so the manifest's value is applied to the child at every start.
     sup::apply_device_grant_lifetime(&mut rauthy, &manifest);
+    // Spec 052 B-1 to B-4: whether a client may register itself, and what
+    // one that did can obtain, derived from `RAHI_IDP_REGISTRATION` and the
+    // manifest and applied to the child at every start.
+    sup::apply_dynamic_clients(
+        &mut rauthy,
+        &rahi_ops::rauthy_env::dynamic_clients(&config, env, &manifest, &keys.rauthy_secrets()?)?,
+    );
     let api = rahi_ops::rauthy_api::RauthyApi::new(
         rahi_idp::back_channel::base(&config),
         keys.admin_token()?,

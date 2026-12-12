@@ -190,14 +190,18 @@ pub fn export(env: &dyn EnvReader) -> Result<String> {
     export_with(env, None)
 }
 
-/// [`export`], and for a cell named `standalone_app` whose Rauthy is its own
-/// StatefulSet (spec 044), Rauthy's environment as a second Secret rendered
-/// from the same key set.
+/// [`export`], and for a cell with the manifest `standalone` whose Rauthy is
+/// its own StatefulSet (spec 044), Rauthy's environment as a second Secret
+/// rendered from the same key set. The manifest is what that environment's
+/// dynamic client settings are derived from (spec 052 B-4).
 ///
 /// # Errors
 ///
 /// As [`export`], and as [`rauthy_env::standalone_secret`].
-pub fn export_with(env: &dyn EnvReader, standalone_app: Option<&str>) -> Result<String> {
+pub fn export_with(
+    env: &dyn EnvReader,
+    standalone: Option<&rahi_kernel::Manifest>,
+) -> Result<String> {
     use base64::Engine as _;
     let config = Config::from_env(env)?;
     let dir = tempfile::tempdir().map_err(|err| {
@@ -224,12 +228,12 @@ pub fn export_with(env: &dyn EnvReader, standalone_app: Option<&str>) -> Result<
             base64::engine::general_purpose::STANDARD.encode(bytes)
         ));
     }
-    if let Some(app_name) = standalone_app {
+    if let Some(manifest) = standalone {
         out.push_str("---\n");
         out.push_str(&rauthy_env::standalone_secret(
             &config,
             &keys.rauthy_secrets()?,
-            app_name,
+            manifest,
             env,
         )?);
     }
