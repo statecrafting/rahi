@@ -769,12 +769,15 @@ async fn assert_page_runs_under_the_edge_policy(client: &rahi_harness::Client, p
         policies.extend(value.split(',').map(|p| p.trim().to_owned()));
     }
     assert!(!policies.is_empty(), "GET {path}: the edge sent no policy");
-    assert!(
-        policies
-            .iter()
-            .any(|p| !admits_inline(p, "style-src", None) && !admits_inline(p, "script-src", None)),
-        "GET {path}: no policy refuses inline code, so this check would prove nothing: {policies:?}"
-    );
+    // Several policies all apply, so the combined policy refuses an inline
+    // kind when any one of them refuses it.
+    for kind in ["style-src", "script-src"] {
+        assert!(
+            policies.iter().any(|p| !admits_inline(p, kind, None)),
+            "GET {path}: no policy refuses inline {kind}, so this check would prove nothing: \
+             {policies:?}"
+        );
+    }
     let page = answer.text().await.unwrap();
     policies.extend(meta_policies(&page));
 
