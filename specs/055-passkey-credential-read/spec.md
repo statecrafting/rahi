@@ -341,6 +341,30 @@ the registration the browser sends.
   suite needs a cell on a release that carries this spec, so it can only
   run after that release. It flips to `complete` when the platform records
   AC-3.
+- **2026-12-12 (maintenance session; AC-3 recorded by the platform).**
+  Both halves of AC-3 are recorded in statecrafting/statecraft.
+  (a) The live granting act: on 2026-12-12 the cell
+  `https://cell.statecraft.ing`, running
+  `ghcr.io/statecrafting/statecraft-platform@sha256:3546e7a6db73ac7ba1be0eb8ec76976cc449f6a10a89572fa3b289adcca463f7`
+  (statecraft source `bcc15a6`, rahi `=0.10.0`, the first release carrying
+  this spec), read the owner's passkey through
+  `rahi_idp::PasskeyCredentials`. A `role.grant` act answered `201` in
+  mode `passkey` at `POST /api/acts`. After one browser WebAuthn
+  assertion, `POST /api/acts/6f0c2a6634ec1d549734e71348b862771968a6bfe795584a90b101276dc80d71/assertion`
+  answered `201` with assurance `passkey` and attestation
+  `d0cd64e18867790ed1b744a5ab1bed8d2af3f430b1ec3b4018fdf410797aec20`.
+  The record is section 7 of
+  `docs/acceptance/2026-12-12-rahi-0.10.0-roll.md`, statecraft PR #162
+  (pending merge at this entry). (b) The refusal: the V-2 test
+  `rahis_credential_read_is_the_passkey_source` in
+  `crates/statecraft-platform/tests/human_act_routes.rs` (added in
+  `0f08e7b`, #148; unchanged on statecraft main `2996c92`) runs over the
+  real `PasskeyCredentials` and a stand-in for rauthy's list route. It
+  refuses an act by one sub confirmed with another sub's credential
+  `credential-unknown` at the assertion route, and refuses a passkey
+  rauthy no longer lists the same way (B-4). It runs in the platform's CI
+  on every PR. It was not run live on the cell, which would need a second
+  person's passkey; AC-3 names the suite, so the suite is the evidence.
 
 ## Verification
 
