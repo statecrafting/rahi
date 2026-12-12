@@ -31,6 +31,7 @@ summary: >
   relaxing the audience check.
 establishes:
   - "crates/rahi-idp/tests/self_registered.rs"
+  - "crates/rahi-ops/tests/preflight_registration.rs"
 extends:
   - { spec: "025-api-tokens-and-resource-server", unit: "crates/rahi-idp/src/registration.rs", nature: additive }
   - { spec: "025-api-tokens-and-resource-server", unit: "crates/rahi-idp/src/bearer.rs", nature: amending }
@@ -40,6 +41,8 @@ extends:
   - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/first_boot.rs", nature: amending }
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/lib.rs", nature: amending }
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/preflight.rs", nature: additive }
+  - { spec: "049-cell-preflight-checks", unit: "crates/rahi-cli/tests/preflight_app.rs", nature: additive }
 references:
   - { unit: { kind: file, path: "docker/Dockerfile" }, role: context }
 ---
@@ -343,6 +346,31 @@ is 051.
   a cell left at the default `token` starts serving rauthy's registration
   endpoint, gated by D-6's token, where its rauthy answered `404` before;
   that is what 025 B-7 always said the default was.
+- **D-9 (2026-12-12, build session; what FR-002's check reads).** FR-002
+  names two misconfigurations and says the rauthy version is "read from the
+  pinned version" without saying which reading. `preflight` gains one check,
+  `registration`, reported after `tokens`, that holds three things to one
+  another: the setting the metadata advertises (`RAHI_IDP_REGISTRATION`),
+  the environment the supervisor derives for rauthy
+  (`rauthy_env::dynamic_clients`, D-8), and the rauthy that answers on the
+  loopback (its discovery document's `registration_endpoint`, which rauthy
+  `v0.38.2` publishes exactly when `dynamic_clients.enable` is set,
+  `src/data/src/entity/well_known.rs` line 112, and its `/auth/v1/version`,
+  `src/api/src/generic.rs` line 620). The version is read twice: from the
+  image the packaged build declares (`RAHI_RAUTHY_IMAGE`, the tag of the
+  reference 040's binding already reads), and from the rauthy that answers,
+  because a standalone Rauthy (044) may run another image than the one the
+  cell was built with. Either below `0.37.0`, or unreadable, fails while
+  registration is advertised. Every disagreement fails in both directions:
+  an endpoint advertised and not served, and one served and not advertised
+  (a door nobody decided to open). A cell under `RAHI_RAUTHY_MODE=none`
+  mounts no identity and passes; a volume whose key set does not check, or
+  whose rauthy key file does not read while rauthy does not answer, skips
+  the check after a misspelled setting has had its chance to fail. 049's
+  process fixture counted twelve chassis lines by literal; it now counts
+  `preflight::CHECKS`, which is the only change to it. Rejected: reading the
+  pinned version from `docker/Dockerfile` at test time only, which says
+  nothing about the deployment `preflight` is run against.
 
 ## Verification
 
