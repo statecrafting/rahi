@@ -1,0 +1,126 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2026-12-12",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "010-workspace-and-core-types",
+      "015-kernel-manifest-and-adjudication"
+    ],
+    "domain": "kernel",
+    "establishes": [
+      {
+        "kind": "file",
+        "path": "crates/rahi-kernel/src/connect.rs"
+      },
+      {
+        "kind": "file",
+        "path": "crates/rahi-kernel/tests/connect.rs"
+      }
+    ],
+    "extends": [
+      {
+        "nature": "amending",
+        "spec": "015-kernel-manifest-and-adjudication",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-kernel/src/capability.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "015-kernel-manifest-and-adjudication",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-kernel/src/manifest.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "015-kernel-manifest-and-adjudication",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-kernel/src/adjudicate.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "015-kernel-manifest-and-adjudication",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-kernel/src/facade.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "015-kernel-manifest-and-adjudication",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-kernel/src/lib.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "015-kernel-manifest-and-adjudication",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-kernel/Cargo.toml"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "010-workspace-and-core-types",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-types/src/version.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "010-workspace-and-core-types",
+        "unit": {
+          "anchor": "workspace.dependencies",
+          "file": "Cargo.toml",
+          "kind": "section"
+        }
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "059-governed-tls-connect",
+    "implementation": "pending",
+    "kind": "kernel",
+    "risk": "critical",
+    "sectionDigests": {
+      "059-govern-a-non-http-outbound-connection": "abe069a2c4c5c59356a7a8728eb509a8925e2e1827e4d075823230beb4dbbffa",
+      "1-purpose": "cc67dad1151551c69eaf16fc333e7361a40a6628f7e161bd940d7d1738a0fba6",
+      "2-territory": "e91a16a2c435095f363305271ab9049581bc62e978514695e1fac3b991194951",
+      "3-behavior": "fae0c56e835355b67cefaf01362063d8f51194715be80b0e33df5895135809f7",
+      "4-functional-requirements": "337d0677ef1e13056a16fcf82875c873407e87ae42d00765871eb4b01d3b7a14",
+      "5-acceptance-criteria": "b47688dcd75e9228f79a6eabe25a075b87718c5c23197cfe8e3670447ad6ab86",
+      "6-out-of-scope": "fad9e23abc93e30a2278785e45f2f27b2fa61105ae2b525be33a97400546e654",
+      "7-resolved-decisions": "1cabc74da5ac905d52b2c638a0629e9ea1b8e0c513e644d97342fb45bd0a3f01",
+      "verification": "b1c4e1d04925a0d360446c1bfdbbb90caa1979e8ff120d1910a3be427978b359"
+    },
+    "sectionHeadings": [
+      "059: Govern a non-HTTP outbound connection",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "4. Functional requirements",
+      "5. Acceptance criteria",
+      "6. Out of scope",
+      "7. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/059-governed-tls-connect/spec.md",
+    "status": "draft",
+    "summary": "The kernel governs egress with one kind, `http.egress`: it admits a host and hands back a `Permit`, and the caller opens the connection with its own client (015 B-5, `Governed<Egress>::permit`). That fits HTTP, whose client the app already carries, and says nothing about a port, a protocol, or where the name resolved. A consumer that needs a raw TLS socket (aicortex 067, mail over IMAPS) has no governed path: spending an HTTP permit on a socket makes the manifest say less than the cell does. This spec adds a second egress kind, `net.connect`, in the same policy model as `http.egress`: the same `resources.egress` host patterns, the same matcher, the same adjudication and denial record. Its grants must also fix a port and a protocol label. The facade performs the connection itself. It admits the request before any socket opens, resolves the name once, refuses loopback, link-local and other special-purpose addresses (and private ranges unless the grant opts in), and connects to the pinned address. It completes TLS with the declared host as the verified name and returns the stream. Plaintext and STARTTLS are not offered.\n",
+    "title": "Govern a non-HTTP outbound connection: a net.connect capability that declares host, port and protocol, admits before connecting, pins the resolved address, and hands back a verified TLS stream"
+  },
+  "shardHash": "6230d7384e7bd7dbadbe788119bcbb175930585b1f5ed4be519cf860785eb8d3",
+  "specVersion": "1.11.0"
+}
