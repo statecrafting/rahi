@@ -1,0 +1,111 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2026-12-12",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "030-operational-verbs",
+      "031-single-container-packaging",
+      "037-identity-recovery-and-live-proof"
+    ],
+    "domain": "ops",
+    "establishes": [
+      {
+        "kind": "file",
+        "path": "crates/rahi-ops/src/operator_key.rs"
+      },
+      {
+        "kind": "file",
+        "path": "crates/rahi-ops/tests/operator_key.rs"
+      }
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/lib.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/src/verbs.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/src/main.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "031-single-container-packaging",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/rauthy_env.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "031-single-container-packaging",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/supervise.rs"
+        }
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "058-operator-rauthy-key",
+    "implementation": "pending",
+    "kind": "kernel",
+    "references": [
+      {
+        "role": "context",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/rauthy_session.rs"
+        }
+      }
+    ],
+    "risk": "critical",
+    "sectionDigests": {
+      "058-a-narrowly-scoped-operator-key-for-rauthy-s-blacklist-and-users": "ea3925867b3bca07a77a2670e6fee4f29500cffbf698282c0af9780f02ded977",
+      "1-purpose": "b2194237172afc00a6b07097a0fb3b16a3bae02881e478729e7aab99d8a242d0",
+      "2-territory": "6819b6521268cfa87ec6043e53e089babf3181b053141951d2c491f84fc86e59",
+      "3-behavior": "307160d0543fe273d51a208cc1684a62bb2659193060b977962e9d9aad3e9cb4",
+      "4-functional-requirements": "9e9705be33c69f6a2ceaaebb64781acc96ed0c981d5c13096ee37061155b3da6",
+      "5-acceptance-criteria": "7dc24f59265d7d27eea08d2cdb2ea0b2fbf4a769389d3d870ec1e0ef5cb3d911",
+      "6-out-of-scope": "a020704588ebe0e0f4526abc4b6cc00620125f443178488b0972e80b0e070778",
+      "7-resolved-decisions": "d5a2d4abd0c46a046626168991c7277948a5b958811507b61e28ebfee5b17cde",
+      "verification": "39a19e017c5f865d16c3f0bd9e7775de393464cc3569b6a5b35d0683a0fa7ac2"
+    },
+    "sectionHeadings": [
+      "058: A narrowly scoped operator key for rauthy's blacklist and users",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "4. Functional requirements",
+      "5. Acceptance criteria",
+      "6. Out of scope",
+      "7. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/058-operator-rauthy-key/spec.md",
+    "status": "draft",
+    "summary": "The one rauthy API key a cell custodies (031 B-2, `ADMIN_KEY_NAME`) holds exactly what the chassis presents it for (031 D-8): clients, the client secret, user creation, roles, scopes, and session deletion. It cannot read or lift rauthy's IP blacklist and cannot delete a user, so an operator whose address rauthy blocked (a block survives a restart) or who needs a temporary user gone has no supported path. This spec keeps the app key as it is and adds a second key, `rahi-operator`, holding only `Blacklist` read and delete and `Users` read and delete, minted through the passkey-only backup admin's session (037 B-1) the way 043 D-24 already re-applies the app key's access, custodied in the key set, never loaded by `serve`, and presented only by three operator verbs: list the blocked addresses, lift one block, delete one user.\n",
+    "title": "Give the operator a second, narrowly scoped rauthy API key to lift an IP block and remove a user, and the verbs that use it"
+  },
+  "shardHash": "6fae456d7d01e32a7d6d65d1780d255048266cde007973560e4a6a09726f2d75",
+  "specVersion": "1.11.0"
+}
