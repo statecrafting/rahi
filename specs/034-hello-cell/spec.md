@@ -21,6 +21,7 @@ establishes:
   - "apps/hello-cell/src/migrations.rs"
   - "apps/hello-cell/web/index.html"
   - "apps/hello-cell/web/app.js"
+  - "apps/hello-cell/web/style.css"
   - "apps/hello-cell/tests/e2e.rs"
   - "apps/hello-cell/tests/verify.rs"
   - "apps/hello-cell/README.md"
@@ -225,6 +226,25 @@ own manifests, migrations, and routes in their own repositories.
   the reference app teach a form no axum handler uses. Alternative
   rejected: a workspace-wide allow, which would hide the finding in
   library code where an error type's size is a real cost.
+- **D-12 (2026-12-12, maintenance session; the page under the edge's own
+  policy).** A headless Chrome 158 load of the published 0.10.2 image
+  (recorded in spec 054's Status, 2026-12-12) found the page's one inline
+  `<style>` refused by the edge's default `default-src 'self'` (spec 020),
+  so the reference page rendered unstyled, and a console showed a
+  violation on the page every consumer copies from. The page was wrong,
+  not the policy. Its styles move verbatim to `web/style.css`, a
+  same-origin stylesheet the static slot serves, linked from
+  `index.html`. The page carries no inline script, style, `style=`
+  attribute, or `on*=` handler (`app.js` writes only `textContent`).
+  `the_cell_end_to_end` now loads `/` and asserts the response carries
+  the edge's policy, that the policy refuses inline code (so the check is
+  not vacuous), that the page has nothing inline, and that every script
+  and stylesheet it names is a same-origin path the cell serves with the
+  right media type and the policy admits. That runs on every CI run, with
+  or without a rauthy. Alternatives rejected: `'unsafe-inline'` or a hash
+  for the page's style, which would loosen or special-case 020's policy
+  for the reference app and teach consumers the exception instead of the
+  rule.
 
 ## 8. Status
 
