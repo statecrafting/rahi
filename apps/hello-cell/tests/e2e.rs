@@ -847,12 +847,22 @@ async fn assert_page_runs_under_the_edge_policy(client: &rahi_harness::Client, p
 
 /// The inside of every tag in `page` (between `<` and the `>` that closes
 /// it, a `>` inside a quoted attribute value not counting), skipping
-/// comments, the doctype, and closing tags.
+/// comments, the doctype, and closing tags. A `<` not followed by a letter,
+/// `/` or `!` is text, as a browser reads it; a tag that never closes fails
+/// the check rather than hiding the tags after it.
 fn tags(page: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut rest = page;
     while let Some(at) = rest.find('<') {
         let after = &rest[at + 1..];
+        if !after
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '/' || c == '!')
+        {
+            rest = after;
+            continue;
+        }
         let mut quote: Option<char> = None;
         let mut end = None;
         for (i, c) in after.char_indices() {
@@ -867,7 +877,12 @@ fn tags(page: &str) -> Vec<&str> {
                 (None, _) => {}
             }
         }
-        let Some(end) = end else { break };
+        let Some(end) = end else {
+            panic!(
+                "the page has a tag that never closes: <{}",
+                after.chars().take(40).collect::<String>()
+            )
+        };
         let tag = &after[..end];
         if !(tag.starts_with('/') || tag.starts_with('!')) {
             out.push(tag);
@@ -948,6 +963,8 @@ fn the_page_check_reads_tags_and_attributes() {
                 <p title='on>no' hidden STYLE=color:red>p</p><link rel=stylesheet href='/s.css'>";
     let found = tags(page);
     assert_eq!(found.len(), 3, "{found:?}");
+    assert_eq!(tags("<p>1 < 2 and 3 <= 4</p><b>x</b>"), ["p", "b"]);
+    assert!(std::panic::catch_unwind(|| tags("<p>ok</p><a href=\"/x\"")).is_err());
     assert_eq!(names(found[0]), ["id", "href", "onclick"]);
     assert_eq!(attribute(found[0], "href").as_deref(), Some("/a>b"));
     assert_eq!(names(found[1]), ["title", "hidden", "style"]);
