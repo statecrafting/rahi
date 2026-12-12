@@ -204,27 +204,30 @@ so the capability belongs here.
   `2002:0a00:5::1` (6to4 for `10.0.0.5`, refused unless private is
   allowed), `2001:0:4136:e378::1` (Teredo), `::7f00:1`, and
   `169.254.169.254`.
-- **FR-002.** Resolution and dialing sit behind two narrow seams, a
-  resolver (name to addresses) and a dialer (address to TCP stream),
-  passed to the connector by its constructor. Production uses
-  `tokio::net::lookup_host` and `TcpStream::connect`. The tests inject a
-  resolver answering a fixed set and a dialer that records the address it
-  was asked for and connects to a loopback TLS listener. The address
-  policy and the TLS verifier are never seams: no constructor bypasses
-  them, and no cargo feature does either (a test-only feature on the
-  crate's own dev-dependency breaks `cargo package`).
+- **FR-002.** The connector's constructor takes three seams and no
+  others: a resolver (name to addresses), a dialer (address to TCP
+  stream), and a set of extra trust roots. Production passes
+  `tokio::net::lookup_host`, `TcpStream::connect`, and no extra roots. The
+  tests pass a resolver answering a fixed set, a dialer that records the
+  address it was asked for and connects to a loopback TLS listener, and
+  the root of FR-004. The address policy, the verifier and the name it
+  verifies are not seams: every constructor uses B-5's policy and
+  `rustls-platform-verifier`, and extra roots can only add trust anchors
+  to that verifier, never replace it or skip the name check. No cargo
+  feature changes any of this (a test-only feature on the crate's own
+  dev-dependency breaks `cargo package`).
 - **FR-003.** Manifest tests: a `net.connect` capability without `port`,
   without `protocol`, with port `0`, or with an IP-literal resource is
   refused by name. An `http.egress` capability with `port` is refused. A
   `net.connect` manifest at `schema_version = "1.0.0"` is refused naming
   `1.1.0`. The valid `1.0.0` fixture's hash is byte-identical before and
   after this change.
-- **FR-004.** The TLS tests use a certificate minted in the test for the
-  declared name, trusted through the verifier's test-only root injection
-  where `rustls-platform-verifier` offers one. Where it does not, they use
-  a `rustls` `WebPkiServerVerifier` over that root, behind the same
-  constructor seam as FR-002 and asserted to be unreachable from a
-  production constructor.
+- **FR-004.** The TLS tests mint a root and a certificate for the
+  declared name in the test. They pass the root as FR-002's extra trust
+  root, which the connector hands to `rustls-platform-verifier`'s
+  extra-roots constructor. The verifier is the production one in every
+  test, so AC-4's wrong-name refusal exercises the same check a deployed
+  cell runs.
 
 ## 5. Acceptance criteria
 

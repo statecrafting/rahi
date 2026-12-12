@@ -95,11 +95,11 @@
     "kind": "kernel",
     "risk": "critical",
     "sectionDigests": {
-      "059-govern-a-non-http-outbound-connection": "23eb7a50a4eaeb9fee021d279b0941256245a1237d5a9f327dc004bab613ad37",
+      "059-govern-a-non-http-outbound-connection": "507a49b428c00e50f23b3c0679e31de340388efea8a9d4841ce81a606411b360",
       "1-purpose": "cc67dad1151551c69eaf16fc333e7361a40a6628f7e161bd940d7d1738a0fba6",
       "2-territory": "e91a16a2c435095f363305271ab9049581bc62e978514695e1fac3b991194951",
       "3-behavior": "8baac64cd48aa0de689cf5a2a96a652dc187cd0d31b7548505042c45e30c021c",
-      "4-functional-requirements": "65b2a9d7671740997517bd80f0ddd6c823c19a474776fc9a1c6f01b6ecd83594",
+      "4-functional-requirements": "e4b13c85c8473ce2e1075182dda4090d604f6c253a43877d0ae07f14bb81d0c1",
       "5-acceptance-criteria": "b47688dcd75e9228f79a6eabe25a075b87718c5c23197cfe8e3670447ad6ab86",
       "6-out-of-scope": "fad9e23abc93e30a2278785e45f2f27b2fa61105ae2b525be33a97400546e654",
       "7-resolved-decisions": "1cabc74da5ac905d52b2c638a0629e9ea1b8e0c513e644d97342fb45bd0a3f01",
@@ -121,6 +121,6 @@
     "summary": "The kernel governs egress with one kind, `http.egress`: it admits a host and hands back a `Permit`, and the caller opens the connection with its own client (015 B-5, `Governed<Egress>::permit`). That fits HTTP, whose client the app already carries, and says nothing about a port, a protocol, or where the name resolved. A consumer that needs a raw TLS socket (aicortex 067, mail over IMAPS) has no governed path: spending an HTTP permit on a socket makes the manifest say less than the cell does. This spec adds a second egress kind, `net.connect`, in the same policy model as `http.egress`: the same `resources.egress` host patterns, the same matcher, the same adjudication and denial record. Its grants must also fix a port and a protocol label. The facade performs the connection itself. It admits the request before any socket opens, resolves the name once, refuses loopback, link-local and other special-purpose addresses (and private ranges unless the grant opts in), and connects to the pinned address. It completes TLS with the declared host as the verified name and returns the stream. Plaintext and STARTTLS are not offered.\n",
     "title": "Govern a non-HTTP outbound connection: a net.connect capability that declares host, port and protocol, admits before connecting, pins the resolved address, and hands back a verified TLS stream"
   },
-  "shardHash": "359a4c5ff7a965f358ff27bc4b1fef0dac0bff2465cb80b4e259b97d337b5d34",
+  "shardHash": "0292e301bd7b8d4f51b40ad2b7adf6c2a31ea6c1b7bb1f681bb25bd3a1e1141d",
   "specVersion": "1.11.0"
 }
