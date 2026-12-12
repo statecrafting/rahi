@@ -25,17 +25,25 @@ summary: >
   post-quantum recipient, and an X25519 key or an X25519-sealed archive is
   refused with a message that names the cause. It also removes the advisory
   ignores 010 D-8 and D-9 hold for age 0.12's dependency tree.
-extends:
-  - { spec: "010-workspace-and-core-types", unit: { kind: section, file: "Cargo.toml", anchor: "workspace.dependencies" }, nature: amending }
-  - { spec: "010-workspace-and-core-types", unit: "deny.toml", nature: amending }
-  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/Cargo.toml", nature: amending }
-  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/lib.rs", nature: amending }
-  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/archive.rs", nature: amending }
-  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/restore.rs", nature: amending }
-  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/preflight.rs", nature: additive }
-  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/tests/backup.rs", nature: amending }
-  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/tests/restore.rs", nature: amending }
-  - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/keys.rs", nature: amending }
+# No extends edge while this spec is draft: the ratification check in
+# scripts/statecraft/gate.sh (function ratified) counts a draft's extends edge
+# as ownership and refuses a change to any path a draft owns, so these edges
+# froze the workspace manifest, deny.toml and approved rahi-ops files for all
+# work. No code for this spec exists yet.
+# Constitution III (standards/spec/constitution.md, spec-first development)
+# still binds: the change that approves this spec restores the edges below,
+# before any code is written. Edges to restore:
+# extends:
+#   - { spec: "010-workspace-and-core-types", unit: { kind: section, file: "Cargo.toml", anchor: "workspace.dependencies" }, nature: amending }
+#   - { spec: "010-workspace-and-core-types", unit: "deny.toml", nature: amending }
+#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/Cargo.toml", nature: amending }
+#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/lib.rs", nature: amending }
+#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/archive.rs", nature: amending }
+#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/restore.rs", nature: amending }
+#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/preflight.rs", nature: additive }
+#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/tests/backup.rs", nature: amending }
+#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/tests/restore.rs", nature: amending }
+#   - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/keys.rs", nature: amending }
 establishes:
   - "crates/rahi-ops/tests/backup_key_pq.rs"
 ---
