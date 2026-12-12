@@ -58,11 +58,11 @@
     "kind": "kernel",
     "risk": "high",
     "sectionDigests": {
-      "057-land-a-completed-sign-in-on-a-page-the-cell-serves": "06a15ac790d8bad82a6bcb4865a9db7f92594a19dd3fe7eaee61d2ae34549238",
+      "057-land-a-completed-sign-in-on-a-page-the-cell-serves": "960e6d209b59f5e8ca8ada640c1baea8a856d9da11a6cca7e72728c061c4451a",
       "1-purpose": "25fb73825957b9c84b5c6347ba4669a52fdb865d58374499a664ab036aae00b5",
       "2-territory": "871b3d90ac0e8011eed438254827d552dcb92a5e34ed72d502c4dd455efd307a",
-      "3-behavior": "e39608ae329c5876cee5dbf57026037d99a07de34d4c122fb12f8472ee50e38b",
-      "4-functional-requirements": "0a6ea0cbfe69d998d785b7c8dc3bd55787810a41316ff62406ac94f2f5e1140b",
+      "3-behavior": "2f668134d042e56fc899a94e2cd703159e1f7c6fe04c8d96686c55d6c724af3e",
+      "4-functional-requirements": "7e2896f2123cf12598b84be148767c0e1c5ccc58eb198b33b27bba8f12031d17",
       "5-acceptance-criteria": "5299e7fed77923cb05f06d7098a12c364c6b3a8f80d0e8224d37be88fb0a3850",
       "6-out-of-scope": "9d7668e96940e5739daf70537ceba34fc1b60170ccea5d38261c530f8c6895d3",
       "7-resolved-decisions": "3a6fba58f9c9cc0e25ba7bb35e3eb93c92b8c11d055c472d91be63e085ff91c9",
@@ -84,6 +84,6 @@
     "summary": "The session callback (022 B-1) ends every successful sign-in with a 303 to the bare public origin, so the browser lands on `/`. A cell that serves nothing at `/` (the 0.10.0 roll of cell.statecraft.ing) turns a successful sign-in into a 404. This spec lets a cell declare where a completed sign-in lands, through a defaulted `Cell::landing` hook validated at boot, and lets the login start carry a `return_to` path that is validated as a same-origin path, sealed in the login cookie, and honored by the callback in place of the landing. A `return_to` that fails validation falls back to the landing and never becomes a redirect off the origin.\n",
     "title": "Land a completed sign-in on a page the cell serves: a declared landing path and a validated same-origin return-to"
   },
-  "shardHash": "c8ec0c6bc6701aea566975ad82244003377292a63da714391870f47b828d2fca",
+  "shardHash": "431dee9568d900da0d7e3f4b1d81d8a0ba234abbcdcfaed0b60b528a92bca0fd",
   "specVersion": "1.11.0"
 }

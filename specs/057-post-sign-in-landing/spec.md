@@ -88,9 +88,13 @@ only as a path on this origin, and it rides inside the sealed login cookie
   (not `//`, not `/\`); it contains no `\`, no ASCII control character,
   and no whitespace; it parses as a relative reference with no scheme and
   no authority; its path, after percent-decoding, does not begin with `//`
-  or `/\`; and it is not under the session prefix (`/session/`) or the raw
-  IdP prefix (`/auth/`), which would loop the browser through the login or
-  into rauthy. A query and a fragment are allowed. One function in
+  or `/\` and has no `.` or `..` segment; and that decoded path, taken
+  without its query and fragment, is neither `/session` nor `/auth` and
+  does not begin with `/session/` or `/auth/`. The last rule keeps the
+  browser out of the session routes (a loop through the login) and out of
+  rauthy's raw prefix, whether the value names the prefix bare, with a
+  trailing slash, with a query, percent-encoded, or behind a dot segment
+  a browser would remove. A query and a fragment are otherwise allowed. One function in
   `rahi-idp` decides this for both B-2 and B-3.
 - **B-5 (callback target).** On success the callback MUST answer 303 to
   the origin joined with the sealed return-to when the login cookie holds
@@ -107,8 +111,9 @@ only as a path on this origin, and it rides inside the sealed login cookie
   no I/O, unit tested with at least: `/`, `/app/`, `/app?x=1#y` accepted;
   `//evil.example`, `/\evil.example`, `/%2F%2Fevil.example`,
   `https://evil.example/`, `evil`, `""`, a value with a space, a value with
-  a control character, `/session/login`, `/auth/v1/`, and a 2049-byte
-  path refused.
+  a control character, `/session`, `/session?x=1`, `/session/login`,
+  `/auth`, `/auth/v1/`, `/%73ession/login`, `/./session/login`,
+  `/app/../auth`, and a 2049-byte path refused.
 - **FR-002.** `Sessions` exposes the landing through a builder in the
   style of `with_login_ttl`, returning `Result` so B-2's refusal is typed.
 - **FR-003.** `LoginState`'s return-to field deserializes as absent when
