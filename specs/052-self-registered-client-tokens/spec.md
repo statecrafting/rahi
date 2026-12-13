@@ -371,6 +371,104 @@ is 051.
   `preflight::CHECKS`, which is the only change to it. Rejected: reading the
   pinned version from `docker/Dockerfile` at test time only, which says
   nothing about the deployment `preflight` is run against.
+- **D-10 (2026-12-12, build session; the rauthy FR-003 runs against).**
+  FR-003 names `RAHI_TEST_RAUTHY_URL` as the opt-in, as 025 D-12's test
+  has it. That variable names the rauthy `live.yml` starts from its own
+  fixture environment, which sets `ENABLE_DYN_CLIENT_REG` and a token and
+  no `DYN_CLIENT_ALLOWED_RESOURCES`; it is not configured by the packaging,
+  so a run against it proves nothing about B-2 or B-5 and fails B-2's
+  positive case. The test is therefore opted in by `RAHI_TEST_RAUTHY`, the
+  rauthy binary `live.yml` extracts from the pinned image (the harness's
+  variable, 033), and starts that binary itself on loopback ports with a
+  fixture base environment (the listener, hiqlite, the encryption key, the
+  bootstrap admin) plus exactly what the packaging derives for the dynamic
+  clients: `Registration::rauthy_env` for `token` over the origin's
+  `Resource`, and a registration token beside it. The flow then runs as
+  FR-003 says with no admin API call: no scope, no client, no `default_aud`
+  is provisioned, and the person who logs in is rauthy's bootstrap admin,
+  whom rauthy creates from its environment. Because no administrator may
+  create a scope, the test's allowed scope is `profile` and its withheld one
+  `email`, both in rauthy's catalog from its first start; the catalog half
+  of B-4 for a manifest's own scopes is 038's provisioning (D-7) and is not
+  re-proven here. Two measurements shape the assertions, both against
+  `v0.38.2` source and the running binary. First, B-3 is open: a client
+  that sends RFC 7591 metadata only receives an `EdDSA` token
+  (`src/data/src/entity/clients.rs` line 2403 takes the algorithm from
+  `token_endpoint_auth_signing_alg`, whose type defaults to `EdDSA`,
+  `src/api_types/src/oidc.rs` line 620), which the resource server refuses
+  on the algorithm before it reads the audience. The test asserts that
+  refusal, so it is the assertion that changes when B-3 lands, and proves
+  FR-003's admission (`200` on the allowed scope, `403 insufficient_scope`
+  on the withheld one) with a second registration that adds only
+  `token_endpoint_auth_signing_alg: RS256`. That is an RFC 7591 field and no
+  administrator sets it, but it is not "metadata only", so FR-003's literal
+  case stays unmet until B-3. Second, rauthy's JSON login
+  (`POST /auth/v1/oidc/authorize`) answers every error after the
+  credentials as `InvalidCredentials` (`src/api/src/oidc.rs` line 485), so
+  FR-004's and FR-005's `invalid_target` at the authorization leg is read
+  where a client meets it: the `GET /auth/v1/oidc/authorize` a browser
+  carries, which redirects to the client with `error=invalid_target`
+  (line 187). Rejected: provisioning the scopes through the admin API,
+  which FR-003 forbids; editing `live.yml` to add the allow-list, which is
+  CI configuration outside this territory.
+- **D-11 (2026-12-12, build session; section 1 re-measured on the pinned
+  rauthy `v0.38.2`).** Section 1 measured `0.36.2-patched.3`; spec 053
+  moved the pin to upstream `ghcr.io/sebadob/rauthy:0.38.2`, which carries
+  `dynamic_clients.allowed_resources` and so meets section 6's
+  prerequisite. At `v0.38.2`: a dynamic client's `resource` is matched
+  verbatim against `DYN_CLIENT_ALLOWED_RESOURCES`, resolved from the live
+  configuration, empty by default, `invalid_target` otherwise
+  (`src/data/src/entity/clients.rs` lines 1096 to 1124); the granted
+  `resource` joins the client id in `aud` (`src/service/src/token_set.rs`
+  lines 238 to 252); a token request may only repeat the resource the code
+  was issued for (`src/service/src/oidc/grant_types/authorization_code.rs`
+  lines 169 to 181); a dynamic client's scopes, default scopes, and access
+  token lifetime are copied from `dynamic_clients` at registration
+  (`clients.rs` lines 2432 to 2441 and 2476 to 2484); its access token
+  algorithm is as section 1 item 2 says, now at line 2403. rauthy reads
+  every `DYN_CLIENT_*` list one entry per line, trimmed, an environment
+  value winning over the file (`src/data/src/rauthy_config.rs` lines 2392
+  to 2490 and 6199), and a duration as a number and a one-letter unit
+  (line 6037). The registration rate limit applies only when no token is
+  required (`src/api/src/clients.rs` lines 186 to 199). Measured against the
+  binary (a `v0.38.2` build): the standards-only token's `aud` was the
+  client id and the published origin, its `scope` `openid profile` with
+  `email` requested and dropped, `exp - iat` the derived 600 seconds, and
+  its `alg` `EdDSA`. FR-005: the reference MCP client,
+  `@modelcontextprotocol/sdk` 1.32.2, sends the protected resource
+  metadata's `resource` verbatim (`dist/esm/client/auth.js` lines 263 to
+  268, its issue 1968), so it sends the origin with no trailing `/` and
+  D-4's normalization is not triggered; nothing changes in `bearer.rs` or
+  `resource.rs`. The same origin as a URL parser serializes it, with a
+  trailing `/`, is refused `invalid_target`, which is what an SDK from
+  before that fix would meet.
+
+## Status
+
+- **2026-12-12 (in-progress; B-3 open).** Built: B-1 (the setting reaches
+  rauthy at every supervised start and in a standalone Rauthy's Secret, and
+  the metadata advertises the endpoint from the same setting), B-2 (the
+  allow-list is the published resource and nothing else), B-4 (the
+  manifest's scopes beside `openid`, the manifest's lifetime, D-7), FR-001
+  (`cargo test -p rahi-ops --locked` and `-p rahi-idp`), FR-002 (the
+  `registration` preflight check, D-9), and FR-003 to FR-005 as D-10
+  describes (`crates/rahi-idp/tests/self_registered.rs`,
+  run locally against a `v0.38.2` build; the authoritative live leg is
+  `live.yml` on the pull request). B-5 holds for a client that asks for `RS256`; for a
+  standards-only client it waits on B-3. What remains: B-3, which waits on
+  the owner's ruling on D-3 (option (b) needs an upstream rauthy setting
+  for a dynamic client's default access token algorithm, which no release
+  has; the issue text is prepared and not posted; the supervising session
+  recommends waiting two weeks for upstream and then falling back to D-3
+  (a), the chassis verifying `EdDSA`, which is built only if the owner so
+  rules), and with it FR-003's
+  literal case and AC-1's flip; AC-3, the consumer run, after B-3 and a
+  release. Recorded for the owner: D-6's derived registration token has no
+  verb that prints it, and D-7 leaves a cell whose bearer scopes no native
+  client declares (aicortex today) granting a self-registered client
+  `openid` alone. FR-003's literal opt-in variable
+  (`RAHI_TEST_RAUTHY_URL`) is waived by the owner's delegate on 2026-12-12
+  per D-10, and the FR text is corrected in the next amendment.
 
 ## Verification
 

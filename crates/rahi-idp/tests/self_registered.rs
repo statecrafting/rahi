@@ -1,0 +1,773 @@
+//! A client that registers itself, against the pinned rauthy, with no
+//! administrator in the loop (spec 052 FR-003 to FR-005, B-2, B-4, B-5).
+//!
+//! Opted in by `RAHI_TEST_RAUTHY`, the rauthy binary the image ships (which
+//! `live.yml` extracts from the pinned image), as the harness's tests are
+//! (052 D-10). The test starts that binary on its own loopback ports with a
+//! fixture base environment and, on top of it, exactly the dynamic client
+//! settings the packaging derives: [`Registration::rauthy_env`] for `token`
+//! over this origin's [`Resource`], the registration token beside it. It
+//! makes no admin API call: no scope, no client, no `default_aud` is
+//! provisioned. The person who logs in is rauthy's bootstrap admin, whom
+//! rauthy creates from its own environment.
+//!
+//! What it measures, on rauthy `v0.38.2`:
+//!
+//! - FR-003: a client registered with RFC 7591 metadata only, PKCE S256, and
+//!   the published `resource` receives a token whose `aud` holds this
+//!   resource, whose scopes are the allowed ones it asked for, and whose
+//!   lifetime is the derived one. rauthy signs it `EdDSA` (B-3, open: 052
+//!   D-3), and the resource server refuses it on the algorithm before the
+//!   audience is read. The same registration plus the one RFC 7591 field
+//!   rauthy reads the access token algorithm from is admitted `200` by a
+//!   scope-gated route and refused `403 insufficient_scope` by a route
+//!   requiring a scope it was never allowed.
+//! - FR-004: another `resource` is refused `invalid_target` by rauthy; no
+//!   `resource` yields a token refused `401 invalid_token` on the audience.
+//! - FR-005: the published value is the origin with no path; the same value
+//!   as a URL parser serializes it (a trailing `/`) is refused
+//!   `invalid_target`, because rauthy matches the allow-list verbatim.
+
+#![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
+
+mod oidc;
+
+use std::collections::BTreeMap;
+use std::net::{SocketAddr, TcpListener};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use axum::routing::get;
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use oidc::{query_param, send};
+use rahi_idp::registration::{DynamicClients, RAUTHY_TOKEN_VAR};
+use rahi_idp::{
+    BearerRoutes, Discovery, IdpConfig, Registration, RequireBearer, RequireScope, Resource,
+    ResourceServer, with_bearer, with_scope,
+};
+use rahi_types::Config;
+use ring::digest::{SHA256, digest};
+use serde_json::{Value, json};
+
+/// The rauthy binary to start, which opts this test in.
+const ENV_RAUTHY: &str = "RAHI_TEST_RAUTHY";
+/// The bearer subtree of the cell under test.
+const API_PREFIX: &str = "/api";
+/// The scope the cell allows a self-registered client (B-4): one rauthy's
+/// catalog holds from its first start, so no administrator creates it.
+const SCOPE_ALLOWED: &str = "profile";
+/// A scope in rauthy's catalog that the cell does not allow a
+/// self-registered client, and the gate it does not open.
+const SCOPE_WITHHELD: &str = "email";
+/// The access token lifetime the cell derives for dynamic clients, which is
+/// also the resource server's ceiling (B-4, 043 B-6).
+const LIFETIME_SECS: u64 = 600;
+/// The loopback redirect the client registers. Nothing listens on it:
+/// rauthy answers the login with the code in a `Location`.
+const REDIRECT: &str = "http://127.0.0.1:9876/callback";
+/// The registration token rauthy is started with (B-1, `token`).
+const REG_TOKEN: &str = "rahi-052-registration-token";
+/// rauthy's bootstrap admin, the person who logs in.
+const USER: &str = "admin@localhost";
+/// That person's password.
+const PASSWORD: &str = "Rahi052LiveAdminPassword123!";
+/// How long rauthy may take to answer its health route. A debug build
+/// hashes the bootstrap password slowly; the shipped binary is much faster.
+const BOOT_BUDGET: Duration = Duration::from_secs(240);
+
+/// Spec 037 B-4: a skip is a pass only when the runner did not ask for
+/// rauthy.
+fn skip(message: &str) {
+    assert!(
+        std::env::var("RAHI_REQUIRE_RAUTHY").as_deref() != Ok("1"),
+        "RAHI_REQUIRE_RAUTHY=1 and skipped: {message}"
+    );
+    eprintln!("skipped: {message}");
+}
+
+#[tokio::test]
+async fn a_self_registered_client_gets_a_token_for_this_cell_with_no_administrator() {
+    let Some(binary) = std::env::var_os(ENV_RAUTHY).map(PathBuf::from) else {
+        skip(&format!(
+            "set {ENV_RAUTHY} to a rauthy binary at the pinned release to run spec 052 FR-003"
+        ));
+        return;
+    };
+    let rauthy = LiveRauthy::start(&binary);
+    let origin = rauthy.origin.clone();
+
+    let env = BTreeMap::from([
+        ("RAHI_PUBLIC_URL", origin.as_str()),
+        ("RAHI_RAUTHY_ADDR", rauthy.addr.as_str()),
+    ]);
+    let config = Config::from_env(&env).expect("the origin is a well formed public url");
+    let idp = IdpConfig::derive(&config, "self-registered").expect("the identity derives");
+    let resource = Resource::derive(&idp).expect("the resource derives");
+    let published = resource.metadata().resource;
+    assert_eq!(published, origin, "the published resource is the origin");
+
+    let discovery = Discovery::fetch_within(&idp, Duration::from_secs(10))
+        .await
+        .expect("the pinned rauthy publishes a document this cell accepts");
+    let live = Flow::new(&origin);
+    assert_eq!(
+        live.discovery()
+            .await
+            .get("registration_endpoint")
+            .and_then(Value::as_str),
+        Some(format!("{origin}/auth/v1/clients_dyn").as_str()),
+        "B-1: rauthy serves the endpoint the metadata advertises"
+    );
+
+    // B-1, `token`: without the derived token nobody registers.
+    assert_eq!(
+        live.register_status(None, &standard_metadata()).await,
+        StatusCode::UNAUTHORIZED,
+        "registration under `token` needs the token"
+    );
+
+    // The cell under test: rauthy's real key set, this origin's resource,
+    // the derived lifetime as its ceiling, and two scope gates.
+    let cell = oidc::boot().await;
+    let jwks = rahi_idp::Jwks::load(&discovery)
+        .await
+        .expect("rauthy's key set loads");
+    let server = ResourceServer::new(
+        &config,
+        Resource::derive(&idp).expect("the resource derives"),
+        jwks,
+        cell.sessions.store().clone(),
+        cell.kernel.clone(),
+    )
+    .with_lifetime(Duration::from_secs(LIFETIME_SECS));
+    let granted = with_scope(
+        RequireScope::new(SCOPE_ALLOWED, cell.kernel.clone()),
+        Router::new().route("/read", get(|| async { "read" })),
+    );
+    let withheld = with_scope(
+        RequireScope::new(SCOPE_WITHHELD, cell.kernel.clone()),
+        Router::new().route("/write", get(|| async { "write" })),
+    );
+    let app = with_bearer(
+        RequireBearer::new(server.clone(), BearerRoutes::new().route(API_PREFIX)),
+        Router::new().nest(API_PREFIX, granted.merge(withheld)),
+    );
+
+    // FR-003, as a standards-only client sends it.
+    let standard = live.register(&standard_metadata()).await;
+    let token = live
+        .token(&standard, Some(&published), Some(&published))
+        .await;
+    let (head, claims) = decoded(&token);
+    assert_eq!(claims["aud"], json!([standard, published]), "B-2");
+    assert_eq!(
+        claims["scope"],
+        json!(format!("openid {SCOPE_ALLOWED}")),
+        "B-4: the allowed scope it asked for, and not the withheld one"
+    );
+    assert_eq!(
+        claims["exp"].as_u64().unwrap() - claims["iat"].as_u64().unwrap(),
+        LIFETIME_SECS,
+        "B-4: the derived lifetime, not rauthy's thirty minutes"
+    );
+    // B-3 is open (052 D-3): rauthy 0.38.2 has no setting for a dynamic
+    // client's access token algorithm and defaults it to EdDSA. When B-3
+    // lands this pair of assertions is what changes.
+    assert_eq!(head["alg"], json!("EdDSA"), "measured on the pinned rauthy");
+    let refused = server
+        .validate(&token)
+        .await
+        .expect_err("the chassis verifies RS256 only");
+    assert!(
+        matches!(&refused, rahi_types::Error::Unauthorized(why) if why.contains("\"EdDSA\"")),
+        "refused on the algorithm, before the audience is read: {refused}"
+    );
+    eprintln!(
+        "052 FR-003 (standards-only): aud {}, scope {}, lifetime {LIFETIME_SECS}s, alg EdDSA, \
+         refused on the algorithm (B-3 open)",
+        claims["aud"], claims["scope"]
+    );
+
+    // FR-003's admission, with the one field rauthy reads the algorithm
+    // from. Everything else is as above: no administrator, no `default_aud`.
+    let mut rs256 = standard_metadata();
+    rs256["token_endpoint_auth_signing_alg"] = json!("RS256");
+    let client = live.register(&rs256).await;
+    let token = live
+        .token(&client, Some(&published), Some(&published))
+        .await;
+    let (head, claims) = decoded(&token);
+    assert_eq!(head["alg"], json!("RS256"));
+    assert_eq!(claims["aud"], json!([client, published]), "B-2");
+    let admitted = send(&app, with_token("/api/read", &token)).await;
+    assert_eq!(
+        admitted.status,
+        StatusCode::OK,
+        "FR-003: a self-registered client's token opens the allowed scope: {}",
+        admitted.body
+    );
+    let forbidden = send(&app, with_token("/api/write", &token)).await;
+    assert_eq!(
+        forbidden.status,
+        StatusCode::FORBIDDEN,
+        "{}",
+        forbidden.body
+    );
+    let challenge = forbidden.headers[header::WWW_AUTHENTICATE]
+        .to_str()
+        .expect("the challenge is ascii");
+    assert!(challenge.contains("insufficient_scope"), "{challenge}");
+    assert!(challenge.contains(SCOPE_WITHHELD), "{challenge}");
+    eprintln!("052 FR-003 (RS256 requested): read 200, write 403 insufficient_scope");
+
+    // FR-004: another resource is refused by rauthy at the authorization
+    // request, which answers the client's redirect with `invalid_target`;
+    // a resource the code was not issued for, at the exchange.
+    let elsewhere = "https://elsewhere.example.com";
+    assert_eq!(
+        live.authorization_error(&client, elsewhere).await,
+        Some("invalid_target".to_owned()),
+        "another resource at authorization"
+    );
+    assert_eq!(
+        live.authorization_error(&client, &published).await,
+        None,
+        "the published resource is accepted at authorization"
+    );
+    let verifier = pkce_verifier();
+    let (status, body) = live.login(&client, Some(&published), &verifier).await;
+    assert!(status.is_success(), "{status}: {body}");
+    let code = query_param(&body, "code").expect("the login yields a code");
+    let (status, body) = live
+        .exchange(&client, &code, &verifier, Some(elsewhere))
+        .await;
+    assert_invalid_target(status, &body, "another resource at the exchange");
+    eprintln!("052 FR-004: another resource refused invalid_target at authorization and exchange");
+
+    // FR-004: no resource at all is a token without this audience.
+    let token = live.token(&client, None, None).await;
+    let (_, claims) = decoded(&token);
+    assert_eq!(claims["aud"], json!(client), "only the client itself");
+    let unaddressed = send(&app, with_token("/api/read", &token)).await;
+    assert_eq!(unaddressed.status, StatusCode::UNAUTHORIZED);
+    assert!(
+        unaddressed.headers[header::WWW_AUTHENTICATE]
+            .to_str()
+            .unwrap()
+            .contains("error=\"invalid_token\""),
+        "{:?}",
+        unaddressed.headers
+    );
+    let refused = server.validate(&token).await.expect_err("no audience");
+    assert!(
+        matches!(&refused, rahi_types::Error::Unauthorized(why)
+            if why == &format!("the token's audience does not include this resource {origin:?}")),
+        "refused on the audience: {refused}"
+    );
+    eprintln!("052 FR-004: no resource, 401 invalid_token on the audience");
+
+    // FR-005: the value as a URL parser serializes it.
+    let serialized = url::Url::parse(&published)
+        .expect("the resource is a URL")
+        .to_string();
+    assert_eq!(
+        serialized,
+        format!("{published}/"),
+        "a parser adds the path"
+    );
+    assert_eq!(
+        live.authorization_error(&client, &serialized).await,
+        Some("invalid_target".to_owned()),
+        "the serialized form at authorization"
+    );
+    eprintln!(
+        "052 FR-005: published {published:?} admitted; serialized {serialized:?} refused \
+         invalid_target (rauthy matches verbatim)"
+    );
+}
+
+/// RFC 7591 metadata and nothing else: a redirect URI, the grants, and a
+/// public client's authentication method.
+fn standard_metadata() -> Value {
+    json!({
+        "client_name": "rahi-052",
+        "redirect_uris": [REDIRECT],
+        "grant_types": ["authorization_code"],
+        "token_endpoint_auth_method": "none",
+    })
+}
+
+fn assert_invalid_target(status: reqwest::StatusCode, body: &str, what: &str) {
+    assert_eq!(status, reqwest::StatusCode::BAD_REQUEST, "{what}: {body}");
+    assert!(body.contains("invalid_target"), "{what}: {body}");
+}
+
+/// A GET carrying a bearer credential.
+fn with_token(uri: &str, token: &str) -> Request<Body> {
+    Request::builder()
+        .uri(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .expect("a request")
+}
+
+/// A JWT's header and claims, decoded without verification: the resource
+/// server verifies every token that matters here on its own.
+fn decoded(token: &str) -> (Value, Value) {
+    let parts: Vec<_> = token.split('.').collect();
+    assert_eq!(parts.len(), 3, "rauthy issues a three-part JWT");
+    let decode = |part: &str| -> Value {
+        serde_json::from_slice(&URL_SAFE_NO_PAD.decode(part).expect("base64url")).expect("JSON")
+    };
+    (decode(parts[0]), decode(parts[1]))
+}
+
+/// A PKCE verifier: 32 random bytes, base64url without padding.
+fn pkce_verifier() -> String {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).expect("the system entropy source answers");
+    URL_SAFE_NO_PAD.encode(bytes)
+}
+
+fn pkce_challenge(verifier: &str) -> String {
+    URL_SAFE_NO_PAD.encode(digest(&SHA256, verifier.as_bytes()))
+}
+
+fn free_port() -> u16 {
+    TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .map(|addr| addr.port())
+        .expect("a free loopback port")
+}
+
+/// The pinned rauthy, started for this test and stopped with it.
+struct LiveRauthy {
+    child: Child,
+    origin: String,
+    addr: String,
+    _dir: tempfile::TempDir,
+}
+
+impl LiveRauthy {
+    /// Start `binary` with a fixture base environment and the dynamic client
+    /// settings the packaging derives for this origin under `token`.
+    fn start(binary: &Path) -> Self {
+        let dir = tempfile::tempdir().expect("a scratch directory");
+        let http = free_port();
+        let origin = format!("http://localhost:{http}");
+        let addr: SocketAddr = ([127, 0, 0, 1], http).into();
+
+        let config = Config::from_env(&BTreeMap::from([("RAHI_PUBLIC_URL", origin.as_str())]))
+            .expect("the origin is a well formed public url");
+        let idp = IdpConfig::derive(&config, "self-registered").expect("the identity derives");
+        let resource = Resource::derive(&idp).expect("the resource derives");
+        let settings = DynamicClients::new(&resource, [SCOPE_ALLOWED], LIFETIME_SECS)
+            .expect("the settings derive");
+        let mut derived = Registration::Token.rauthy_env(&settings);
+        derived.push((RAUTHY_TOKEN_VAR, REG_TOKEN.to_owned()));
+
+        let config_file = dir.path().join("config.toml");
+        std::fs::write(&config_file, "").expect("the empty config file");
+        let (raft, api) = (free_port(), free_port());
+        let mut command = Command::new(binary);
+        command
+            .arg("serve")
+            .arg("-c")
+            .arg(&config_file)
+            .current_dir(dir.path())
+            .env_clear()
+            .envs([
+                ("PUB_URL", format!("localhost:{http}")),
+                ("LISTEN_SCHEME", "http".to_owned()),
+                ("LISTEN_ADDRESS", "127.0.0.1".to_owned()),
+                ("LISTEN_PORT_HTTP", http.to_string()),
+                ("COOKIE_MODE", "danger-insecure".to_owned()),
+                ("RP_ID", "localhost".to_owned()),
+                ("RP_ORIGIN", origin.clone()),
+                ("RP_NAME", "rahi-052".to_owned()),
+                ("HQL_NODE_ID", "1".to_owned()),
+                ("HQL_NODES", format!("1 127.0.0.1:{raft} 127.0.0.1:{api}")),
+                ("HQL_LISTEN_ADDR_API", "127.0.0.1".to_owned()),
+                ("HQL_LISTEN_ADDR_RAFT", "127.0.0.1".to_owned()),
+                (
+                    "HQL_DATA_DIR",
+                    dir.path().join("hiqlite").display().to_string(),
+                ),
+                (
+                    "HQL_SECRET_RAFT",
+                    "Rahi052RaftSecret0123456789abcdefghijklmnopqrstuvwxyz0123456789".to_owned(),
+                ),
+                (
+                    "HQL_SECRET_API",
+                    "Rahi052ApiClusterSecret0123456789abcdefghijklmnopqrstuvwxyz0123456789"
+                        .to_owned(),
+                ),
+                (
+                    "ENC_KEYS",
+                    "live/9/KslT9sVWd0aEnR9e0AVrd4aTue/etZIqCm4PsjsnU=".to_owned(),
+                ),
+                ("ENC_KEY_ACTIVE", "live".to_owned()),
+                ("BOOTSTRAP_ADMIN_EMAIL", USER.to_owned()),
+                ("BOOTSTRAP_ADMIN_PASSWORD_PLAIN", PASSWORD.to_owned()),
+            ])
+            .envs(derived)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        for inherited in ["PATH", "HOME", "TZ"] {
+            if let Some(value) = std::env::var_os(inherited) {
+                command.env(inherited, value);
+            }
+        }
+        let child = command.spawn().unwrap_or_else(|err| {
+            panic!(
+                "{ENV_RAUTHY} names {}, which does not start: {err}",
+                binary.display()
+            )
+        });
+        let mut live = Self {
+            child,
+            origin,
+            addr: addr.to_string(),
+            _dir: dir,
+        };
+        live.await_health();
+        live
+    }
+
+    fn await_health(&mut self) {
+        let health = format!("http://{}/auth/v1/health", self.addr);
+        let started = Instant::now();
+        loop {
+            if let Some(status) = self.child.try_wait().expect("the child can be polled") {
+                panic!("rauthy exited before it was healthy: {status}");
+            }
+            if health_ok(&health) {
+                return;
+            }
+            assert!(
+                started.elapsed() < BOOT_BUDGET,
+                "rauthy did not answer {health} within {BOOT_BUDGET:?}"
+            );
+            std::thread::sleep(Duration::from_millis(250));
+        }
+    }
+}
+
+impl Drop for LiveRauthy {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// A health probe without an async runtime: one HTTP/1.0 GET over a plain
+/// socket, answered `200` or not.
+fn health_ok(url: &str) -> bool {
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpStream;
+    let Some(rest) = url.strip_prefix("http://") else {
+        return false;
+    };
+    let Some((authority, path)) = rest.split_once('/') else {
+        return false;
+    };
+    let Ok(mut stream) = TcpStream::connect(authority) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let request = format!("GET /{path} HTTP/1.0\r\nHost: {authority}\r\n\r\n");
+    if stream.write_all(request.as_bytes()).is_err() {
+        return false;
+    }
+    let mut head = [0u8; 12];
+    let Ok(n) = stream.read(&mut head) else {
+        return false;
+    };
+    let head = String::from_utf8_lossy(&head[..n]);
+    head.starts_with("HTTP/1.1 200") || head.starts_with("HTTP/1.0 200")
+}
+
+/// The client's side of the flow, over rauthy's own HTTP API.
+struct Flow {
+    origin: String,
+    http: reqwest::Client,
+}
+
+impl Flow {
+    fn new(origin: &str) -> Self {
+        Self {
+            origin: origin.to_owned(),
+            http: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                // rauthy refuses a login with an empty `User-Agent`.
+                .user_agent("rahi-052")
+                .build()
+                .expect("a client builds"),
+        }
+    }
+
+    async fn discovery(&self) -> Value {
+        self.http
+            .get(format!(
+                "{}/auth/v1/.well-known/openid-configuration",
+                self.origin
+            ))
+            .send()
+            .await
+            .expect("rauthy answers discovery")
+            .json()
+            .await
+            .expect("discovery is JSON")
+    }
+
+    /// The status of a registration with `metadata`, presenting `token`.
+    async fn register_status(&self, token: Option<&str>, metadata: &Value) -> StatusCode {
+        let mut request = self
+            .http
+            .post(format!("{}/auth/v1/clients_dyn", self.origin))
+            .json(metadata);
+        if let Some(token) = token {
+            request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+        }
+        let status = request
+            .send()
+            .await
+            .expect("rauthy answers the registration")
+            .status();
+        StatusCode::from_u16(status.as_u16()).expect("a status")
+    }
+
+    /// Register a client with `metadata` through RFC 7591 (B-1, B-5).
+    async fn register(&self, metadata: &Value) -> String {
+        let answer = self
+            .http
+            .post(format!("{}/auth/v1/clients_dyn", self.origin))
+            .header(header::AUTHORIZATION, format!("Bearer {REG_TOKEN}"))
+            .json(metadata)
+            .send()
+            .await
+            .expect("rauthy answers the registration");
+        let status = answer.status();
+        let body = answer.text().await.unwrap_or_default();
+        assert_eq!(
+            status,
+            reqwest::StatusCode::CREATED,
+            "registration answered {status}: {body}"
+        );
+        let body: Value = serde_json::from_str(&body).expect("the registration is JSON");
+        let id = body["client_id"].as_str().expect("a client id").to_owned();
+        assert!(id.starts_with("dyn$"), "a dynamic client: {id}");
+        id
+    }
+
+    /// What rauthy answers the authorization request a browser would carry
+    /// for `client_id` with `resource`: the `error` of the redirect it sends
+    /// back to the client, or `None` when it shows the login instead.
+    async fn authorization_error(&self, client_id: &str, resource: &str) -> Option<String> {
+        let challenge = pkce_challenge(&pkce_verifier());
+        let mut url = url::Url::parse(&format!("{}/auth/v1/oidc/authorize", self.origin))
+            .expect("the authorization endpoint is a URL");
+        url.query_pairs_mut().extend_pairs([
+            ("client_id", client_id),
+            ("redirect_uri", REDIRECT),
+            ("response_type", "code"),
+            ("scope", "openid profile"),
+            ("code_challenge", challenge.as_str()),
+            ("code_challenge_method", "S256"),
+            ("resource", resource),
+        ]);
+        let answer = self
+            .http
+            .get(url.as_str())
+            .header(header::ACCEPT_ENCODING, "identity")
+            .send()
+            .await
+            .expect("rauthy answers the authorization request");
+        let status = answer.status();
+        if status == reqwest::StatusCode::OK {
+            return None;
+        }
+        let location = answer
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+            .unwrap_or_else(|| panic!("the authorization request answered {status}"));
+        assert_eq!(
+            location.split('?').next(),
+            Some(REDIRECT),
+            "an error goes back to the client's redirect"
+        );
+        query_param(&location, "error")
+    }
+
+    /// Log in and authorize, with `resource` on the authorization request.
+    /// Returns the status and, on success, the `Location` with the code, or
+    /// the body otherwise.
+    async fn login(
+        &self,
+        client_id: &str,
+        resource: Option<&str>,
+        verifier: &str,
+    ) -> (reqwest::StatusCode, String) {
+        let (cookie, csrf) = self.session().await;
+        let mut request = json!({
+            "email": USER,
+            "password": PASSWORD,
+            "pow": self.proof_of_work().await,
+            "client_id": client_id,
+            "redirect_uri": REDIRECT,
+            "scopes": ["openid", SCOPE_ALLOWED, SCOPE_WITHHELD],
+            "code_challenge": pkce_challenge(verifier),
+            "code_challenge_method": "S256",
+        });
+        if let Some(resource) = resource {
+            request["resource"] = json!(resource);
+        }
+        let answer = self
+            .http
+            .post(format!("{}/auth/v1/oidc/authorize", self.origin))
+            .header(header::COOKIE, cookie)
+            .header("x-csrf-token", csrf)
+            .json(&request)
+            .send()
+            .await
+            .expect("rauthy answers the authorization request");
+        let status = answer.status();
+        let location = answer
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let body = answer.text().await.unwrap_or_default();
+        match (status.is_success(), location) {
+            (true, Some(location)) => {
+                assert_eq!(location.split('?').next(), Some(REDIRECT));
+                (status, location)
+            }
+            _ => (status, body),
+        }
+    }
+
+    /// Exchange a code, with `resource` on the token request.
+    async fn exchange(
+        &self,
+        client_id: &str,
+        code: &str,
+        verifier: &str,
+        resource: Option<&str>,
+    ) -> (reqwest::StatusCode, String) {
+        let mut form = vec![
+            ("grant_type", "authorization_code"),
+            ("code", code),
+            ("client_id", client_id),
+            ("redirect_uri", REDIRECT),
+            ("code_verifier", verifier),
+        ];
+        if let Some(resource) = resource {
+            form.push(("resource", resource));
+        }
+        let answer = self
+            .http
+            .post(format!("{}/auth/v1/oidc/token", self.origin))
+            .form(&form)
+            .send()
+            .await
+            .expect("rauthy answers the token request");
+        (answer.status(), answer.text().await.unwrap_or_default())
+    }
+
+    /// The whole flow: a login with `at_authorization` and an exchange with
+    /// `at_exchange`, both of which must succeed. Returns the access token.
+    async fn token(
+        &self,
+        client_id: &str,
+        at_authorization: Option<&str>,
+        at_exchange: Option<&str>,
+    ) -> String {
+        let verifier = pkce_verifier();
+        let (status, location) = self.login(client_id, at_authorization, &verifier).await;
+        assert!(
+            status.is_success(),
+            "the login answered {status}: {location}"
+        );
+        let code = query_param(&location, "code").expect("the redirect carries the code");
+        let (status, body) = self
+            .exchange(client_id, &code, &verifier, at_exchange)
+            .await;
+        assert!(
+            status.is_success(),
+            "the exchange answered {status}: {body}"
+        );
+        let body: Value = serde_json::from_str(&body).expect("the token response is JSON");
+        body["access_token"]
+            .as_str()
+            .expect("an access token")
+            .to_owned()
+    }
+
+    /// An anonymous session, which rauthy's login endpoint requires.
+    async fn session(&self) -> (String, String) {
+        let answer = self
+            .http
+            .post(format!("{}/auth/v1/oidc/session", self.origin))
+            .send()
+            .await
+            .expect("rauthy answers the session request");
+        let cookie = answer.headers()[header::SET_COOKIE]
+            .to_str()
+            .expect("the cookie is ascii")
+            .split(';')
+            .next()
+            .expect("a cookie pair")
+            .to_owned();
+        let body: Value = answer.json().await.expect("the session is JSON");
+        let csrf = body["csrf_token"]
+            .as_str()
+            .expect("a csrf token")
+            .to_owned();
+        (cookie, csrf)
+    }
+
+    /// Fetch rauthy's proof of work challenge and solve it.
+    async fn proof_of_work(&self) -> String {
+        let challenge = self
+            .http
+            .post(format!("{}/auth/v1/pow", self.origin))
+            .send()
+            .await
+            .expect("rauthy answers the proof of work request")
+            .text()
+            .await
+            .expect("the challenge is text");
+        let challenge = challenge.trim().to_owned();
+        let difficulty: u32 = challenge
+            .get(2..4)
+            .and_then(|field| field.parse().ok())
+            .expect("the challenge states its difficulty");
+        for counter in 0u64.. {
+            let attempt = format!("{challenge}{counter}");
+            if leading_zero_bits(digest(&SHA256, attempt.as_bytes()).as_ref()) >= difficulty {
+                return attempt;
+            }
+        }
+        unreachable!("the counter is unbounded")
+    }
+}
+
+fn leading_zero_bits(bytes: &[u8]) -> u32 {
+    let mut bits = 0;
+    for byte in bytes {
+        bits += byte.leading_zeros();
+        if *byte != 0 {
+            break;
+        }
+    }
+    bits
+}
