@@ -434,7 +434,10 @@ impl Volume {
     }
 }
 
-/// The report's lines: the twelve chassis lines, the app lines, and the
+/// How many lines the chassis reports before a cell's own.
+const CHASSIS: usize = rahi_ops::preflight::CHECKS.len();
+
+/// The report's lines: the chassis lines, the app lines, and the
 /// verdict, without what libtest prints around the child.
 fn report(run: &Run) -> Vec<&str> {
     let start = run
@@ -480,14 +483,14 @@ fn three_checks_report_in_order_and_the_capability_failure_fails_preflight() {
     let run = volume.run("preflight", "three");
     let lines = report(&run);
     assert_chassis_first(&lines);
-    for line in &lines[..12] {
+    for line in &lines[..CHASSIS] {
         assert!(
             line.starts_with("PASS "),
             "every chassis check passes: {lines:#?}"
         );
     }
     assert_eq!(
-        &lines[12..],
+        &lines[CHASSIS..],
         &[
             "PASS app.model: 1 model(s)",
             "  | configured m-7",
@@ -525,7 +528,7 @@ fn a_slow_check_times_out_a_panicking_one_is_named_and_the_next_still_runs() {
     let run = volume.run("preflight", "bounds");
     let lines = report(&run);
     assert_eq!(
-        &lines[12..],
+        &lines[CHASSIS..],
         &[
             "FAIL app.sleeper: timed out after 5s",
             "FAIL app.panics: panicked",
@@ -550,7 +553,7 @@ fn a_slow_check_times_out_a_panicking_one_is_named_and_the_next_still_runs() {
     assert_eq!(again.code, 0, "{}{}", again.stdout, again.stderr);
     let lines = report(&again);
     assert_eq!(
-        &lines[12..15],
+        &lines[CHASSIS..CHASSIS + 3],
         &[
             "PASS app.model: 1 model(s)",
             "  | configured m-7",
@@ -576,7 +579,7 @@ fn a_refused_declaration_is_one_line_and_runs_nothing() {
         let run = volume.run("preflight", case);
         let lines = report(&run);
         assert_eq!(
-            &lines[12..],
+            &lines[CHASSIS..],
             &[format!("FAIL app: {says}").as_str(), "preflight: failed"],
             "{case}: {}",
             run.stdout
@@ -595,7 +598,7 @@ fn a_store_that_does_not_open_skips_every_check_by_name() {
     let run = volume.run("preflight", "three");
     let lines = report(&run);
     assert_eq!(
-        &lines[12..],
+        &lines[CHASSIS..],
         &[
             "SKIP app.model: skipped: the store did not open",
             "SKIP app.backlog: skipped: the store did not open",
@@ -614,7 +617,7 @@ fn details_and_report_lines_are_sanitized_cut_and_capped() {
     let volume = Volume::new();
     let run = volume.run("preflight", "noisy");
     let lines = report(&run);
-    let app = &lines[12..lines.len() - 1];
+    let app = &lines[CHASSIS..lines.len() - 1];
     assert_eq!(app[0], "PASS app.noisy: two?lines");
     assert_eq!(app.len(), 1 + 32 + 1, "{app:#?}");
     for line in &app[1..33] {
@@ -626,14 +629,14 @@ fn details_and_report_lines_are_sanitized_cut_and_capped() {
 
 #[test]
 fn a_cell_that_declares_nothing_prints_what_it_printed_before() {
-    // FR-008: the same cell with no declaration prints the twelve chassis
+    // FR-008: the same cell with no declaration prints the chassis
     // lines and the verdict, and nothing between them.
     let volume = Volume::new();
     let run = volume.run("preflight", "none");
     let lines = report(&run);
     assert_chassis_first(&lines);
-    assert_eq!(lines.len(), 13, "{lines:#?}");
-    assert_eq!(lines[12], "preflight: ok");
+    assert_eq!(lines.len(), CHASSIS + 1, "{lines:#?}");
+    assert_eq!(lines[CHASSIS], "preflight: ok");
     assert_eq!(run.code, 0);
 
     // A cell that never heard of the method prints the same report.

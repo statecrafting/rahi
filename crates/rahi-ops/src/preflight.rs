@@ -9,6 +9,10 @@
 use std::fmt;
 
 use rahi_idp::IdpConfig;
+use rahi_idp::registration::{
+    ENV_REGISTRATION, RAUTHY_ALLOWED_RESOURCES_SINCE, RAUTHY_ALLOWED_RESOURCES_VAR,
+    RAUTHY_ENABLE_VAR, RAUTHY_TOKEN_VAR, Registration,
+};
 use rahi_kernel::Manifest;
 use rahi_ledger::Ledger;
 use rahi_store::Store;
@@ -22,7 +26,7 @@ use crate::rauthy_api::RauthyApi;
 pub const MIN_FREE_BYTES: u64 = 512 * 1024 * 1024;
 
 /// The check names, in the order they are reported.
-pub const CHECKS: [&str; 12] = [
+pub const CHECKS: [&str; 13] = [
     "config",
     "cell",
     "data_dir",
@@ -32,6 +36,7 @@ pub const CHECKS: [&str; 12] = [
     "engine",
     "rauthy",
     "tokens",
+    "registration",
     "ledger",
     "coverage",
     "disk",
@@ -325,6 +330,21 @@ async fn run_inner(env: &dyn EnvReader, manifest_text: &str, apps: Vec<AppCheck>
         (_, Err(err)) => checks.push(Check::skipped("tokens", err.message())),
     }
 
+    // Spec 052 FR-002: what the metadata advertises, what the supervisor
+    // hands rauthy, and what the rauthy that answers is actually serving,
+    // held to one another.
+    checks.push(Check {
+        name: "registration",
+        verdict: registration(
+            &config,
+            env,
+            manifest_text,
+            keys_ok.is_ok().then_some(&keys),
+            rauthy_answers,
+        )
+        .await,
+    });
+
     match &store {
         Some(store) => {
             let (ledger, coverage) = verify_ledger(store, &keys, manifest_text).await;
@@ -415,6 +435,320 @@ async fn token_bounds(config: &Config, manifest: &Manifest, admin_token: &str) -
         "lifetimes {} (manifest {declared}s); revocation remembered for {ttl}s",
         said.join(", ")
     ))
+}
+
+/// The variable `serve` reads to decide whether identity is mounted
+/// (`rahi_cli::serve::ENV_RAUTHY_MODE`, spec 030); under `none` it mounts no
+/// identity and publishes no resource metadata, so there is no registration
+/// endpoint to hold to anything.
+const RAUTHY_MODE_VAR: &str = "RAHI_RAUTHY_MODE";
+
+/// rauthy's version route, relative to the loopback base: unauthenticated,
+/// and answered from rauthy's own build constant.
+pub const VERSION_PATH: &str = "/auth/v1/version";
+
+/// What a running rauthy says of itself, for the registration check.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ObservedRauthy {
+    /// The version it reports at [`VERSION_PATH`].
+    pub version: String,
+    /// The `registration_endpoint` of its discovery document, which rauthy
+    /// publishes exactly when dynamic registration is enabled.
+    pub registration_endpoint: Option<String>,
+}
+
+/// The registration check (spec 052 FR-002).
+///
+/// Three things have to agree: what the resource metadata advertises (the
+/// setting in `env`), what the supervisor hands rauthy
+/// ([`crate::rauthy_env::dynamic_clients`]), and what the rauthy that answers
+/// is serving. The first two are derived here from the same inputs `serve`
+/// and `supervise` read; the third is asked of rauthy, because a rauthy
+/// started by an older supervisor, or a standalone one whose Secret predates
+/// the setting, is exactly the configuration this check exists to name.
+///
+/// A setting nobody defined fails whatever else is true. A cell that mounts
+/// no identity advertises nothing and passes. The rest is
+/// skipped when the key set did not check (`keys` is `None`), because the
+/// `keys` check has already said why and the registration token cannot be
+/// derived without it, and when rauthy's key file does not read and rauthy
+/// does not answer.
+async fn registration(
+    config: &Config,
+    env: &dyn EnvReader,
+    manifest_text: &str,
+    keys: Option<&KeySet>,
+    rauthy_answers: bool,
+) -> Verdict {
+    let setting = match Registration::from_env(env) {
+        Ok(setting) => setting,
+        Err(err) => return Verdict::Fail(err.to_string()),
+    };
+    if env.get(RAUTHY_MODE_VAR).as_deref() == Some("none") {
+        return Verdict::Pass(format!(
+            "{RAUTHY_MODE_VAR} is none: no identity is mounted, so no resource metadata \
+             advertises a registration endpoint"
+        ));
+    }
+    let Some(keys) = keys else {
+        return Verdict::Skipped("skipped: the key set did not check".to_owned());
+    };
+    // rauthy's key file is what the token is derived from and what rauthy
+    // itself is started with. A volume without it whose rauthy does not
+    // answer runs no rauthy here, as the `tokens` check also concludes; one
+    // whose rauthy answers cannot be configured as it should be.
+    let secrets = match keys.rauthy_secrets() {
+        Ok(secrets) => secrets,
+        Err(err) if rauthy_answers => return Verdict::Fail(err.to_string()),
+        Err(_) => {
+            return Verdict::Skipped(
+                "skipped: rauthy's key file did not read and rauthy did not answer".to_owned(),
+            );
+        }
+    };
+    let derived = (|| {
+        let manifest = Manifest::parse(manifest_text)?;
+        let settings = crate::rauthy_env::dynamic_clients(config, env, &manifest, &secrets)?;
+        let idp = IdpConfig::derive(config, manifest.app.name.as_str())?;
+        let resource = rahi_idp::Resource::derive(&idp)?;
+        Ok::<_, Error>((settings, resource))
+    })();
+    let (settings, resource) = match derived {
+        Ok(derived) => derived,
+        Err(err) => return Verdict::Fail(err.to_string()),
+    };
+    // The pinned build first: what the packaged image declares it copied
+    // rauthy from, which holds whether or not rauthy is up.
+    if setting.is_advertised()
+        && let Some(image) = env.get(crate::binding::ENV_RAUTHY_IMAGE)
+        && let Some(refused) = pinned_rauthy_refusal(&image)
+    {
+        return Verdict::Fail(refused);
+    }
+    let observed = if rauthy_answers {
+        match observe_rauthy(config).await {
+            Ok(observed) => Some(observed),
+            Err(err) => return Verdict::Fail(err.to_string()),
+        }
+    } else {
+        None
+    };
+    registration_verdict(setting, &settings, &resource, observed.as_ref())
+}
+
+/// Ask rauthy for its version and whether it serves a registration endpoint.
+async fn observe_rauthy(config: &Config) -> Result<ObservedRauthy> {
+    let base = rahi_idp::back_channel::base(config);
+    let http = rahi_idp::back_channel::builder()?
+        .timeout(crate::rauthy_api::HEALTH_TIMEOUT)
+        .build()
+        .map_err(|err| Error::Config(format!("the loopback client cannot be built: {err}")))?;
+    let read = |path: &'static str| {
+        let url = format!("{base}{path}");
+        let http = http.clone();
+        async move {
+            let response =
+                http.get(&url).send().await.map_err(|err| {
+                    Error::Upstream(format!("rauthy is unreachable at {url}: {err}"))
+                })?;
+            let status = response.status();
+            if !status.is_success() {
+                return Err(Error::Upstream(format!(
+                    "rauthy answered {status} at {url}"
+                )));
+            }
+            response.json::<serde_json::Value>().await.map_err(|err| {
+                Error::Upstream(format!("rauthy's answer at {url} is not JSON: {err}"))
+            })
+        }
+    };
+    let version = read(VERSION_PATH).await?;
+    let discovery = read(rahi_idp::config::DISCOVERY_PATH).await?;
+    Ok(ObservedRauthy {
+        version: version
+            .get("current")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        registration_endpoint: discovery
+            .get("registration_endpoint")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned),
+    })
+}
+
+/// The registration verdict, from the setting, the settings derived for
+/// rauthy, this cell's resource, and what rauthy said of itself (`None`
+/// when it did not answer).
+///
+/// Every disagreement is a failure, in either direction: an endpoint that is
+/// advertised and not served sends every new client into a `404`, and an
+/// endpoint that is served and not advertised is a door nobody decided to
+/// open. A rauthy older than [`RAUTHY_ALLOWED_RESOURCES_SINCE`] ignores the
+/// allow-list and refuses every `resource` from a client that registered
+/// itself, and a version that cannot be read is not assumed to be new
+/// enough.
+#[must_use]
+pub fn registration_verdict(
+    setting: Registration,
+    settings: &[(&'static str, String)],
+    resource: &rahi_idp::Resource,
+    observed: Option<&ObservedRauthy>,
+) -> Verdict {
+    let value = |key: &str| {
+        settings
+            .iter()
+            .find(|(name, _)| *name == key)
+            .map(|(_, value)| value.as_str())
+    };
+    let mode = setting.as_str();
+    let enabled = value(RAUTHY_ENABLE_VAR) == Some("true");
+    let endpoint = setting.endpoint(resource.as_str());
+
+    // What the cell would say and what it would hand rauthy.
+    match (&endpoint, enabled) {
+        (Some(endpoint), false) => {
+            return Verdict::Fail(format!(
+                "{ENV_REGISTRATION} is {mode}, so the resource metadata advertises {endpoint}, \
+                 and the environment rauthy is given does not enable dynamic registration \
+                 ({RAUTHY_ENABLE_VAR} is {:?})",
+                value(RAUTHY_ENABLE_VAR).unwrap_or("unset")
+            ));
+        }
+        (None, true) => {
+            return Verdict::Fail(format!(
+                "{ENV_REGISTRATION} is {mode}, so no registration endpoint is advertised, and \
+                 the environment rauthy is given enables dynamic registration all the same"
+            ));
+        }
+        _ => {}
+    }
+    if enabled {
+        let allowed: Vec<&str> = value(RAUTHY_ALLOWED_RESOURCES_VAR)
+            .map(|list| list.lines().collect())
+            .unwrap_or_default();
+        if allowed != [resource.as_str()] {
+            return Verdict::Fail(format!(
+                "dynamic registration is enabled and {RAUTHY_ALLOWED_RESOURCES_VAR} is \
+                 {allowed:?}, which is not exactly this cell's resource {:?}",
+                resource.as_str()
+            ));
+        }
+        if setting.needs_token() != value(RAUTHY_TOKEN_VAR).is_some() {
+            return Verdict::Fail(format!(
+                "{ENV_REGISTRATION} is {mode} and the registration token is {} the \
+                 environment rauthy is given",
+                if setting.needs_token() {
+                    "absent from"
+                } else {
+                    "present in"
+                }
+            ));
+        }
+    }
+
+    // What the rauthy that answers is doing.
+    let Some(observed) = observed else {
+        return Verdict::Skipped("skipped: rauthy did not answer".to_owned());
+    };
+    let serving = observed.registration_endpoint.is_some();
+    match (&endpoint, serving) {
+        (Some(endpoint), false) => {
+            return Verdict::Fail(format!(
+                "{ENV_REGISTRATION} is {mode}, so the resource metadata advertises {endpoint}, \
+                 and the rauthy that answers is not serving it (its discovery document names no \
+                 registration endpoint): it was started with an environment that does not \
+                 enable dynamic registration. Restart it under `supervise`, or re-render a \
+                 standalone Rauthy's Secret with `first-boot --export`"
+            ));
+        }
+        (None, true) => {
+            return Verdict::Fail(format!(
+                "{ENV_REGISTRATION} is {mode} and the rauthy that answers still serves dynamic \
+                 registration at {}. Restart it under `supervise`, or re-render a standalone \
+                 Rauthy's Secret with `first-boot --export`",
+                observed
+                    .registration_endpoint
+                    .as_deref()
+                    .unwrap_or_default()
+            ));
+        }
+        _ => {}
+    }
+    if !enabled {
+        return Verdict::Pass(format!(
+            "{mode}: no registration endpoint is advertised and rauthy {} serves none",
+            observed.version
+        ));
+    }
+    let (major, minor, patch) = RAUTHY_ALLOWED_RESOURCES_SINCE;
+    match parse_version(&observed.version) {
+        None => Verdict::Fail(format!(
+            "dynamic registration is enabled and rauthy reports the version {:?}, which cannot \
+             be read, so its support for dynamic_clients.allowed_resources (first in \
+             {major}.{minor}.{patch}) cannot be confirmed",
+            observed.version
+        )),
+        Some(version) if version < RAUTHY_ALLOWED_RESOURCES_SINCE => Verdict::Fail(format!(
+            "dynamic registration is enabled on rauthy {}, which has no \
+             dynamic_clients.allowed_resources (first in {major}.{minor}.{patch}): it refuses \
+             every resource a client that registered itself asks for, so no such client can \
+             be issued a token for this cell",
+            observed.version
+        )),
+        Some(_) => Verdict::Pass(format!(
+            "{mode}: {} is advertised and served by rauthy {}; a self-registered client may \
+             name {:?} and nothing else",
+            endpoint.unwrap_or_default(),
+            observed.version,
+            resource.as_str()
+        )),
+    }
+}
+
+/// Why the rauthy `image` the packaged build pins cannot serve a client
+/// that registers itself (spec 052 FR-002), or `None` when its tag is at
+/// least [`RAUTHY_ALLOWED_RESOURCES_SINCE`].
+///
+/// The version is the image reference's tag (`name:tag@sha256:...`). An
+/// image with no tag, or a tag that is not a version, is not assumed new
+/// enough.
+#[must_use]
+pub fn pinned_rauthy_refusal(image: &str) -> Option<String> {
+    let (major, minor, patch) = RAUTHY_ALLOWED_RESOURCES_SINCE;
+    let name = image.split('@').next().unwrap_or_default();
+    let last = name.rsplit('/').next().unwrap_or_default();
+    let tag = last.split_once(':').map(|(_, tag)| tag);
+    match tag.and_then(parse_version) {
+        None => Some(format!(
+            "dynamic registration is enabled and the pinned rauthy image {image:?} names no \
+             version, so its support for dynamic_clients.allowed_resources (first in \
+             {major}.{minor}.{patch}) cannot be confirmed"
+        )),
+        Some(version) if version < RAUTHY_ALLOWED_RESOURCES_SINCE => Some(format!(
+            "dynamic registration is enabled and the pinned rauthy image {image:?} has no \
+             dynamic_clients.allowed_resources (first in {major}.{minor}.{patch}): it refuses \
+             every resource a client that registered itself asks for"
+        )),
+        Some(_) => None,
+    }
+}
+
+/// `major.minor.patch` from a version string, ignoring a pre-release or
+/// build suffix. `None` when the three numbers are not there.
+fn parse_version(version: &str) -> Option<(u64, u64, u64)> {
+    let core = version
+        .trim()
+        .trim_start_matches('v')
+        .split(['-', '+'])
+        .next()?;
+    let mut parts = core.split('.');
+    let triple = (
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+    );
+    parts.next().is_none().then_some(triple)
 }
 
 fn data_dir_writable(config: &Config) -> Result<String> {
@@ -593,4 +927,254 @@ fn free_disk(config: &Config) -> Result<String> {
         "{free} bytes free under {}",
         config.data_dir.display()
     ))
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    const ORIGIN: &str = "https://cell.example.com";
+
+    fn resource() -> rahi_idp::Resource {
+        let config = Config::from_env(&BTreeMap::from([("RAHI_PUBLIC_URL", ORIGIN)]))
+            .expect("the fixture environment is well formed");
+        let idp = IdpConfig::derive(&config, "ops-fixture").expect("the identity derives");
+        rahi_idp::Resource::derive(&idp).expect("the resource derives")
+    }
+
+    /// What the supervisor derives for `setting`.
+    fn derived(setting: Registration) -> Vec<(&'static str, String)> {
+        let settings =
+            rahi_idp::registration::DynamicClients::new(&resource(), ["notes:write"], 600)
+                .expect("the settings build");
+        let mut pairs = setting.rauthy_env(&settings);
+        if setting.needs_token() {
+            pairs.push((RAUTHY_TOKEN_VAR, "a-registration-token".to_owned()));
+        }
+        pairs
+    }
+
+    fn rauthy(version: &str, serving: bool) -> ObservedRauthy {
+        ObservedRauthy {
+            version: version.to_owned(),
+            registration_endpoint: serving.then(|| format!("{ORIGIN}/auth/v1/clients_dyn")),
+        }
+    }
+
+    fn failure(verdict: &Verdict) -> &str {
+        match verdict {
+            Verdict::Fail(why) => why,
+            other => panic!("expected a failure, got {other:?}"),
+        }
+    }
+
+    /// FR-002, first clause: registration is advertised and the environment
+    /// rauthy is given does not enable it.
+    #[test]
+    fn an_advertised_endpoint_the_environment_does_not_enable_fails() {
+        for setting in [Registration::Token, Registration::Open] {
+            let verdict = registration_verdict(
+                setting,
+                &derived(Registration::Off),
+                &resource(),
+                Some(&rauthy("0.38.2", false)),
+            );
+            let why = failure(&verdict);
+            assert!(why.contains("advertises"), "{why}");
+            assert!(
+                why.contains("does not enable dynamic registration"),
+                "{why}"
+            );
+            // The same, said without rauthy answering: it is a fact about
+            // the configuration, not about a process.
+            let unanswered =
+                registration_verdict(setting, &derived(Registration::Off), &resource(), None);
+            assert!(matches!(unanswered, Verdict::Fail(_)), "{unanswered:?}");
+        }
+    }
+
+    /// FR-002, first clause, as a running rauthy shows it: the environment
+    /// derives correctly and the rauthy that answers was started without it.
+    #[test]
+    fn an_advertised_endpoint_rauthy_is_not_serving_fails() {
+        for setting in [Registration::Token, Registration::Open] {
+            let verdict = registration_verdict(
+                setting,
+                &derived(setting),
+                &resource(),
+                Some(&rauthy("0.38.2", false)),
+            );
+            let why = failure(&verdict);
+            assert!(why.contains("is not serving it"), "{why}");
+            assert!(why.contains("/auth/v1/clients_dyn"), "{why}");
+        }
+    }
+
+    /// FR-002, second clause: registration enabled on a rauthy that has no
+    /// `dynamic_clients.allowed_resources`.
+    #[test]
+    fn registration_on_a_rauthy_without_the_allow_list_fails() {
+        for version in ["0.36.2", "0.36.2-patched.3", "0.36.99", "v0.1.0"] {
+            let verdict = registration_verdict(
+                Registration::Open,
+                &derived(Registration::Open),
+                &resource(),
+                Some(&rauthy(version, true)),
+            );
+            let why = failure(&verdict);
+            assert!(
+                why.contains("has no dynamic_clients.allowed_resources"),
+                "{why}"
+            );
+            assert!(why.contains(version), "{why}");
+        }
+        for unreadable in ["", "latest", "0.38", "0.38.2.1", "x.y.z"] {
+            let verdict = registration_verdict(
+                Registration::Open,
+                &derived(Registration::Open),
+                &resource(),
+                Some(&rauthy(unreadable, true)),
+            );
+            assert!(
+                failure(&verdict).contains("cannot be read"),
+                "a version nobody can read is not assumed new enough: {unreadable:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_rauthy_with_the_allow_list_serving_what_is_advertised_passes() {
+        for version in ["0.37.0", "0.38.2", "0.38.2-20261207", "1.0.0"] {
+            for setting in [Registration::Token, Registration::Open] {
+                let verdict = registration_verdict(
+                    setting,
+                    &derived(setting),
+                    &resource(),
+                    Some(&rauthy(version, true)),
+                );
+                assert!(
+                    matches!(verdict, Verdict::Pass(_)),
+                    "{version}: {verdict:?}"
+                );
+            }
+        }
+    }
+
+    /// The other direction is a failure too: an endpoint nobody advertised
+    /// is a door nobody decided to open.
+    #[test]
+    fn off_fails_while_rauthy_still_serves_registration() {
+        let serving = registration_verdict(
+            Registration::Off,
+            &derived(Registration::Off),
+            &resource(),
+            Some(&rauthy("0.38.2", true)),
+        );
+        assert!(failure(&serving).contains("still serves dynamic registration"));
+        let enabled_anyway = registration_verdict(
+            Registration::Off,
+            &derived(Registration::Open),
+            &resource(),
+            Some(&rauthy("0.38.2", false)),
+        );
+        assert!(failure(&enabled_anyway).contains("enables dynamic registration all the same"));
+        let quiet = registration_verdict(
+            Registration::Off,
+            &derived(Registration::Off),
+            &resource(),
+            Some(&rauthy("0.36.2", false)),
+        );
+        assert!(
+            matches!(quiet, Verdict::Pass(_)),
+            "off asks nothing of rauthy's version: {quiet:?}"
+        );
+    }
+
+    /// An allow-list that is not exactly this cell's resource, or a token
+    /// where the setting does not want one, is refused before rauthy is
+    /// asked anything.
+    #[test]
+    fn a_widened_environment_fails() {
+        let mut second = derived(Registration::Open);
+        for (name, value) in &mut second {
+            if *name == RAUTHY_ALLOWED_RESOURCES_VAR {
+                value.push_str("\nhttps://elsewhere.example.com");
+            }
+        }
+        let verdict = registration_verdict(Registration::Open, &second, &resource(), None);
+        assert!(failure(&verdict).contains("not exactly this cell's resource"));
+
+        let slashed: Vec<(&'static str, String)> = derived(Registration::Open)
+            .into_iter()
+            .map(|(name, value)| {
+                if name == RAUTHY_ALLOWED_RESOURCES_VAR {
+                    (name, format!("{value}/"))
+                } else {
+                    (name, value)
+                }
+            })
+            .collect();
+        let verdict = registration_verdict(Registration::Open, &slashed, &resource(), None);
+        assert!(failure(&verdict).contains("not exactly this cell's resource"));
+
+        let tokenless: Vec<(&'static str, String)> = derived(Registration::Token)
+            .into_iter()
+            .filter(|(name, _)| *name != RAUTHY_TOKEN_VAR)
+            .collect();
+        let verdict = registration_verdict(Registration::Token, &tokenless, &resource(), None);
+        assert!(failure(&verdict).contains("the registration token is absent"));
+    }
+
+    #[test]
+    fn a_rauthy_that_does_not_answer_skips_what_only_it_can_say() {
+        let verdict = registration_verdict(
+            Registration::Token,
+            &derived(Registration::Token),
+            &resource(),
+            None,
+        );
+        assert_eq!(
+            verdict,
+            Verdict::Skipped("skipped: rauthy did not answer".to_owned())
+        );
+    }
+
+    /// FR-002, "read from the pinned version": the image the packaged build
+    /// declares, by its tag.
+    #[test]
+    fn the_pinned_image_is_held_to_the_allow_list_release() {
+        for new_enough in [
+            "ghcr.io/sebadob/rauthy:0.38.2@sha256:a26b74e0df2d2f0c831f4c2e206dfc60071fec73deeff1e66d8759569e87d62d",
+            "ghcr.io/sebadob/rauthy:0.37.0",
+            "localhost:5000/rauthy:1.0.0-20270101",
+        ] {
+            assert_eq!(pinned_rauthy_refusal(new_enough), None, "{new_enough}");
+        }
+        for (old, saying) in [
+            (
+                "ghcr.io/bartekus/rauthy-patched:0.36.2-patched.3@sha256:00",
+                "has no dynamic_clients.allowed_resources",
+            ),
+            ("ghcr.io/sebadob/rauthy@sha256:00", "names no version"),
+            ("localhost:5000/rauthy", "names no version"),
+            ("ghcr.io/sebadob/rauthy:latest", "names no version"),
+        ] {
+            let why = pinned_rauthy_refusal(old).expect("refused");
+            assert!(why.contains(saying), "{old}: {why}");
+        }
+    }
+
+    #[test]
+    fn versions_are_read_as_three_numbers() {
+        assert_eq!(parse_version("0.38.2"), Some((0, 38, 2)));
+        assert_eq!(parse_version("v0.37.0"), Some((0, 37, 0)));
+        assert_eq!(parse_version("0.36.2-patched.3"), Some((0, 36, 2)));
+        assert_eq!(parse_version("1.2.3+build.7"), Some((1, 2, 3)));
+        for bad in ["", "0.38", "0.38.2.1", "a.b.c", "0.38.x"] {
+            assert_eq!(parse_version(bad), None, "{bad:?}");
+        }
+    }
 }

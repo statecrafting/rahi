@@ -27,6 +27,10 @@
         "source": "spec-edge"
       },
       {
+        "path": "crates/rahi-cli/tests/preflight_app.rs",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/rahi-idp/src/bearer.rs",
         "source": "spec-edge"
       },
@@ -43,11 +47,19 @@
         "source": "spec-edge"
       },
       {
+        "path": "crates/rahi-ops/src/preflight.rs",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/rahi-ops/src/rauthy_env.rs",
         "source": "spec-edge"
       },
       {
         "path": "crates/rahi-ops/src/supervise.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-ops/tests/preflight_registration.rs",
         "source": "spec-edge"
       }
     ],
@@ -59,6 +71,19 @@
         "unit": {
           "kind": "file",
           "path": "crates/rahi-idp/tests/self_registered.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-ops/tests/preflight_registration.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "establishes",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/tests/preflight_registration.rs"
         }
       },
       {
@@ -85,6 +110,19 @@
         "unit": {
           "kind": "file",
           "path": "crates/rahi-cli/src/serve.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-cli/tests/preflight_app.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/tests/preflight_app.rs"
         }
       },
       {
@@ -142,6 +180,19 @@
       {
         "locations": [
           {
+            "file": "crates/rahi-ops/src/preflight.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/preflight.rs"
+        }
+      },
+      {
+        "locations": [
+          {
             "file": "crates/rahi-ops/src/rauthy_env.rs"
           }
         ],
@@ -183,5 +234,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "d8a9e52ceff2ca04c7b3576e54fa6d4fe3aba9aad74231cf4bb88b7c19e1bff5"
+  "shardHash": "d4e099c5e6d4c5a3034a813d1a1967919132e8604ceb1d37b153f1767b934cc8"
 }
