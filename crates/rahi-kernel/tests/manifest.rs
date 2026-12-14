@@ -399,6 +399,42 @@ fn a_declared_native_client_is_read_with_its_flows_and_scopes() {
     );
 }
 
+/// Spec 038 D-15: a native client's scope follows the pinned rauthy's own
+/// rule, so a dotted scope rauthy creates is one a manifest may declare,
+/// and what rauthy refuses is refused here first.
+#[test]
+fn a_native_client_scope_follows_the_pinned_rauthy_rule() {
+    for good in [
+        "memory.read",
+        "Memory.Write",
+        "notes:write",
+        "a/b-c_d*",
+        "ab",
+    ] {
+        Manifest::parse(&with_client(&format!(
+            "id = \"cli\"\nflows = [\"device_code\"]\nscopes = [\"{good}\"]\n"
+        )))
+        .unwrap_or_else(|err| panic!("{good} is a scope rauthy accepts: {err}"));
+    }
+    let long = "a".repeat(65);
+    for bad in [
+        "a",
+        long.as_str(),
+        "a,b",
+        "a b",
+        "memory read",
+        "a\\u00e9",
+        "a+b",
+    ] {
+        let err = Manifest::parse(&with_client(&format!(
+            "id = \"cli\"\nflows = [\"device_code\"]\nscopes = [\"{bad}\"]\n"
+        )))
+        .expect_err("a scope rauthy refuses");
+        assert_eq!(err.kind(), "validation", "{bad}");
+        assert!(err.message().contains("names the scope"), "{bad}: {err}");
+    }
+}
+
 #[test]
 fn a_native_client_that_logs_nobody_in_is_refused() {
     let err = Manifest::parse(&with_client(

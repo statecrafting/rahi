@@ -389,6 +389,18 @@ this spec was silent on. None of them changes what the spec requires.
 Recorded by the operational-prerequisites session and kept as written. P-1
 and P-2 were adopted on 2026-09-12 (D-1); P-3 was deferred (D-3).
 
+- **D-15 (2026-12-14, maintenance on the owner's instruction; a native
+  client's scope follows the pinned rauthy's rule).** B-2 names no scope
+  grammar; the manifest's check (`is_scope`) said it was rauthy's rule and
+  carried an older one, `^[a-z0-9-_/,:*]{2,64}$`. The pinned rauthy
+  `v0.38.2` checks every scope against `RE_ROLES_SCOPES`,
+  `^[a-zA-Z0-9-_/,:*.]{2,64}$` (`src/common/src/regex.rs` line 49), so a
+  dotted scope such as aicortex's `memory.read`, which rauthy creates and
+  grants, was refused at `Manifest::parse` and B-3 never reached rauthy.
+  The check now matches the pinned rule, still without the comma, and a
+  test holds it to rauthy's accepted and refused forms. Nothing B-2 or B-3
+  requires changes. The owner instructed it on 2026-12-14 so that aicortex
+  can adopt 052 D-17 in the same release.
 - **Evidence (B-1).** At `c13cc70`, a `POST` carrying `Authorization:
   Bearer` and no CSRF pair is answered `403` `csrf` before any
   authentication runs; with an equal `csrf` cookie and `X-CSRF-Token` header
