@@ -497,8 +497,11 @@ is 051.
   (`crates/rahi-idp/tests/oidc/mod.rs`, `boot`) owned a node-owning
   `Store` and only dropped it, so every test that booted a cell (this
   spec's FR-003 among them) printed spec 048's "dropped without
-  Store::shutdown" warning: 39 of them across five test binaries, measured
-  with `--nocapture`, since libtest hides a passing test's stderr. A `Drop`
+  Store::shutdown" warning. 41 tests in six test files boot a cell; without
+  a live rauthy, two of them (one in `bearer.rs`, the one in
+  `self_registered.rs`) return before booting, and the other 39, across
+  five test binaries, printed it, measured with `--nocapture`, since
+  libtest hides a passing test's stderr. A `Drop`
   cannot shut the node down, because the shutdown is async and the tests run
   on a current-thread runtime that the drop blocks. `Cell::shutdown` now
   aborts and joins the stub's server task and shuts the node down, and each
