@@ -186,7 +186,9 @@ image move is 043's adoption and not this spec's change.
   enables it on a rauthy build without `dynamic_clients.allowed_resources`
   (read from the pinned version), as a failure.
 - **FR-003.** `crates/rahi-idp/tests/self_registered.rs`, opted in by
-  `RAHI_TEST_RAUTHY_URL` as 025 D-12's test is, registers a public client
+  `RAHI_TEST_RAUTHY` (the pinned rauthy binary, 033's harness variable),
+  which it starts configured as the packaging derives (D-10, D-12),
+  registers a public client
   through `POST /auth/v1/clients_dyn` with RFC 7591 metadata only (redirect
   URI, grant types, `token_endpoint_auth_method: none`), completes
   authorization code with S256 PKCE and `resource` set to the protected
@@ -442,6 +444,19 @@ is 051.
   `resource.rs`. The same origin as a URL parser serializes it, with a
   trailing `/`, is refused `invalid_target`, which is what an SDK from
   before that fix would meet.
+- **D-12 (2026-12-14, owner ruling; D-3's wait and FR-003's opt-in).** On
+  the owner's instruction "Proceed with all supervisor recommendations",
+  given after reviewing the morning decision table: (1) the D-3 (b) proposal
+  is posted upstream as sebadob/rauthy#2094 on 2026-12-14, and the build
+  waits for it until 2026-12-28. If no upstream rauthy release carrying the
+  setting is adoptable by then, the build falls back as D-3 already orders:
+  to (c) if the adopted build offers a global default (`v0.38.2` does not),
+  else to (a), the resource server also verifying `EdDSA`, bound to the
+  published key's type, with D-3's refusals and the 025 B-3 amendment
+  recorded in the same change. (2) FR-003 names `RAHI_TEST_RAUTHY`, the
+  opt-in D-10 chose and the test uses; this owner amendment corrects the
+  FR text and discharges the delegate's 2026-12-12 waiver of the old
+  `RAHI_TEST_RAUTHY_URL` wording.
 
 ## Status
 
@@ -469,6 +484,10 @@ is 051.
   `openid` alone. FR-003's literal opt-in variable
   (`RAHI_TEST_RAUTHY_URL`) is waived by the owner's delegate on 2026-12-12
   per D-10, and the FR text is corrected in the next amendment.
+- **2026-12-14 (owner amendment).** D-12 sets D-3's wait: sebadob/rauthy#2094
+  is posted, and B-3 falls back on 2026-12-28 if upstream has not shipped
+  the setting. FR-003's text now names `RAHI_TEST_RAUTHY`, so the
+  2026-12-12 waiver of its opt-in variable is no longer needed.
 
 ## Verification
 
