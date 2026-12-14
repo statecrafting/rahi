@@ -1,7 +1,7 @@
 ---
 id: "057-post-sign-in-landing"
 title: "Land a completed sign-in on a page the cell serves: a declared landing path and a validated same-origin return-to"
-status: draft
+status: approved
 kind: kernel
 domain: identity
 created: "2026-12-12"
@@ -22,19 +22,11 @@ summary: >
   same-origin path, sealed in the login cookie, and honored by the callback
   in place of the landing. A `return_to` that fails validation falls back to
   the landing and never becomes a redirect off the origin.
-# No extends edge while this spec is draft: the ratification check in
-# scripts/statecraft/gate.sh (function ratified) counts a draft's extends edge
-# as ownership and refuses a change to any path a draft owns, so these edges
-# froze approved rahi-idp and rahi-cli files for all work (spec 052's build,
-# #233, was refused on serve.rs). No code for this spec exists yet.
-# Constitution III (standards/spec/constitution.md, spec-first development)
-# still binds: the change that approves this spec restores the edges below,
-# before any code is written. Edges to restore:
-# extends:
-#   - { spec: "022-session-and-principal", unit: "crates/rahi-idp/src/login.rs", nature: amending }
-#   - { spec: "022-session-and-principal", unit: "crates/rahi-idp/src/session.rs", nature: additive }
-#   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/cell.rs", nature: additive }
-#   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: additive }
+extends:
+  - { spec: "022-session-and-principal", unit: "crates/rahi-idp/src/login.rs", nature: amending }
+  - { spec: "022-session-and-principal", unit: "crates/rahi-idp/src/session.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/cell.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: additive }
 establishes:
   - "crates/rahi-idp/tests/landing.rs"
 ---
@@ -207,6 +199,15 @@ only as a path on this origin, and it rides inside the sealed login cookie
   judging step only, so the bytes that reach `Location` are the bytes B-4
   approved, and an escape that decodes to a control character can never
   reach a header.
+- **D-4 (2026-12-14, owner ratification).** On the owner's instruction
+  "Proceed with all supervisor recommendations", given after reviewing the
+  morning decision table, this spec moves from `draft` to `approved`, and
+  the `extends` edges held in a frontmatter comment while it was draft
+  (so the ratification check froze no approved file) are restored in this
+  same change, before any code is written (Constitution III). The
+  approval itself is the owner's `statecraft-review-exception` approval on
+  this change's run; this entry records the instruction, it does not
+  substitute for that approval.
 
 ## Verification
 
