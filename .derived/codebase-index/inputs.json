@@ -109,7 +109,7 @@
       "contentHash": "a9a4af7977b15af8ee56eacc11d34fffbb6e95f4e811818d68cee59ff370d4ee"
     },
     ".github/workflows/live.yml": {
-      "contentHash": "f61e670ee1ec058c3e212d839b56dd5548016a9197f940e6779ac2145e4c620a"
+      "contentHash": "bb2877dc39a3884994ea5dc0de0223479e1a074a4ea2351c6b1cb1b5391493a6"
     },
     ".github/workflows/release.yml": {
       "contentHash": "d3b1c53e9154eecd0ad4b7ce4d45cbce50053b78cd6c0402a7056061e2b966dd"

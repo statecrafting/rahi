@@ -43,6 +43,7 @@ extends:
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/preflight.rs", nature: additive }
   - { spec: "049-cell-preflight-checks", unit: "crates/rahi-cli/tests/preflight_app.rs", nature: additive }
+  - { spec: "037-identity-recovery-and-live-proof", unit: ".github/workflows/live.yml", nature: amending }
 references:
   - { unit: { kind: file, path: "docker/Dockerfile" }, role: context }
 ---
@@ -457,6 +458,18 @@ is 051.
   opt-in D-10 chose and the test uses; this owner amendment corrects the
   FR text and discharges the delegate's 2026-12-12 waiver of the old
   `RAHI_TEST_RAUTHY_URL` wording.
+- **D-16 (2026-12-14, maintenance; `live.yml` names no dead rate limit).**
+  The live job's rauthy fixture environment set
+  `DYN_CLIENT_RATE_LIMIT_SEC=0`, a name rauthy `v0.38.2` does not read; its
+  setting is `DYN_CLIENT_RATE_LIMIT_REG`, a duration (D-13). The line is
+  removed rather than renamed. The fixture sets `DYN_CLIENT_REG_TOKEN`, and
+  rauthy applies the limit only when no token is required
+  (`src/api/src/clients.rs` lines 186 to 199), so no value of it changes
+  what the job runs; a renamed `0` would also be refused at rauthy's start,
+  which reads a duration by its last character and panics on a bare number
+  (`parse_duration`). A comment in the job says why there is none. The edge
+  is declared `amending` because a line goes away, though no behavior of
+  037's job changes.
 
 ## Status
 
