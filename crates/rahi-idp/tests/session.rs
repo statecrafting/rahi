@@ -74,6 +74,7 @@ async fn a_login_round_trip_establishes_a_session_with_the_idps_subject() {
         !decoded.contains("email"),
         "no email in the cookie: {decoded}"
     );
+    cell.shutdown().await;
 }
 
 /// Spec 022 FR-001: a tampered envelope is rejected.
@@ -105,6 +106,7 @@ async fn a_tampered_envelope_is_rejected_and_the_session_ends() {
         0,
         "a forged cookie never reaches rauthy"
     );
+    cell.shutdown().await;
 }
 
 /// Spec 022 FR-001: an expired assertion triggers exactly one refresh call,
@@ -151,6 +153,7 @@ async fn an_expired_assertion_triggers_exactly_one_refresh() {
         1,
         "the freshly minted assertion answers without a second round trip"
     );
+    cell.shutdown().await;
 }
 
 /// Spec 022 FR-001: a refused refresh answers 401 and clears both cookies.
@@ -176,6 +179,7 @@ async fn a_refused_refresh_answers_401_and_clears_both_cookies() {
         refused.set_cookies()
     );
     assert!(refused.cleared(LOGIN_COOKIE), "{:?}", refused.set_cookies());
+    cell.shutdown().await;
 }
 
 /// B-1: the callback is matched to the login that started it.
@@ -202,6 +206,7 @@ async fn a_callback_whose_state_is_not_this_logins_is_refused() {
         0,
         "a mismatched state never reaches the token endpoint"
     );
+    cell.shutdown().await;
 }
 
 /// B-1: a callback with no login cookie at all has nothing to be matched to.
@@ -216,6 +221,7 @@ async fn a_callback_with_no_login_cookie_is_refused() {
     .await;
     assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
     assert_eq!(cell.stub().code_exchanges, 0);
+    cell.shutdown().await;
 }
 
 /// B-1: the id token's nonce binds it to the login this browser started.
@@ -244,6 +250,7 @@ async fn an_id_token_carrying_another_logins_nonce_is_refused() {
         "the refusal names what failed: {}",
         refused.body
     );
+    cell.shutdown().await;
 }
 
 /// B-1: a token signed with a key rauthy does not publish never verifies,
@@ -267,6 +274,7 @@ async fn an_id_token_naming_an_unpublished_key_is_refused() {
         .await
         .expect_err("an unknown key id is refused");
     assert_eq!(err.kind(), "unauthorized");
+    cell.shutdown().await;
 }
 
 /// B-1: `alg: none` is not a signature, and is never treated as one.
@@ -292,6 +300,7 @@ async fn an_unsigned_id_token_is_refused() {
         .expect_err("alg none is refused");
     assert_eq!(err.kind(), "unauthorized");
     assert!(err.message().contains("none"), "{err}");
+    cell.shutdown().await;
 }
 
 /// B-7: logout revokes the refresh token, forgets the assertion, clears both
@@ -330,6 +339,7 @@ async fn logout_revokes_the_token_and_ends_the_session() {
     )
     .await;
     assert_eq!(after.status, StatusCode::UNAUTHORIZED, "{}", after.body);
+    cell.shutdown().await;
 }
 
 /// B-6: a request with no session reaches nothing that requires one.
@@ -340,6 +350,7 @@ async fn a_request_with_no_session_is_refused_by_an_authenticated_route() {
     let refused = send(&app, get_with("/api/me", &[])).await;
     assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
     assert_eq!(refused.json()["error"], json!("unauthorized"));
+    cell.shutdown().await;
 }
 
 /// B-6: a principal without the role gets 403 and the chain gets a record.
@@ -377,6 +388,7 @@ async fn a_role_the_principal_lacks_is_403_with_a_ledgered_decision() {
     )
     .await;
     assert_eq!(admitted.status, StatusCode::OK, "{}", admitted.body);
+    cell.shutdown().await;
 }
 
 /// B-8: the session routes are their own rate limit group, and the number the

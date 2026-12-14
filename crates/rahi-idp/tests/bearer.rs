@@ -215,6 +215,7 @@ async fn a_token_addressed_to_this_resource_authenticates() {
         0,
         "validation is local: no introspection and no userinfo on the request path (D-1)"
     );
+    cell.shutdown().await;
 }
 
 /// FR-001: the same token addressed to another resource is refused, however
@@ -248,6 +249,7 @@ async fn a_token_for_another_resource_is_refused() {
             .status,
         StatusCode::UNAUTHORIZED
     );
+    cell.shutdown().await;
 }
 
 /// FR-001: expired, unsigned by a published key, and subject-less tokens are
@@ -314,6 +316,7 @@ async fn the_four_malformed_credentials_are_each_refused() {
         StatusCode::UNAUTHORIZED,
         "a token that is not valid yet"
     );
+    cell.shutdown().await;
 }
 
 // ------------------------------------------------------------- FR-002
@@ -380,6 +383,7 @@ async fn the_challenge_bootstraps_a_client_that_has_never_seen_this_cell() {
     let discovery = send(&app, oidc::get_with(&discovery_path, &[])).await;
     assert_eq!(discovery.status, StatusCode::OK, "{}", discovery.body);
     assert_eq!(discovery.json()["issuer"], json!(issuer));
+    cell.shutdown().await;
 }
 
 /// B-2, B-7: the document names rauthy's registration endpoint when
@@ -402,6 +406,7 @@ async fn registration_is_advertised_exactly_when_it_is_offered() {
     ));
     let document = send(&off, oidc::get_with(rahi_idp::METADATA_PATH, &[])).await;
     assert_eq!(document.json().get("registration_endpoint"), None);
+    cell.shutdown().await;
 }
 
 // ------------------------------------------------------------- FR-003
@@ -441,6 +446,7 @@ async fn a_cookie_and_a_token_together_are_refused() {
             refused.set_cookies()
         );
     }
+    cell.shutdown().await;
 }
 
 // ---------------------------------------------------- spec 051 FR-002
@@ -516,6 +522,7 @@ async fn the_csrf_exemption_turns_on_the_absence_of_a_session_cookie() {
     let refused = send(&app, request).await;
     assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.body);
     assert_eq!(refused.json()["error"], json!("validation"));
+    cell.shutdown().await;
 }
 
 // ------------------------------------------------------------- FR-004
@@ -554,6 +561,7 @@ async fn a_deny_listed_token_is_refused_past_the_lag() {
         StatusCode::UNAUTHORIZED,
         "the revocation row is retained, not expired"
     );
+    cell.shutdown().await;
 }
 
 // ------------------------------------------------------------- FR-005
@@ -602,6 +610,7 @@ async fn an_insufficient_scope_is_403_naming_the_scope_it_wanted() {
         send(&app, with_token("/api/notes", &granted)).await.status,
         StatusCode::OK
     );
+    cell.shutdown().await;
 }
 
 /// The sequence number of the decision a refusal names.
@@ -650,6 +659,7 @@ async fn a_service_token_reaches_only_a_declared_service_route() {
         .flush(Duration::from_secs(5))
         .await
         .expect("the appender drains");
+    cell.shutdown().await;
 }
 
 // ------------------------------------------------------------- B-11, B-12
@@ -690,6 +700,7 @@ async fn a_bearer_authenticated_route_keeps_no_cookie() {
 
     assert!(is_bearer_route("/api/me"), "the declaration is published");
     assert!(!is_bearer_route("/session/login"));
+    cell.shutdown().await;
 }
 
 /// B-12: the ceiling is per `(client_id, sub)`, so one runtime cannot spend
@@ -729,6 +740,7 @@ async fn the_bearer_budget_is_per_client_and_subject() {
         StatusCode::OK,
         "one user's runtime cannot exhaust another's"
     );
+    cell.shutdown().await;
 }
 
 /// B-11: a credential presented on a route nobody declared bearer is refused
@@ -753,6 +765,7 @@ async fn a_credential_on_an_undeclared_route_is_refused() {
         StatusCode::OK,
         "and it is public without one"
     );
+    cell.shutdown().await;
 }
 
 /// B-7, B-8: rauthy's own subtree is forwarded raw, credentials and all. Its
@@ -779,6 +792,7 @@ async fn the_proxy_subtree_carries_its_own_credentials_through() {
         forwarded.json()["issuer"],
         json!(format!("{}{ISSUER_PATH}", cell.sessions.origin()))
     );
+    cell.shutdown().await;
 }
 
 // ------------------------------------------------------------- B-1, FR-006
@@ -1250,6 +1264,7 @@ async fn a_real_rauthy_admits_a_registered_client_by_scope() {
         send(&app, with_token("/api/read", &token)).await.status,
         StatusCode::OK
     );
+    cell.shutdown().await;
 }
 
 /// Inspect live claims without treating decoding as signature verification:

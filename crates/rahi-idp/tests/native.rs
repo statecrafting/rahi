@@ -537,6 +537,7 @@ async fn a_deny_listed_token_is_refused_and_the_memory_outlives_it() {
             "the entry outlives the last moment a token of this lifetime validates"
         );
     }
+    cell.shutdown().await;
 }
 
 /// FR-004, second half: a subject revocation refuses a token issued before
@@ -581,6 +582,7 @@ async fn a_subject_revocation_bounds_by_the_instant_it_was_made_at() {
         .validate(&other_person)
         .await
         .expect("another subject is untouched");
+    cell.shutdown().await;
 }
 
 /// A token that will not say when it was minted is refused while its subject
@@ -610,6 +612,7 @@ async fn a_token_with_no_iat_is_refused_while_its_subject_is_deny_listed() {
         server.validate(&undated).await.is_err(),
         "a token that cannot be dated cannot be given the benefit of the doubt"
     );
+    cell.shutdown().await;
 }
 
 /// D-8: revoking a subject ends the grant at rauthy, and a cell that was
@@ -644,6 +647,7 @@ async fn a_subject_revocation_ends_the_grant_at_the_idp() {
         "rauthy invalidates the sessions and the refresh tokens of that user: {:?}",
         admin.calls()
     );
+    cell.shutdown().await;
 }
 
 /// A rauthy that refuses the sign-out is an error, not a quieter answer: the
@@ -666,6 +670,7 @@ async fn a_refused_sign_out_is_an_error_naming_what_did_happen() {
     assert_eq!(err.kind(), "unauthorized");
     assert!(err.message().contains("deny-listed"), "{err}");
     assert!(err.message().contains("refresh grant is not"), "{err}");
+    cell.shutdown().await;
 }
 
 /// The settings type is the one the provisioning sends, so a reader of one
