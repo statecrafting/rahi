@@ -43,6 +43,7 @@ extends:
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/preflight.rs", nature: additive }
   - { spec: "049-cell-preflight-checks", unit: "crates/rahi-cli/tests/preflight_app.rs", nature: additive }
+  - { spec: "025-api-tokens-and-resource-server", unit: "crates/rahi-idp/tests/bearer.rs", nature: additive }
 references:
   - { unit: { kind: file, path: "docker/Dockerfile" }, role: context }
 ---
@@ -475,6 +476,17 @@ is 051.
   The `DYN_CLIENT_CLEANUP*` and `DYN_CLIENT_SECRET_AUTO_ROTATE` settings
   stay outside the family; none of them widens what an anonymous party can
   do.
+- **D-14 (2026-12-14, maintenance; the live registration's failure message).**
+  025's live test (`crates/rahi-idp/tests/bearer.rs`, `register`) explained
+  a failed dynamic registration as a `429` from
+  `dynamic_clients.rate_limit_sec`, a setting rauthy `v0.38.2` no longer
+  reads (its name is `DYN_CLIENT_RATE_LIMIT_REG`, D-11) and one that could
+  not fire there anyway: the test registers with a token, and rauthy applies
+  the limit only when no token is required (`src/api/src/clients.rs` lines
+  186 to 199). The message now names what a refusal of that request does
+  mean (a token the fixture rauthy does not hold) and why the limit is not
+  it. The edge to that file is declared `additive`: the assertion is
+  unchanged, only its message.
 
 ## Status
 
