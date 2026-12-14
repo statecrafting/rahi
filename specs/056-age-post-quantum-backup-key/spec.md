@@ -1,7 +1,7 @@
 ---
 id: "056-age-post-quantum-backup-key"
 title: "Move backups to age 0.13 with a post-quantum backup key only: no classic recipient is sealed to or accepted"
-status: draft
+status: approved
 kind: kernel
 domain: ops
 created: "2026-12-11"
@@ -25,25 +25,17 @@ summary: >
   post-quantum recipient, and an X25519 key or an X25519-sealed archive is
   refused with a message that names the cause. It also removes the advisory
   ignores 010 D-8 and D-9 hold for age 0.12's dependency tree.
-# No extends edge while this spec is draft: the ratification check in
-# scripts/statecraft/gate.sh (function ratified) counts a draft's extends edge
-# as ownership and refuses a change to any path a draft owns, so these edges
-# froze the workspace manifest, deny.toml and approved rahi-ops files for all
-# work. No code for this spec exists yet.
-# Constitution III (standards/spec/constitution.md, spec-first development)
-# still binds: the change that approves this spec restores the edges below,
-# before any code is written. Edges to restore:
-# extends:
-#   - { spec: "010-workspace-and-core-types", unit: { kind: section, file: "Cargo.toml", anchor: "workspace.dependencies" }, nature: amending }
-#   - { spec: "010-workspace-and-core-types", unit: "deny.toml", nature: amending }
-#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/Cargo.toml", nature: amending }
-#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/lib.rs", nature: amending }
-#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/archive.rs", nature: amending }
-#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/restore.rs", nature: amending }
-#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/preflight.rs", nature: additive }
-#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/tests/backup.rs", nature: amending }
-#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/tests/restore.rs", nature: amending }
-#   - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/keys.rs", nature: amending }
+extends:
+  - { spec: "010-workspace-and-core-types", unit: { kind: section, file: "Cargo.toml", anchor: "workspace.dependencies" }, nature: amending }
+  - { spec: "010-workspace-and-core-types", unit: "deny.toml", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/Cargo.toml", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/lib.rs", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/archive.rs", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/restore.rs", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/preflight.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/tests/backup.rs", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/tests/restore.rs", nature: amending }
+  - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/keys.rs", nature: amending }
 establishes:
   - "crates/rahi-ops/tests/backup_key_pq.rs"
 ---
@@ -175,6 +167,15 @@ hold for age 0.12. It establishes one test file.
   on age 0.12, which leaves the 010 D-8 and D-9 advisory ignores with no
   exit. 030 D-4's "one age X25519 identity" is superseded for `backup.key`
   by B-2; 030's text is left as written, and this decision is the record.
+- **D-2 (2026-12-14, owner ratification).** On the owner's instruction
+  "Proceed with all supervisor recommendations", given after reviewing the
+  morning decision table, this spec moves from `draft` to `approved`, and
+  the `extends` edges held in a frontmatter comment while it was draft
+  (so the ratification check froze no approved file) are restored in this
+  same change, before any code is written (Constitution III). The
+  approval itself is the owner's `statecraft-review-exception` approval on
+  this change's run; this entry records the instruction, it does not
+  substitute for that approval.
 
 ## Verification
 
