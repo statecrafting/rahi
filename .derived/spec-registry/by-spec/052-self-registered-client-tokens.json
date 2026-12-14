@@ -122,15 +122,15 @@
     ],
     "risk": "critical",
     "sectionDigests": {
-      "052-self-registered-client-tokens": "b3ef4feac799e9b54ecbf760f41e6092db85f31677385c26b477b10ebd620105",
+      "052-self-registered-client-tokens": "12395f81a59b6b3d4288568b503a0b2896e20e2981ace556dce643aa74eb88b3",
       "1-purpose": "6203861a8b2323616aa81787689778e5c12e26fd66c7635ada0c18ef89ff77a2",
       "2-territory": "db8a05603c8bdffd518ba53fcfb3be4a21c9b080025e9628e98e6f53186cd582",
       "3-behavior": "3d9bf9987b6b55b93b197534c279ab9d3d3b882f6280d8b231b9e31022e8eae7",
-      "4-functional-requirements": "eb3becd6ba672694bd93306bfd1f173fda9cd6428feba62d848ed3cd17b99331",
+      "4-functional-requirements": "3eb6ccf4892346264a9f65c99a5a6893462dca9feb8e6ba1bddfd5431a2bd535",
       "5-acceptance-criteria": "70bf8c9637ea8a3e5e01541f429fb01ed80b6122856ad6d69aa3f2847607667f",
       "6-out-of-scope": "f22fe13dce8ca1676b29ad26f4c953f4116bad6f69953598fa8241cc276be4fc",
-      "7-resolved-decisions": "9585162da76ba108582c1f7d6746c7bbf2936eb60b7977fd5b43fa273e793e3a",
-      "status": "a904d5b201519919b90229096a6b6a8ce8fd1e9388d44cc54eb4608e5c8ba9bd",
+      "7-resolved-decisions": "6e884c2affd494c435f9e6ed306c72bc476c820e1a1e030abd046a6405ea6c67",
+      "status": "825b9a3d3c402556747113f23d778e2ccf0c23b272f3cdcbdc599e7816cdfbca",
       "verification": "73f98a229353207371ed1c6f97cb655cdd16d159c9b3e35e687356fd8bf5c02c"
     },
     "sectionHeadings": [
@@ -150,6 +150,6 @@
     "summary": "Spec 025 B-7 offers rauthy's dynamic client registration, and B-3 and D-2 make the cell origin in `aud` mandatory. On the pinned rauthy those two cannot both hold for a client that registers itself: rauthy refuses any RFC 8707 `resource` from a dynamic client, and its only other route to an audience is `default_aud`, which only an administrator can set (025 D-12, 037 D-7). Three more defaults stand between a self-registered client and admission: rauthy signs its access tokens EdDSA where the chassis accepts RS256 only, grants it only `openid profile email groups`, and gives it a thirty-minute lifetime above the cell's ceiling; and the packaged cell passes none of rauthy's dynamic client settings at all. This spec makes the packaged cell configure rauthy so a standards-only client (RFC 7591 registration, RFC 8707 resource, PKCE) gets an admissible token, without relaxing the audience check.\n",
     "title": "Self-registered client tokens: a client that registers itself through dynamic registration and asks for this cell with an RFC 8707 resource indicator receives a token the resource server admits, with no administrator call"
   },
-  "shardHash": "2687707bdf72c01e9e274c10f264b223db91a4c94bb68aad011ddfc25730b937",
+  "shardHash": "576a9d2f8728c56261aa1a2268916ce5f3f93df847ed20b63c578e37c08806d2",
   "specVersion": "1.11.0"
 }
