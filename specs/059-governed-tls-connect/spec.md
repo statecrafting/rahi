@@ -1,7 +1,7 @@
 ---
 id: "059-governed-tls-connect"
 title: "Govern a non-HTTP outbound connection: a net.connect capability that declares host, port and protocol, admits before connecting, pins the resolved address, and hands back a verified TLS stream"
-status: draft
+status: approved
 kind: kernel
 domain: kernel
 created: "2026-12-12"
@@ -29,23 +29,15 @@ summary: >
   (and private ranges unless the grant opts in), and connects to the pinned
   address. It completes TLS with the declared host as the verified name and
   returns the stream. Plaintext and STARTTLS are not offered.
-# No extends edge while this spec is draft: the ratification check in
-# scripts/statecraft/gate.sh (function ratified) counts a draft's extends edge
-# as ownership and refuses a change to any path a draft owns, so these edges
-# froze approved rahi-kernel and rahi-types files and the workspace manifest
-# for all work. No code for this spec exists yet.
-# Constitution III (standards/spec/constitution.md, spec-first development)
-# still binds: the change that approves this spec restores the edges below,
-# before any code is written. Edges to restore:
-# extends:
-#   - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/capability.rs", nature: amending }
-#   - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/manifest.rs", nature: additive }
-#   - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/adjudicate.rs", nature: additive }
-#   - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/facade.rs", nature: additive }
-#   - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/lib.rs", nature: additive }
-#   - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/Cargo.toml", nature: additive }
-#   - { spec: "010-workspace-and-core-types", unit: "crates/rahi-types/src/version.rs", nature: amending }
-#   - { spec: "010-workspace-and-core-types", unit: { kind: section, file: "Cargo.toml", anchor: "workspace.dependencies" }, nature: additive }
+extends:
+  - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/capability.rs", nature: amending }
+  - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/manifest.rs", nature: additive }
+  - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/adjudicate.rs", nature: additive }
+  - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/facade.rs", nature: additive }
+  - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/lib.rs", nature: additive }
+  - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/Cargo.toml", nature: additive }
+  - { spec: "010-workspace-and-core-types", unit: "crates/rahi-types/src/version.rs", nature: amending }
+  - { spec: "010-workspace-and-core-types", unit: { kind: section, file: "Cargo.toml", anchor: "workspace.dependencies" }, nature: additive }
 establishes:
   - "crates/rahi-kernel/src/connect.rs"
   - "crates/rahi-kernel/tests/connect.rs"
@@ -313,6 +305,15 @@ so the capability belongs here.
   so the cell's HTTP client and its sockets trust the same roots.
   Alternative rejected: `webpki-roots`, a second, compiled-in root set
   that would drift from the one the container image's HTTP calls use.
+- **D-6 (2026-12-14, owner ratification).** On the owner's instruction
+  "Proceed with all supervisor recommendations", given after reviewing the
+  morning decision table, this spec moves from `draft` to `approved`, and
+  the `extends` edges held in a frontmatter comment while it was draft
+  (so the ratification check froze no approved file) are restored in this
+  same change, before any code is written (Constitution III). The
+  approval itself is the owner's `statecraft-review-exception` approval on
+  this change's run; this entry records the instruction, it does not
+  substitute for that approval.
 
 ## Verification
 
