@@ -559,7 +559,7 @@ impl Manifest {
                 if !is_scope(scope) {
                     return Err(Error::Validation(format!(
                         "the native client {:?} names the scope {scope:?}, which is not two to \
-                         64 characters of [a-z0-9-_/:*]",
+                         64 characters of [a-zA-Z0-9-_/:*.]",
                         client.id
                     )));
                 }
@@ -817,13 +817,15 @@ fn is_client_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
-/// rauthy's scope rule: `^[a-z0-9-_/,:*]{2,64}$`, without the comma, which
-/// separates two scopes rather than appearing inside one.
+/// rauthy's scope rule (`RE_ROLES_SCOPES`, `src/common/src/regex.rs` line
+/// 49 at the pinned `v0.38.2`): `^[a-zA-Z0-9-_/,:*.]{2,64}$`, without the
+/// comma, which separates two scopes rather than appearing inside one
+/// (spec 038 D-15).
 fn is_scope(scope: &str) -> bool {
     (2..=64).contains(&scope.len())
-        && scope.chars().all(|c| {
-            c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_' | '/' | ':' | '*')
-        })
+        && scope
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '/' | ':' | '*' | '.'))
 }
 
 /// Whether `uri` redirects to this machine (RFC 8252 §7.3).
