@@ -457,6 +457,24 @@ is 051.
   opt-in D-10 chose and the test uses; this owner amendment corrects the
   FR text and discharges the delegate's 2026-12-12 waiver of the old
   `RAHI_TEST_RAUTHY_URL` wording.
+- **D-13 (2026-12-14, maintenance; the registration rate limit is pinned).**
+  D-8 leaves rauthy's registration rate limit at its default and says the
+  supervisor clears every variable of the family before setting the derived
+  ones, but the cleared list (`RAUTHY_DYNAMIC_CLIENT_VARS`) did not name
+  `DYN_CLIENT_RATE_LIMIT_REG`, so a line added to the rendered environment
+  reached rauthy and could lower the one limit an `open` endpoint has
+  (rauthy `v0.38.2`, `src/data/src/rauthy_config.rs` line 2473, applied
+  only when no token is required, `src/api/src/clients.rs` lines 186 to
+  199). The variable joins the cleared family, and `token` and `open` pin it
+  to rauthy's own default, `1h` (`rauthy_config.rs` line 482), so what D-8
+  says holds. Pinned rather than only cleared, because rauthy takes an
+  environment value over its configuration file (`t_duration`, line 6082),
+  so the pin also outranks a `rate_limit_reg` written into `config.toml`.
+  `off` clears it and sets nothing, since rauthy serves no endpoint to
+  limit. Nothing 052 requires changes: this makes D-8's description true.
+  The `DYN_CLIENT_CLEANUP*` and `DYN_CLIENT_SECRET_AUTO_ROTATE` settings
+  stay outside the family; none of them widens what an anonymous party can
+  do.
 
 ## Status
 
