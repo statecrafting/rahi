@@ -55,17 +55,28 @@ pub const RAUTHY_DEFAULT_SCOPES_VAR: &str = "DYN_CLIENT_DEFAULT_SCOPES";
 /// (`dynamic_clients.default_token_lifetime`, spec 052 B-4): a number and a
 /// unit, because rauthy reads a duration by its last character.
 pub const RAUTHY_TOKEN_LIFETIME_VAR: &str = "DYN_CLIENT_DEFAULT_TOKEN_LIFETIME";
+/// How often one address may register a client when no registration token
+/// is required (`dynamic_clients.rate_limit_reg`, spec 052 D-13): rauthy
+/// applies it only to an open endpoint.
+pub const RAUTHY_RATE_LIMIT_REG_VAR: &str = "DYN_CLIENT_RATE_LIMIT_REG";
+/// The value [`RAUTHY_RATE_LIMIT_REG_VAR`] is pinned to: rauthy `v0.38.2`'s
+/// own default, one registration per address per hour, which 052 D-8 keeps.
+/// Pinned rather than left unset, because rauthy takes an environment value
+/// over its configuration file, so neither the rendered environment nor the
+/// file can lower it.
+pub const RAUTHY_RATE_LIMIT_REG: &str = "1h";
 /// Every rauthy variable [`Registration::rauthy_env`] may set, and
 /// [`RAUTHY_TOKEN_VAR`], which the packaging adds beside them. A supervisor
 /// clears all of them before applying the rendered set, so a value nobody
 /// derived never reaches rauthy.
-pub const RAUTHY_DYNAMIC_CLIENT_VARS: [&str; 6] = [
+pub const RAUTHY_DYNAMIC_CLIENT_VARS: [&str; 7] = [
     RAUTHY_ENABLE_VAR,
     RAUTHY_TOKEN_VAR,
     RAUTHY_ALLOWED_RESOURCES_VAR,
     RAUTHY_ALLOWED_SCOPES_VAR,
     RAUTHY_DEFAULT_SCOPES_VAR,
     RAUTHY_TOKEN_LIFETIME_VAR,
+    RAUTHY_RATE_LIMIT_REG_VAR,
 ];
 /// The one scope every dynamic client holds: without it rauthy issues no id
 /// token and the authorization code flow has nothing to return.
@@ -253,7 +264,8 @@ impl Registration {
     /// refuses every `resource` from a dynamic client. `token` and `open`
     /// enable the endpoint and bound what a client that used it can obtain:
     /// the one resource it may name, the scopes it may hold, the scope it
-    /// holds unasked, and its access token lifetime.
+    /// holds unasked, and its access token lifetime. Both also pin the
+    /// registration rate limit (D-13), which rauthy applies only to `open`.
     ///
     /// The packaging applies these to rauthy and, when
     /// [`Registration::needs_token`] is true, adds [`RAUTHY_TOKEN_VAR`] from
@@ -280,6 +292,7 @@ impl Registration {
                     RAUTHY_TOKEN_LIFETIME_VAR,
                     format!("{}s", settings.token_lifetime_secs),
                 ),
+                (RAUTHY_RATE_LIMIT_REG_VAR, RAUTHY_RATE_LIMIT_REG.to_owned()),
             ],
         }
     }
@@ -425,6 +438,11 @@ mod tests {
             value(&env, RAUTHY_TOKEN_LIFETIME_VAR),
             Some("600s"),
             "rauthy reads a duration by its last character, so the unit is part of the value"
+        );
+        assert_eq!(
+            value(&env, RAUTHY_RATE_LIMIT_REG_VAR),
+            Some("1h"),
+            "an open endpoint keeps rauthy's default limit, pinned so nothing can lower it (D-13)"
         );
         for (name, _) in &env {
             assert!(

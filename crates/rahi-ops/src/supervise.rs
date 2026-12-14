@@ -883,4 +883,88 @@ mod tests {
             assert_eq!(seen(&command, name), Some(Some(value.clone())), "{name}");
         }
     }
+
+    /// Spec 052 D-13: a registration rate limit somebody wrote into the
+    /// rendered environment never reaches rauthy. Under `open`, the one
+    /// setting rauthy applies it to, the child sees the pinned default;
+    /// under `token` and `off` it sees the same pin or nothing, never the
+    /// file's value.
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn a_rate_limit_in_the_rendered_environment_does_not_reach_rauthy() {
+        use rahi_idp::registration::{RAUTHY_RATE_LIMIT_REG, RAUTHY_RATE_LIMIT_REG_VAR};
+
+        const MANIFEST: &str = r#"
+schema_version = "1.0.0"
+
+[app]
+name = "ops-fixture"
+org = "statecrafting"
+
+[services.notes]
+capabilities = []
+
+[ledger]
+schema_version = "1.0.0"
+max_record_bytes = 65536
+
+[observability]
+metrics_path = "/metrics"
+otel = false
+
+[auth]
+operator_role = "rahi-operator"
+
+[contract]
+version = "1.0.0"
+"#;
+        let manifest = rahi_kernel::Manifest::parse(MANIFEST).expect("the fixture manifest parses");
+        let secrets = rauthy_env::RauthySecrets {
+            enc_key_id: "k1".to_owned(),
+            enc_key: "a".to_owned(),
+            secret_raft: "b".to_owned(),
+            secret_api: "c".to_owned(),
+            admin_email: "admin@localhost".to_owned(),
+            admin_password: "d".to_owned(),
+            api_key_name: "rahi".to_owned(),
+            api_key_secret: "e".to_owned(),
+        };
+        let dir = tempfile::tempdir().expect("a scratch data directory");
+        let data_dir = dir.path().to_str().expect("a utf-8 path");
+        for (registration, expected) in [
+            ("open", Some(RAUTHY_RATE_LIMIT_REG)),
+            ("token", Some(RAUTHY_RATE_LIMIT_REG)),
+            ("off", None),
+        ] {
+            let env = std::collections::BTreeMap::from([
+                ("RAHI_PUBLIC_URL", "https://cell.example.com"),
+                ("RAHI_DATA_DIR", data_dir),
+                (rahi_idp::registration::ENV_REGISTRATION, registration),
+            ]);
+            let config = Config::from_env(&env).expect("the fixture environment is well formed");
+            let path = rauthy_env::env_path(&config);
+            std::fs::create_dir_all(path.parent().expect("the env file has a directory"))
+                .expect("the rauthy directory");
+            std::fs::write(
+                &path,
+                format!("PUB_URL=cell.example.com\n{RAUTHY_RATE_LIMIT_REG_VAR}=1s\n"),
+            )
+            .expect("the rendered environment");
+            let mut command = rauthy_command(&config, &env).expect("the command builds");
+            assert_eq!(
+                seen(&command, RAUTHY_RATE_LIMIT_REG_VAR),
+                Some(Some("1s".to_owned())),
+                "the fixture's line is in the rendered environment before the settings apply"
+            );
+            let settings = rauthy_env::dynamic_clients(&config, &env, &manifest, &secrets)
+                .expect("the settings derive");
+            apply_dynamic_clients(&mut command, &settings);
+            let reached = seen(&command, RAUTHY_RATE_LIMIT_REG_VAR).flatten();
+            assert_eq!(
+                reached.as_deref(),
+                expected,
+                "{registration}: the child sees the pin or nothing, never the rendered `1s`"
+            );
+        }
+    }
 }
