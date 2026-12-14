@@ -1362,8 +1362,10 @@ impl Rauthy {
         let body = answer.text().await.unwrap_or_default();
         assert!(
             status.is_success(),
-            "dynamic registration answered {status}: {body} (a 429 means rauthy's \
-             `dynamic_clients.rate_limit_sec` window has not elapsed since the last run)"
+            "dynamic registration answered {status}: {body} (a 401 means the token sent \
+             is not the fixture rauthy's `DYN_CLIENT_REG_TOKEN`; rauthy applies its \
+             registration rate limit, `DYN_CLIENT_RATE_LIMIT_REG`, only when no token is \
+             required, so a registration that carries one is never limited)"
         );
         let body: Value = serde_json::from_str(&body)
             .unwrap_or_else(|err| panic!("the registration is json ({err}): {body}"));

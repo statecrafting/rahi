@@ -33,6 +33,10 @@
         "source": "spec-edge"
       },
       {
+        "path": "crates/rahi-idp/tests/bearer.rs",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/rahi-idp/tests/self_registered.rs",
         "source": "spec-edge"
       },
@@ -165,6 +169,19 @@
       {
         "locations": [
           {
+            "file": "crates/rahi-idp/tests/bearer.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/tests/bearer.rs"
+        }
+      },
+      {
+        "locations": [
+          {
             "file": "crates/rahi-ops/src/first_boot.rs"
           }
         ],
@@ -232,5 +249,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "576a9d2f8728c56261aa1a2268916ce5f3f93df847ed20b63c578e37c08806d2"
+  "shardHash": "56c842f7a6a6a441d0e3337c13b7a85e7d20e735f1a47fa27f725be7e775fe40"
 }
