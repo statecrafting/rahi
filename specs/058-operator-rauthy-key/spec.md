@@ -1,7 +1,7 @@
 ---
 id: "058-operator-rauthy-key"
 title: "Give the operator a second, narrowly scoped rauthy API key to lift an IP block and remove a user, and the verbs that use it"
-status: draft
+status: approved
 kind: kernel
 domain: ops
 created: "2026-12-12"
@@ -26,21 +26,12 @@ summary: >
   re-applies the app key's access, custodied in the key set, never loaded
   by `serve`, and presented only by three operator verbs: list the blocked
   addresses, lift one block, delete one user.
-# No extends edge while this spec is draft: the ratification check in
-# scripts/statecraft/gate.sh (function ratified) counts a draft's extends edge
-# as ownership and refuses a change to any path a draft owns, so these edges
-# froze approved rahi-ops and rahi-cli files for all work (spec 052's build,
-# #233, was refused on rauthy_env.rs and supervise.rs). No code for this spec
-# exists yet.
-# Constitution III (standards/spec/constitution.md, spec-first development)
-# still binds: the change that approves this spec restores the edges below,
-# before any code is written. Edges to restore:
-# extends:
-#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/lib.rs", nature: additive }
-#   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/verbs.rs", nature: additive }
-#   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/main.rs", nature: additive }
-#   - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/rauthy_env.rs", nature: additive }
-#   - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/supervise.rs", nature: additive }
+extends:
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/lib.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/verbs.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/main.rs", nature: additive }
+  - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/rauthy_env.rs", nature: additive }
+  - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/supervise.rs", nature: additive }
 establishes:
   - "crates/rahi-ops/src/operator_key.rs"
   - "crates/rahi-ops/tests/operator_key.rs"
@@ -208,6 +199,15 @@ presents.
   `delete` because `delete-user` shows the operator whom they are about to
   remove before it acts (B-4); `Blacklist` `read` because lifting a block
   starts with seeing it. Neither group gets `create` or `update`.
+- **D-4 (2026-12-14, owner ratification).** On the owner's instruction
+  "Proceed with all supervisor recommendations", given after reviewing the
+  morning decision table, this spec moves from `draft` to `approved`, and
+  the `extends` edges held in a frontmatter comment while it was draft
+  (so the ratification check froze no approved file) are restored in this
+  same change, before any code is written (Constitution III). The
+  approval itself is the owner's `statecraft-review-exception` approval on
+  this change's run; this entry records the instruction, it does not
+  substitute for that approval.
 
 ## Verification
 
