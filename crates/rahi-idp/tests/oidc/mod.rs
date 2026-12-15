@@ -148,6 +148,18 @@ impl Cell {
     }
 }
 
+impl Cell {
+    /// Stop what the cell runs: the stub's server task, joined, and the
+    /// store's node, shut down (spec 048). Call it at the end of every test
+    /// that boots a cell; a cell only dropped leaves the store's spec 048
+    /// warning on stderr, which is the point of that warning.
+    pub async fn shutdown(mut self) {
+        self.stub_task.abort();
+        let _ = (&mut self.stub_task).await;
+        self.node.shutdown().await.expect("the node stops");
+    }
+}
+
 impl Drop for Cell {
     fn drop(&mut self) {
         self.stub_task.abort();

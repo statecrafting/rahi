@@ -66,6 +66,7 @@ async fn a_role_removed_at_the_idp_is_gone_within_one_access_lifetime() {
     )
     .await;
     assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    cell.shutdown().await;
 }
 
 /// Spec 022 FR-003: an `email` with no `email_verified` yields a principal
@@ -93,6 +94,7 @@ async fn an_email_with_no_verified_claim_is_never_a_verified_email() {
         json!(null),
         "an unverified address is not handed out as one"
     );
+    cell.shutdown().await;
 }
 
 /// B-4: the subject is the identity, and a renewal cannot change it.
@@ -118,6 +120,7 @@ async fn the_subject_is_the_only_identifier_the_session_carries() {
     let envelope: serde_json::Value =
         serde_json::from_slice(&decoded).expect("the payload is JSON");
     assert_eq!(envelope["sub"], json!(SUB));
+    cell.shutdown().await;
 }
 
 /// Spec 022 FR-004: no `INSERT` into any user or account table exists in the

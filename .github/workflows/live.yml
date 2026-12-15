@@ -122,7 +122,6 @@ jobs:
           ENC_KEY_ACTIVE=live
           ENABLE_DYN_CLIENT_REG=true
           DYN_CLIENT_REG_TOKEN=${LIVE_REG_TOKEN}
-          DYN_CLIENT_RATE_LIMIT_SEC=0
           BOOTSTRAP_ADMIN_EMAIL=${LIVE_ADMIN}
           BOOTSTRAP_ADMIN_PASSWORD_PLAIN=${LIVE_ADMIN_PASSWORD}
           BOOTSTRAP_API_KEY_SECRET=${LIVE_API_KEY_SECRET}
@@ -131,6 +130,10 @@ jobs:
           # its own non-root user needs, and a volume mounted over /data is
           # root-owned and unwritable, which rauthy reports as
           # "WAL: IOError: Permission denied". Nothing here outlives the job.
+          #
+          # No registration rate limit: rauthy applies DYN_CLIENT_RATE_LIMIT_REG
+          # only when no registration token is required, and this fixture
+          # requires one (spec 052 D-16).
           #
           # The API key document is rauthy's own bootstrap shape, base64 of
           # the JSON it documents, with every group a test provisions in.
