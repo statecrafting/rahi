@@ -49,6 +49,7 @@ extends:
   - { spec: "022-session-and-principal", unit: "crates/rahi-idp/tests/principal.rs", nature: additive }
   - { spec: "038-native-clients-and-bearer-revocation", unit: "crates/rahi-idp/tests/native.rs", nature: additive }
   - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-idp/tests/revocation_durable.rs", nature: additive }
+  - { spec: "037-identity-recovery-and-live-proof", unit: ".github/workflows/live.yml", nature: amending }
 references:
   - { unit: { kind: file, path: "docker/Dockerfile" }, role: context }
 ---
@@ -510,6 +511,18 @@ is 051.
   before its last line still prints it, which is what 048 B-6 wants. The
   edges to the five test files and the fixture are declared `additive`:
   each gains one line and no assertion changes.
+- **D-16 (2026-12-14, maintenance; `live.yml` names no dead rate limit).**
+  The live job's rauthy fixture environment set
+  `DYN_CLIENT_RATE_LIMIT_SEC=0`, a name rauthy `v0.38.2` does not read; its
+  setting is `DYN_CLIENT_RATE_LIMIT_REG`, a duration (D-13). The line is
+  removed rather than renamed. The fixture sets `DYN_CLIENT_REG_TOKEN`, and
+  rauthy applies the limit only when no token is required
+  (`src/api/src/clients.rs` lines 186 to 199), so no value of it changes
+  what the job runs; a renamed `0` would also be refused at rauthy's start,
+  which reads a duration by its last character and panics on a bare number
+  (`parse_duration`). A comment in the job says why there is none. The edge
+  is declared `amending` because a line goes away, though no behavior of
+  037's job changes.
 
 ## Status
 

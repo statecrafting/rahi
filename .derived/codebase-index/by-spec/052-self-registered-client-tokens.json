@@ -9,6 +9,10 @@
     ],
     "implementingPaths": [
       {
+        "path": ".github/workflows/live.yml",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/rahi-cli/src/lib.rs",
         "source": "spec-edge"
       },
@@ -106,6 +110,19 @@
         "unit": {
           "kind": "file",
           "path": "crates/rahi-ops/tests/preflight_registration.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": ".github/workflows/live.yml"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": ".github/workflows/live.yml"
         }
       },
       {
@@ -334,5 +351,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "62bc840af033eec7a39df270516711b84da10bcb8174903d711ea02cdc3b2a77"
+  "shardHash": "20c2b07d57097d0b752a2d5905d6a74ae3f77a43884d8a3f32c0ad9f4cee127f"
 }
