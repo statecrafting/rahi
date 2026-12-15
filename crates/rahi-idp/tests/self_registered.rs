@@ -289,6 +289,7 @@ async fn a_self_registered_client_gets_a_token_for_this_cell_with_no_administrat
         "052 FR-005: published {published:?} admitted; serialized {serialized:?} refused \
          invalid_target (rauthy matches verbatim)"
     );
+    cell.shutdown().await;
 }
 
 /// RFC 7591 metadata and nothing else: a redirect URI, the grants, and a

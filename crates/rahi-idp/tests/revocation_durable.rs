@@ -151,6 +151,7 @@ async fn the_admission_boundaries_hold() {
         !admitted(&widest, &t).await,
         "a clock whose leeway overflows refuses"
     );
+    cell.shutdown().await;
 }
 
 async fn server_with_max(cell: &Cell) -> ResourceServer {
@@ -191,6 +192,7 @@ async fn the_floor_refuses_at_and_before_and_admits_after() {
         Some(before)
     );
     assert!(!admitted(&server, &at).await);
+    cell.shutdown().await;
 }
 
 /// FR-014 and AC-6 (b): D-P17's counterexample. Under retention (D-10) a
@@ -241,6 +243,7 @@ async fn a_backward_step_after_the_old_prune_point_does_not_revive_a_revoked_tok
         admitted(&server, &t).await,
         "revision 3's pruning rule fails on D-P17's counterexample"
     );
+    cell.shutdown().await;
 }
 
 /// AC-6 (b), 7.4 item 4's timeline: a token revoked at `r` stays refused
@@ -268,6 +271,7 @@ async fn a_lifetime_change_after_a_revocation_does_not_revive_the_token() {
         set_clock(&cell, at);
         assert!(!admitted(&raised, &t).await, "refused at {at}");
     }
+    cell.shutdown().await;
 }
 
 /// AC-6 (b): a subject revocation holds against a later token's admission
@@ -291,6 +295,7 @@ async fn a_subject_revocation_is_durable_and_bounded_by_its_instant() {
     set_clock(&cell, T0 + 20);
     let stepped = token(&cell, "s-stepped", T0 + 20, T0 + 20 + L, |_| {});
     assert!(!admitted(&server, &stepped).await);
+    cell.shutdown().await;
 }
 
 // ------------------------------------------------ store-level: FR-004, FR-006
