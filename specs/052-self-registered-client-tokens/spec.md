@@ -44,6 +44,11 @@ extends:
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/preflight.rs", nature: additive }
   - { spec: "049-cell-preflight-checks", unit: "crates/rahi-cli/tests/preflight_app.rs", nature: additive }
   - { spec: "025-api-tokens-and-resource-server", unit: "crates/rahi-idp/tests/bearer.rs", nature: additive }
+  - { spec: "022-session-and-principal", unit: "crates/rahi-idp/tests/oidc/", nature: additive }
+  - { spec: "022-session-and-principal", unit: "crates/rahi-idp/tests/session.rs", nature: additive }
+  - { spec: "022-session-and-principal", unit: "crates/rahi-idp/tests/principal.rs", nature: additive }
+  - { spec: "038-native-clients-and-bearer-revocation", unit: "crates/rahi-idp/tests/native.rs", nature: additive }
+  - { spec: "043-patched-dependency-adoption", unit: "crates/rahi-idp/tests/revocation_durable.rs", nature: additive }
 references:
   - { unit: { kind: file, path: "docker/Dockerfile" }, role: context }
 ---
@@ -487,6 +492,24 @@ is 051.
   mean (a token the fixture rauthy does not hold) and why the limit is not
   it. The edge to that file is declared `additive`: the assertion is
   unchanged, only its message.
+- **D-15 (2026-12-14, maintenance; the `oidc::boot` fixture shuts its
+  store down).** The shared identity test fixture
+  (`crates/rahi-idp/tests/oidc/mod.rs`, `boot`) owned a node-owning
+  `Store` and only dropped it, so every test that booted a cell (this
+  spec's FR-003 among them) printed spec 048's "dropped without
+  Store::shutdown" warning. 41 tests in six test files boot a cell; without
+  a live rauthy, two of them (one in `bearer.rs`, the one in
+  `self_registered.rs`) return before booting, and the other 39, across
+  five test binaries, printed it, measured with `--nocapture`, since
+  libtest hides a passing test's stderr. A `Drop`
+  cannot shut the node down, because the shutdown is async and the tests run
+  on a current-thread runtime that the drop blocks. `Cell::shutdown` now
+  aborts and joins the stub's server task and shuts the node down, and each
+  test that boots a cell calls it as its last statement; measured after, the
+  same runs print none. The warning itself is untouched: a test that panics
+  before its last line still prints it, which is what 048 B-6 wants. The
+  edges to the five test files and the fixture are declared `additive`:
+  each gains one line and no assertion changes.
 
 ## Status
 

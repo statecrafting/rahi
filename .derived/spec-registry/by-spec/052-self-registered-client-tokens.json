@@ -111,6 +111,46 @@
           "kind": "file",
           "path": "crates/rahi-idp/tests/bearer.rs"
         }
+      },
+      {
+        "nature": "additive",
+        "spec": "022-session-and-principal",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/tests/oidc/"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "022-session-and-principal",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/tests/session.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "022-session-and-principal",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/tests/principal.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "038-native-clients-and-bearer-revocation",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/tests/native.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "043-patched-dependency-adoption",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/tests/revocation_durable.rs"
+        }
       }
     ],
     "extraFrontmatter": {
@@ -130,14 +170,14 @@
     ],
     "risk": "critical",
     "sectionDigests": {
-      "052-self-registered-client-tokens": "94f69d2f8d8e106e03b11e80bcff5e9fa91b6b002d44c7a7b1239d5c34bb9b9f",
+      "052-self-registered-client-tokens": "53aef23fd7b9c184f97cfac1e541fd6f9f8a109d0a89da6e15f4aa704addede0",
       "1-purpose": "6203861a8b2323616aa81787689778e5c12e26fd66c7635ada0c18ef89ff77a2",
       "2-territory": "db8a05603c8bdffd518ba53fcfb3be4a21c9b080025e9628e98e6f53186cd582",
       "3-behavior": "3d9bf9987b6b55b93b197534c279ab9d3d3b882f6280d8b231b9e31022e8eae7",
       "4-functional-requirements": "3eb6ccf4892346264a9f65c99a5a6893462dca9feb8e6ba1bddfd5431a2bd535",
       "5-acceptance-criteria": "70bf8c9637ea8a3e5e01541f429fb01ed80b6122856ad6d69aa3f2847607667f",
       "6-out-of-scope": "f22fe13dce8ca1676b29ad26f4c953f4116bad6f69953598fa8241cc276be4fc",
-      "7-resolved-decisions": "54cb75d51fe9b3c6b68b1f7b7affed249021d5607ad6e69dd86a8f5817dc7f2c",
+      "7-resolved-decisions": "034b32633d423a205f20778328f6afa6bbb38d2f9bd86dc535ea4d90aac52b4e",
       "status": "825b9a3d3c402556747113f23d778e2ccf0c23b272f3cdcbdc599e7816cdfbca",
       "verification": "73f98a229353207371ed1c6f97cb655cdd16d159c9b3e35e687356fd8bf5c02c"
     },
@@ -158,6 +198,6 @@
     "summary": "Spec 025 B-7 offers rauthy's dynamic client registration, and B-3 and D-2 make the cell origin in `aud` mandatory. On the pinned rauthy those two cannot both hold for a client that registers itself: rauthy refuses any RFC 8707 `resource` from a dynamic client, and its only other route to an audience is `default_aud`, which only an administrator can set (025 D-12, 037 D-7). Three more defaults stand between a self-registered client and admission: rauthy signs its access tokens EdDSA where the chassis accepts RS256 only, grants it only `openid profile email groups`, and gives it a thirty-minute lifetime above the cell's ceiling; and the packaged cell passes none of rauthy's dynamic client settings at all. This spec makes the packaged cell configure rauthy so a standards-only client (RFC 7591 registration, RFC 8707 resource, PKCE) gets an admissible token, without relaxing the audience check.\n",
     "title": "Self-registered client tokens: a client that registers itself through dynamic registration and asks for this cell with an RFC 8707 resource indicator receives a token the resource server admits, with no administrator call"
   },
-  "shardHash": "e087232749c598fb40c55c19c49c97928433adf2cea184bb2067900f0923fc57",
+  "shardHash": "62bc840af033eec7a39df270516711b84da10bcb8174903d711ea02cdc3b2a77",
   "specVersion": "1.11.0"
 }
