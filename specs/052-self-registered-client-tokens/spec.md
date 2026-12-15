@@ -529,7 +529,9 @@ is 051.
   Measured on aicortex `3aec5bd`: its bearer routes require `memory.read`,
   `memory.write` and `memory.delete` (`crates/aicortex-api/src/scopes.rs`),
   and `apps/aicortex/manifest.toml` declares no `[[auth.native_clients]]`.
-  The owner ruled, confirmed in this session, that aicortex declares its
+  The owner ruled (asked directly on 2026-12-14, the owner confirmed the
+  ruling as their own; this record stands on the owner's approval of the
+  change that carries it) that aicortex declares its
   scopes through a native client it needs anyway (`aicortex-cli`,
   `device_code` and `refresh_token`, those three scopes; aicortex 021
   D-14), so B-4 and D-7 stand as built: no derivation from the bearer
