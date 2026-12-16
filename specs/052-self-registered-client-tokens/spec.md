@@ -523,6 +523,21 @@ is 051.
   (`parse_duration`). A comment in the job says why there is none. The edge
   is declared `amending` because a line goes away, though no behavior of
   037's job changes.
+- **D-17 (2026-12-14, owner ruling; D-7's consequence is settled on the
+  consumer's side).** D-7 left a cell whose bearer routes require scopes no
+  native client declares granting a self-registered client `openid` alone.
+  Measured on aicortex `3aec5bd`: its bearer routes require `memory.read`,
+  `memory.write` and `memory.delete` (`crates/aicortex-api/src/scopes.rs`),
+  and `apps/aicortex/manifest.toml` declares no `[[auth.native_clients]]`.
+  The owner ruled (asked directly on 2026-12-14, the owner confirmed the
+  ruling as their own; this record stands on the owner's approval of the
+  change that carries it) that aicortex declares its
+  scopes through a native client it needs anyway (`aicortex-cli`,
+  `device_code` and `refresh_token`, those three scopes; aicortex 021
+  D-14), so B-4 and D-7 stand as built: no derivation from the bearer
+  routes and no new manifest field in this spec. A manifest field that
+  bounds dynamic clients apart from native ones remains possible as a spec
+  of its own, as D-7 says; this ruling does not create one.
 
 ## Status
 
@@ -554,6 +569,17 @@ is 051.
   is posted, and B-3 falls back on 2026-12-28 if upstream has not shipped
   the setting. FR-003's text now names `RAHI_TEST_RAUTHY`, so the
   2026-12-12 waiver of its opt-in variable is no longer needed.
+- **2026-12-14 (maintenance follow-ups).** D-13 pins rauthy's
+  registration rate limit, D-14 corrects the live registration's failure
+  message, D-15 shuts the identity fixture's store down, and D-16 drops the
+  dead rate limit name from `live.yml`, each in its own change. D-17
+  records the owner's ruling that settles D-7 on aicortex's side. D-6 stays
+  open as a proposal for the owner: an operator verb,
+  `rahi idp registration-token`, that prints the derived token from the key
+  set (`RauthySecrets::registration_token`), refuses under `open` and `off`
+  where there is none, and is read-only like 058's `rahi idp blocks`. The
+  verb set is 030's, so nothing is added before the owner rules, and the
+  verb would be a spec of its own or an amendment of 030.
 
 ## Verification
 
