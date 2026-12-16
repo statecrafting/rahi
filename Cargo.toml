@@ -51,6 +51,14 @@ url = "2"
 toml = { version = "1", default-features = false, features = ["parse", "serde"] }
 action-gate-types = "0.1"
 action-gate-core = { version = "=0.3.1", features = ["checks-common"] }
+# A governed connection (spec 059): the kernel completes TLS itself, with the
+# platform trust store the cell's HTTP client already verifies against, so
+# the sockets and reqwest trust the same roots. Both are in the tree through
+# reqwest at these versions, and ring is the provider the chassis already
+# carries. rcgen, in the tree through hiqlite, mints the tests' certificates.
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rustls-platform-verifier = "0.7"
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
 
 # Binary values (spec 016): the store's own path carries bytes without it,
 # and the test that a BLOB column lands in a `serde_bytes::ByteBuf` field
