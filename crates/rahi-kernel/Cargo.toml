@@ -25,11 +25,16 @@ toml = { workspace = true }
 # whatever subscriber the binary installed, so this is not a dependency on the
 # crate that does the observing.
 tracing = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
+# Spec 059: `net.connect` completes TLS in the kernel and verifies with the
+# platform trust store.
+tokio-rustls = { workspace = true }
+rustls-platform-verifier = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
+rcgen = { workspace = true }
 
 [lints]
 workspace = true

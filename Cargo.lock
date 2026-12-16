@@ -3289,10 +3289,13 @@ dependencies = [
  "rahi-ledger",
  "rahi-store",
  "rahi-types",
+ "rcgen",
+ "rustls-platform-verifier",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "toml 1.1.6+spec-1.1.0",
  "tracing",
 ]
