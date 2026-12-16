@@ -6,7 +6,7 @@ kind: kernel
 domain: kernel
 created: "2026-12-12"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: critical
 wave: 3
 depends_on:

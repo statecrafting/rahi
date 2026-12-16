@@ -115,7 +115,7 @@
       "wave": 3
     },
     "id": "059-governed-tls-connect",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "kind": "kernel",
     "risk": "critical",
     "sectionDigests": {
@@ -145,6 +145,6 @@
     "summary": "The kernel governs egress with one kind, `http.egress`: it admits a host and hands back a `Permit`, and the caller opens the connection with its own client (015 B-5, `Governed<Egress>::permit`). That fits HTTP, whose client the app already carries, and says nothing about a port, a protocol, or where the name resolved. A consumer that needs a raw TLS socket (aicortex 067, mail over IMAPS) has no governed path: spending an HTTP permit on a socket makes the manifest say less than the cell does. This spec adds a second egress kind, `net.connect`, in the same policy model as `http.egress`: the same `resources.egress` host patterns, the same matcher, the same adjudication and denial record. Its grants must also fix a port and a protocol label. The facade performs the connection itself. It admits the request before any socket opens, resolves the name once, refuses loopback, link-local and other special-purpose addresses (and private ranges unless the grant opts in), and connects to the pinned address. It completes TLS with the declared host as the verified name and returns the stream. Plaintext and STARTTLS are not offered.\n",
     "title": "Govern a non-HTTP outbound connection: a net.connect capability that declares host, port and protocol, admits before connecting, pins the resolved address, and hands back a verified TLS stream"
   },
-  "shardHash": "ebadcd5031178e81647c039897d431665bd691bed6dad96c4b0b7dffd725ee96",
+  "shardHash": "9f4cd7d7e59835275121dedc6bc5be1ddb17cd82edb7bf7399c1c513305824d6",
   "specVersion": "1.11.0"
 }
