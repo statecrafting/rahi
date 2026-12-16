@@ -61,7 +61,7 @@ action-gate-core = { version = "=0.3.1", features = ["checks-common"] }
 # end at 1.2.
 # rcgen, in the tree through hiqlite, mints the tests' certificates.
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
-rustls-platform-verifier = "0.7"
+rustls-platform-verifier = { version = "0.7", default-features = false }
 rcgen = { version = "0.14", default-features = false, features = ["ring"] }
 
 # Binary values (spec 016): the store's own path carries bytes without it,
