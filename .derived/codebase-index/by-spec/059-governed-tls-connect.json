@@ -1,19 +1,4 @@
 {
-  "diagnostics": {
-    "errors": [],
-    "warnings": [
-      {
-        "code": "W-001",
-        "message": "spec '059-governed-tls-connect' file unit 'crates/rahi-kernel/src/connect.rs' does not exist",
-        "path": "crates/rahi-kernel/src/connect.rs"
-      },
-      {
-        "code": "W-001",
-        "message": "spec '059-governed-tls-connect' file unit 'crates/rahi-kernel/tests/connect.rs' does not exist",
-        "path": "crates/rahi-kernel/tests/connect.rs"
-      }
-    ]
-  },
   "mapping": {
     "dependsOn": [
       "010-workspace-and-core-types",
@@ -37,6 +22,10 @@
         "source": "spec-edge"
       },
       {
+        "path": "crates/rahi-kernel/src/connect.rs",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/rahi-kernel/src/facade.rs",
         "source": "spec-edge"
       },
@@ -49,13 +38,33 @@
         "source": "spec-edge"
       },
       {
+        "path": "crates/rahi-kernel/src/observe.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-kernel/testdata/manifests/",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-kernel/tests/connect.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-kernel/tests/manifest.rs",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/rahi-types/src/version.rs",
         "source": "spec-edge"
       }
     ],
     "resolvedUnits": [
       {
-        "locations": [],
+        "locations": [
+          {
+            "file": "crates/rahi-kernel/src/connect.rs"
+          }
+        ],
         "ownership": true,
         "sourceField": "establishes",
         "unit": {
@@ -64,7 +73,11 @@
         }
       },
       {
-        "locations": [],
+        "locations": [
+          {
+            "file": "crates/rahi-kernel/tests/connect.rs"
+          }
+        ],
         "ownership": true,
         "sourceField": "establishes",
         "unit": {
@@ -153,6 +166,45 @@
       {
         "locations": [
           {
+            "file": "crates/rahi-kernel/src/observe.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-kernel/src/observe.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-kernel/testdata/manifests/"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-kernel/testdata/manifests/"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-kernel/tests/manifest.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-kernel/tests/manifest.rs"
+        }
+      },
+      {
+        "locations": [
+          {
             "file": "crates/rahi-types/src/version.rs"
           }
         ],
@@ -168,7 +220,7 @@
           {
             "file": "Cargo.toml",
             "span": {
-              "endLine": 119,
+              "endLine": 127,
               "startLine": 18
             }
           }
@@ -186,5 +238,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "79b19a73cb30d078d9f74bf84644b83201f6a5baa81972aeda9c5dbe39b498e0"
+  "shardHash": "32415214c3440c6f344a0ef1f82d4a8504fa81d7689c3fc46ad5f69fde8a322e"
 }

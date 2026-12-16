@@ -1,0 +1,41 @@
+# A fixture ceiling at schema 1.1.0 (spec 059): two net.connect grants, one
+# that may reach private space. The 1.0.0 fixture beside it stays as it was,
+# so its hash proves the schema change moved nothing it declares.
+
+schema_version = "1.1.0"
+
+[app]
+name = "mail-cell"
+org = "statecrafting"
+
+[resources]
+egress = ["imap.example.com", "imap.internal.example"]
+
+[[capabilities]]
+id = "mail-imaps"
+kind = "net.connect"
+resource = "imap.example.com"
+constraints = { port = 993, protocol = "imaps" }
+
+[[capabilities]]
+id = "internal-imaps"
+kind = "net.connect"
+resource = "imap.internal.example"
+constraints = { port = 993, protocol = "imaps", allow_private = true }
+
+[services.mail]
+capabilities = ["mail-imaps", "internal-imaps"]
+
+[ledger]
+schema_version = "1.0.0"
+max_record_bytes = 65536
+
+[observability]
+metrics_path = "/metrics"
+otel = false
+
+[auth]
+operator_role = "rahi_operator"
+
+[contract]
+version = "1.0.0"

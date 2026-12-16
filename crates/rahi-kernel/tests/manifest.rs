@@ -6,6 +6,7 @@
 use std::fs;
 
 use rahi_kernel::{CapabilityKind, Manifest, ServiceName, verify_crate};
+use rahi_types::MANIFEST_SCHEMA_VERSION;
 
 const VALID: &str = include_str!("../testdata/manifests/valid.toml");
 const REORDERED: &str = include_str!("../testdata/manifests/valid-reordered.toml");
@@ -17,6 +18,7 @@ const UNKNOWN_KEY: &str = include_str!("../testdata/manifests/unknown-key.toml")
 const NO_SCHEMA: &str = include_str!("../testdata/manifests/no-schema-version.toml");
 const FUTURE_SCHEMA: &str = include_str!("../testdata/manifests/future-schema.toml");
 const LATER_MINOR: &str = include_str!("../testdata/manifests/later-minor-schema.toml");
+const CONNECT: &str = include_str!("../testdata/manifests/connect.toml");
 
 fn valid() -> Manifest {
     Manifest::parse(VALID).expect("the fixture manifest parses")
@@ -46,12 +48,20 @@ fn the_fixture_manifest_declares_what_the_fixture_cell_may_do() {
 
 #[test]
 fn every_kind_in_the_vocabulary_is_a_kind_the_fixture_exercises() {
-    let manifest = valid();
-    let declared: Vec<CapabilityKind> = manifest.capabilities.iter().map(|c| c.kind).collect();
+    // The 1.0.0 fixture exercises spec 015's kinds and stays byte for byte
+    // as it was, so its hash proves a minor schema change moved nothing; the
+    // 1.1.0 fixture exercises the kind spec 059 added.
+    let connect = Manifest::parse(CONNECT).expect("the 1.1.0 fixture parses");
+    let declared: Vec<CapabilityKind> = valid()
+        .capabilities
+        .iter()
+        .chain(&connect.capabilities)
+        .map(|c| c.kind)
+        .collect();
     for kind in CapabilityKind::ALL {
         assert!(
             declared.contains(&kind),
-            "the fixture manifest does not exercise {kind}"
+            "no fixture manifest exercises {kind}"
         );
     }
 }
@@ -239,7 +249,7 @@ fn a_manifest_that_names_no_schema_version_is_refused() {
     assert_eq!(err.kind(), "validation");
     assert!(err.message().contains("names no schema_version"), "{err}");
     assert!(
-        err.message().contains("1.0.0"),
+        err.message().contains(MANIFEST_SCHEMA_VERSION),
         "it names the one this build speaks: {err}"
     );
 }

@@ -9,5 +9,6 @@ pub const STORE_SCHEMA_VERSION: &str = "1.0.0";
 /// Version of the decision ledger record and segment schema (spec 013).
 pub const LEDGER_SCHEMA_VERSION: &str = "1.0.0";
 
-/// Version of the capability manifest schema (spec 015).
-pub const MANIFEST_SCHEMA_VERSION: &str = "1.0.0";
+/// Version of the capability manifest schema (spec 015; 1.1.0 adds
+/// `net.connect` and its constraints, spec 059 B-9).
+pub const MANIFEST_SCHEMA_VERSION: &str = "1.1.0";

@@ -51,6 +51,7 @@
 
 pub mod adjudicate;
 pub mod capability;
+pub mod connect;
 pub mod facade;
 pub mod manifest;
 pub mod observe;
@@ -75,12 +76,17 @@ use crate::observe::Cause;
 
 pub use action_gate_types::{ActionContext as GateContext, Outcome as GateOutcome};
 pub use adjudicate::{
-    GRANT_CHECK_ID, GrantCheck, OPTIONAL_CHECKS, Request, Verdict, build_gate, is_ledgered,
-    nearest_capability, outcome_of,
+    GRANT_CHECK_ID, GrantCheck, OPTIONAL_CHECKS, Request, Verdict, admitting_capability,
+    build_gate, is_ledgered, nearest_capability, outcome_of,
 };
 pub use capability::{
     Capability, CapabilityId, CapabilityKind, Constraints, ResourceFamily, ResourceName,
     ServiceName,
+};
+pub use connect::{
+    AddressPolicy, Connection, Connector, DEFAULT_DEADLINE, Dial, DialFuture,
+    REASON_ADDRESS_REFUSED, REASON_NO_GRANT, REASON_TLS_VERIFICATION, Resolve, ResolveFuture,
+    address_policy,
 };
 pub use facade::{Egress, Governed, Permit, SecretSource, Secrets};
 pub use manifest::{
@@ -329,6 +335,8 @@ struct Inner {
     nonce: String,
     node_id: u64,
     seq: AtomicU64,
+    /// Ids for admitted connections, which are observed and never ledgered.
+    admitted: AtomicU64,
     clock: Option<WallClock>,
     binding: Option<DecisionBinding>,
 }
@@ -457,6 +465,7 @@ impl Kernel {
                 nonce,
                 node_id,
                 seq: AtomicU64::new(0),
+                admitted: AtomicU64::new(0),
                 clock: options.clock,
                 binding: options.binding,
             }),
@@ -584,26 +593,13 @@ impl Kernel {
     /// slow leader into a stalled cell.
     fn emit(&self, request: &Request, verdict: &Verdict) -> DecisionId {
         let id = self.next_id();
-        let mut payload = serde_json::Map::new();
-        payload.insert("service".to_owned(), json!(request.service.as_str()));
-        payload.insert("resource".to_owned(), json!(request.resource));
-        payload.insert("manifest".to_owned(), json!(self.inner.hash.as_str()));
+        let mut payload = self.payload_for(request);
         payload.insert("checks".to_owned(), json!(verdict.check_ids));
         payload.insert("blocking".to_owned(), json!(verdict.blocking));
-        if let Some(key) = &request.key {
-            payload.insert("key".to_owned(), json!(key));
-        }
-        if let Some(table) = &request.table {
-            payload.insert("table".to_owned(), json!(table));
-        }
-        if let Some(host) = &request.host {
-            payload.insert("host".to_owned(), json!(host));
-        }
-        if let Some(binding) = &self.inner.binding {
-            binding.stamp(&mut payload);
-        }
-        if let Some(clock) = &self.inner.clock {
-            payload.insert("wall_time".to_owned(), json!(clock()));
+        // Spec 059 B-8: a connection refused at the gate names its reason in
+        // the payload as every later connection refusal does.
+        if request.kind == CapabilityKind::NetConnect {
+            payload.insert("reason".to_owned(), json!(connect::REASON_NO_GRANT));
         }
 
         let mut decision = Decision::new(
@@ -622,6 +618,107 @@ impl Kernel {
         observe::record_decision(&decision);
         self.enqueue(&id, decision);
         id
+    }
+
+    /// The payload every decision about `request` carries: what it asked
+    /// for, the manifest it was judged under, and the binding and wall time
+    /// when the kernel has them.
+    fn payload_for(&self, request: &Request) -> serde_json::Map<String, serde_json::Value> {
+        let mut payload = serde_json::Map::new();
+        payload.insert("service".to_owned(), json!(request.service.as_str()));
+        payload.insert("resource".to_owned(), json!(request.resource));
+        payload.insert("manifest".to_owned(), json!(self.inner.hash.as_str()));
+        if let Some(key) = &request.key {
+            payload.insert("key".to_owned(), json!(key));
+        }
+        if let Some(table) = &request.table {
+            payload.insert("table".to_owned(), json!(table));
+        }
+        if let Some(host) = &request.host {
+            payload.insert("host".to_owned(), json!(host));
+        }
+        if let Some(port) = request.port {
+            payload.insert("port".to_owned(), json!(port));
+        }
+        if let Some(protocol) = &request.protocol {
+            payload.insert("protocol".to_owned(), json!(protocol));
+        }
+        if let Some(binding) = &self.inner.binding {
+            binding.stamp(&mut payload);
+        }
+        if let Some(clock) = &self.inner.clock {
+            payload.insert("wall_time".to_owned(), json!(clock()));
+        }
+        payload
+    }
+
+    /// Ledger a `net.connect` refusal made after admission (spec 059 B-8):
+    /// an address the policy refused, or a certificate that did not verify.
+    ///
+    /// The gate admitted the request, so the capability that admitted it is
+    /// named; `details` carries the reason's own keys (the address and range,
+    /// or the verifier's class). Returns the [`Error::Denied`] the caller
+    /// hands back, its message led by the decision's id.
+    pub(crate) fn refuse_connection(
+        &self,
+        request: &Request,
+        capability: &CapabilityId,
+        reason: &str,
+        detail: &str,
+        details: serde_json::Map<String, serde_json::Value>,
+    ) -> Error {
+        let id = self.next_id();
+        let mut payload = self.payload_for(request);
+        payload.insert("reason".to_owned(), json!(reason));
+        payload.extend(details);
+        let text = format!("connect:deny:{reason}: {detail}");
+        let decision = Decision::new(
+            id.clone(),
+            DecisionKind::new(request.kind.as_str()),
+            request.actor.clone(),
+            Outcome::Deny,
+            text.clone(),
+        )
+        .with_payload(serde_json::Value::Object(payload))
+        .at(request.at)
+        .with_capability(capability.clone());
+
+        observe::record_decision(&decision);
+        self.enqueue(&id, decision);
+        Error::Denied(format!("{id}: {text}"))
+    }
+
+    /// Tell the decision observers about an admitted `net.connect` connection
+    /// and the address it was pinned to (spec 059 B-8).
+    ///
+    /// Not ledgered and not counted, as no allowed operation is (spec 015
+    /// B-6): the record goes to the observers and nowhere else. Its id is
+    /// drawn from a counter of its own, so the ids of ledgered decisions keep
+    /// the sequence they always had.
+    pub(crate) fn observe_connection(
+        &self,
+        request: &Request,
+        capability: &CapabilityId,
+        peer: std::net::SocketAddr,
+    ) {
+        let seq = self.inner.admitted.fetch_add(1, Ordering::Relaxed);
+        let id = DecisionId::new(format!(
+            "kernel:{}:{}:admitted:{seq:012}",
+            self.inner.nonce, self.inner.node_id
+        ));
+        let mut payload = self.payload_for(request);
+        payload.insert("address".to_owned(), json!(peer.ip().to_string()));
+        let decision = Decision::new(
+            id,
+            DecisionKind::new(request.kind.as_str()),
+            request.actor.clone(),
+            Outcome::Allow,
+            format!("connect:allow: pinned to {peer}"),
+        )
+        .with_payload(serde_json::Value::Object(payload))
+        .at(request.at)
+        .with_capability(capability.clone());
+        observe::notify(&decision);
     }
 
     /// Queue `decision` for the appender, or count it as dropped when the
