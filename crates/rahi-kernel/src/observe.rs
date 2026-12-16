@@ -165,13 +165,20 @@ pub fn metrics() -> [(&'static str, u64); 4] {
 
 /// Tell every observer about `decision`, then count it.
 pub(crate) fn record_decision(decision: &Decision) {
+    notify(decision);
+    DECISIONS.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Tell every observer about `decision` without counting it: an admitted
+/// `net.connect` connection, which is observed and never ledgered (spec 059
+/// B-8).
+pub(crate) fn notify(decision: &Decision) {
     if let Some(lock) = DECISION_OBSERVERS.get() {
         let observers = lock.read().unwrap_or_else(PoisonError::into_inner);
         for observer in observers.iter() {
             observer(decision);
         }
     }
-    DECISIONS.fetch_add(1, Ordering::Relaxed);
 }
 
 /// Count and report a decision that did not reach the chain.

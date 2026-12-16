@@ -27,7 +27,7 @@ use action_gate_types::{ActionContext, Check, Decision as GateDecision, Outcome 
 use rahi_ledger::Outcome;
 use rahi_types::{Error, Revision, Sub};
 
-use crate::capability::{Capability, CapabilityId, CapabilityKind, ServiceName};
+use crate::capability::{Capability, CapabilityId, CapabilityKind, Facts, ServiceName};
 use crate::manifest::Manifest;
 
 /// The gate's answer to one request.
@@ -59,6 +59,11 @@ pub const ATTR_KEY: &str = "key";
 pub const ATTR_TABLE: &str = "table";
 /// The context attribute carrying the request's host, for `host`.
 pub const ATTR_HOST: &str = "host";
+/// The context attribute carrying the request's port, for `port` (spec 059).
+pub const ATTR_PORT: &str = "port";
+/// The context attribute carrying the request's application protocol, for
+/// `protocol` (spec 059).
+pub const ATTR_PROTOCOL: &str = "protocol";
 /// The context attribute carrying the acting principal's subject.
 pub const ATTR_ACTOR: &str = "actor";
 
@@ -85,6 +90,10 @@ pub struct Request {
     pub table: Option<String>,
     /// The concrete host, for egress.
     pub host: Option<String>,
+    /// The TCP port, for `net.connect` (spec 059 B-3).
+    pub port: Option<u16>,
+    /// The application protocol label, for `net.connect` (spec 059 B-3).
+    pub protocol: Option<String>,
     /// What the `secrets` roster check scans. Empty unless the caller opts in:
     /// the chassis facades never put SQL or values here.
     pub payload: Option<String>,
@@ -109,6 +118,8 @@ impl Request {
             key: None,
             table: None,
             host: None,
+            port: None,
+            protocol: None,
             payload: None,
             at: Revision::ZERO,
         }
@@ -133,6 +144,31 @@ impl Request {
     pub fn with_host(mut self, host: impl Into<String>) -> Self {
         self.host = Some(host.into());
         self
+    }
+
+    /// Name the port, for a `port` constraint.
+    #[must_use]
+    pub fn with_port(mut self, port: u16) -> Self {
+        self.port = Some(port);
+        self
+    }
+
+    /// Name the application protocol, for a `protocol` constraint.
+    #[must_use]
+    pub fn with_protocol(mut self, protocol: impl Into<String>) -> Self {
+        self.protocol = Some(protocol.into());
+        self
+    }
+
+    /// The fields a capability's constraints are matched against.
+    pub(crate) fn facts(&self) -> Facts<'_> {
+        Facts {
+            key: self.key.as_deref(),
+            table: self.table.as_deref(),
+            host: self.host.as_deref(),
+            port: self.port.map(u64::from),
+            protocol: self.protocol.as_deref(),
+        }
     }
 
     /// Hand the roster's `secrets` check something to scan.
@@ -164,6 +200,12 @@ impl Request {
         }
         if let Some(host) = &self.host {
             ctx = ctx.with_attr(ATTR_HOST, host.as_str().into());
+        }
+        if let Some(port) = self.port {
+            ctx = ctx.with_attr(ATTR_PORT, port.into());
+        }
+        if let Some(protocol) = &self.protocol {
+            ctx = ctx.with_attr(ATTR_PROTOCOL, protocol.as_str().into());
         }
         if let Some(payload) = &self.payload {
             ctx = ctx.with_summary(payload.clone());
@@ -266,11 +308,13 @@ impl Check for GrantCheck {
         // the one an author reading the manifest top to bottom expects.
         let mut first_refusal = None;
         for cap in covering {
-            match cap.constraints.admits(
-                ctx.attr_str(ATTR_KEY),
-                ctx.attr_str(ATTR_TABLE),
-                ctx.attr_str(ATTR_HOST),
-            ) {
+            match cap.constraints.admits(Facts {
+                key: ctx.attr_str(ATTR_KEY),
+                table: ctx.attr_str(ATTR_TABLE),
+                host: ctx.attr_str(ATTR_HOST),
+                port: ctx.attr(ATTR_PORT).and_then(serde_json::Value::as_u64),
+                protocol: ctx.attr_str(ATTR_PROTOCOL),
+            }) {
                 Ok(()) => return None,
                 Err(reason) => {
                     if first_refusal.is_none() {
@@ -330,6 +374,23 @@ pub fn nearest_capability(manifest: &Manifest, request: &Request) -> Option<Capa
         .iter()
         .find(|cap| cap.covers(request.kind, &request.resource))
         .map(|cap| cap.id.clone())
+}
+
+/// The capability that admits `request`: the first one granted to its
+/// service that covers its kind and resource and whose constraints hold.
+///
+/// [`GrantCheck`] answers whether such a grant exists; this names it, which a
+/// `net.connect` connection needs after admission, because the grant that
+/// admitted it decides whether a private address is reachable (spec 059 B-5)
+/// and is the capability a later refusal names (B-8). It walks the grants in
+/// the order [`GrantCheck`] does, so the two agree on which grant that is.
+#[must_use]
+pub fn admitting_capability(manifest: &Manifest, request: &Request) -> Option<Capability> {
+    manifest
+        .granted(&request.service)?
+        .into_iter()
+        .filter(|cap| cap.covers(request.kind, &request.resource))
+        .find(|cap| cap.constraints.admits(request.facts()).is_ok())
 }
 
 /// The ledger's outcome for a gate verdict.

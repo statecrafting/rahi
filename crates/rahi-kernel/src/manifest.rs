@@ -27,6 +27,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::net::IpAddr;
 
 use action_gate_core::{Gate, sha256_hex};
 use rahi_ledger::Hash;
@@ -352,6 +353,7 @@ impl Manifest {
         self.validate_schema_version()?;
         self.validate_resources()?;
         self.validate_capabilities()?;
+        self.validate_connect()?;
         self.validate_services()?;
         self.validate_gate()?;
         self.validate_policy()?;
@@ -444,6 +446,44 @@ impl Manifest {
                     "capability {} constrains to table {table:?}, which resources.tables does \
                      not declare",
                     cap.id
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// What a `net.connect` capability must declare, what no other kind may,
+    /// and the schema that may say either (spec 059 B-2, B-9).
+    fn validate_connect(&self) -> Result<(), Error> {
+        for cap in &self.capabilities {
+            if cap.kind == CapabilityKind::NetConnect {
+                validate_connect_grant(cap)?;
+            } else if cap.constraints.uses_connect_fields() {
+                return Err(Error::Validation(format!(
+                    "capability {} is {} and declares port, protocol or allow_private, which \
+                     only a {} capability enforces; on {} they would read as a restriction \
+                     nothing checks",
+                    cap.id,
+                    cap.kind,
+                    CapabilityKind::NetConnect,
+                    cap.kind
+                )));
+            }
+        }
+        let needs = self.capabilities.iter().find(|cap| {
+            cap.kind == CapabilityKind::NetConnect || cap.constraints.uses_connect_fields()
+        });
+        if let Some(cap) = needs {
+            let named = self.schema_version.as_deref().unwrap_or_default();
+            if version_of(named).is_some_and(|version| version < CONNECT_SCHEMA) {
+                return Err(Error::Validation(format!(
+                    "capability {} uses {} or its constraints, which schema_version {named:?} \
+                     does not define; write schema_version = \"{}.{}.{}\" or later",
+                    cap.id,
+                    CapabilityKind::NetConnect,
+                    CONNECT_SCHEMA.0,
+                    CONNECT_SCHEMA.1,
+                    CONNECT_SCHEMA.2,
                 )));
             }
         }
@@ -867,6 +907,73 @@ fn is_loopback_uri(uri: &str) -> bool {
 fn is_port(port: &str) -> bool {
     port.strip_prefix(':')
         .is_some_and(|digits| !digits.is_empty() && digits.parse::<u16>().is_ok())
+}
+
+/// The schema that introduced `net.connect` and its constraints (spec 059
+/// B-9).
+const CONNECT_SCHEMA: (u64, u64, u64) = (1, 1, 0);
+
+/// The longest protocol label a `net.connect` capability may declare.
+const MAX_PROTOCOL_LEN: usize = 32;
+
+/// One `net.connect` capability declares a port, a protocol, and a DNS name
+/// (spec 059 B-2).
+fn validate_connect_grant(cap: &Capability) -> Result<(), Error> {
+    let id = &cap.id;
+    match cap.constraints.port {
+        None => {
+            return Err(Error::Validation(format!(
+                "capability {id} is net.connect and declares no port; a connection grant names \
+                 exactly one port in constraints"
+            )));
+        }
+        Some(0) => {
+            return Err(Error::Validation(format!(
+                "capability {id} declares port 0; a port is 1 to 65535"
+            )));
+        }
+        Some(_) => {}
+    }
+    let Some(protocol) = &cap.constraints.protocol else {
+        return Err(Error::Validation(format!(
+            "capability {id} is net.connect and declares no protocol; a connection grant names \
+             its application protocol in constraints, for example protocol = \"imaps\""
+        )));
+    };
+    let starts_with_letter = protocol
+        .bytes()
+        .next()
+        .is_some_and(|b| b.is_ascii_lowercase());
+    let label = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
+    if !starts_with_letter || protocol.len() > MAX_PROTOCOL_LEN || !protocol.bytes().all(label) {
+        return Err(Error::Validation(format!(
+            "capability {id} declares protocol {protocol:?}; a protocol is a lowercase label of \
+             at most {MAX_PROTOCOL_LEN} bytes: a letter, then a-z, 0-9 and -"
+        )));
+    }
+    if cap.resource.as_str().parse::<IpAddr>().is_ok() {
+        return Err(Error::Validation(format!(
+            "capability {id} names the IP literal {:?}; a net.connect resource is a DNS name or \
+             a *.suffix pattern, because the TLS handshake verifies a name",
+            cap.resource.as_str()
+        )));
+    }
+    Ok(())
+}
+
+/// A `MAJOR.MINOR.PATCH` version, if it is one.
+fn version_of(version: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = version.split('.');
+    let (Some(major), Some(minor), Some(patch), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return None;
+    };
+    Some((
+        major.parse().ok()?,
+        minor.parse().ok()?,
+        patch.parse().ok()?,
+    ))
 }
 
 /// The MAJOR of a `MAJOR.MINOR.PATCH` version, if it is one.

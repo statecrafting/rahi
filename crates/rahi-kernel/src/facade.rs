@@ -53,8 +53,11 @@ use serde::de::DeserializeOwned;
 use tracing::Instrument as _;
 
 use crate::Kernel;
-use crate::adjudicate::Request;
+use crate::adjudicate::{Request, admitting_capability};
 use crate::capability::{CapabilityKind, ServiceName};
+use crate::connect::{
+    Connection, Connector, Failure, REASON_ADDRESS_REFUSED, REASON_TLS_VERIFICATION,
+};
 
 /// Where a `Governed<Secrets>` reads from.
 ///
@@ -95,11 +98,13 @@ impl fmt::Debug for Secrets {
 
 /// The egress half of the cell.
 ///
-/// A marker, because the chassis ships no HTTP client: what a
-/// `Governed<Egress>` gives out is a [`Permit`], and the caller performs the
-/// request with whatever client it carries. The governance question is which
-/// hosts a service may reach, and that is answerable without owning the
-/// transport.
+/// A marker, because the chassis ships no HTTP client: under `http.egress`
+/// what a `Governed<Egress>` gives out is a [`Permit`], and the caller
+/// performs the request with whatever client it carries. The governance
+/// question there is which hosts a service may reach, and that is answerable
+/// without owning the transport. Under `net.connect` the facade performs the
+/// connection itself ([`Governed::connect`], spec 059 D-2), because only the
+/// party that dials can pin the address it judged.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Egress;
 
@@ -611,5 +616,116 @@ impl Governed<Egress> {
         Ok(Permit {
             host: host.to_owned(),
         })
+    }
+
+    /// Open a verified TLS connection under this facade's `net.connect`
+    /// capability (spec 059 B-3 to B-8), through the system resolver, dialer
+    /// and trust store.
+    ///
+    /// # Errors
+    ///
+    /// As [`Governed::connect_with`].
+    pub async fn connect(
+        &self,
+        actor: &Sub,
+        host: &str,
+        port: u16,
+        protocol: &str,
+    ) -> Result<Connection, Error> {
+        let connector = Connector::shared()?;
+        self.connect_with(&connector, actor, host, port, protocol)
+            .await
+    }
+
+    /// [`Governed::connect`] through `connector`'s seams and deadline.
+    ///
+    /// The request is adjudicated before anything is resolved or dialed. On
+    /// admission the host is resolved once, every answer is judged against
+    /// the address policy under the admitting grant's `allow_private`, the
+    /// answers are dialed in order until one accepts, and TLS is completed
+    /// with `host` as the verified name. The connection that comes back is
+    /// bound to that one address.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Denied`], led by the decision's id, when no grant covers the
+    /// host, port and protocol (`no-grant`), when an answer is refused
+    /// (`address-refused`), or when the certificate does not verify
+    /// (`tls-verification`); [`Error::Upstream`] when resolution, the dial or
+    /// the handshake fails or the deadline runs out, which is not a decision;
+    /// [`Error::Validation`] when this facade is not a `net.connect` one.
+    pub async fn connect_with(
+        &self,
+        connector: &Connector,
+        actor: &Sub,
+        host: &str,
+        port: u16,
+        protocol: &str,
+    ) -> Result<Connection, Error> {
+        self.expect(CapabilityKind::NetConnect)?;
+        let request = Request::new(
+            self.service.clone(),
+            CapabilityKind::NetConnect,
+            host.to_owned(),
+            actor.clone(),
+        )
+        .with_host(host)
+        .with_port(port)
+        .with_protocol(protocol);
+        let span = tracing::info_span!(
+            STORE_SPAN,
+            kind = request.kind.as_str(),
+            service = request.service.as_str(),
+            resource = %request.resource,
+            host = host,
+            port = port,
+            protocol = protocol,
+            address = tracing::field::Empty,
+        );
+        async move {
+            self.kernel.admit(&request).await?;
+            let Some(grant) = admitting_capability(self.kernel.manifest(), &request) else {
+                return Err(Error::Integrity(format!(
+                    "the gate admitted net.connect to {host}:{port} ({protocol}) and no grant \
+                     admits it; the gate and the manifest disagree"
+                )));
+            };
+            match connector
+                .open(host, port, grant.constraints.allow_private)
+                .await
+            {
+                Ok((stream, peer)) => {
+                    tracing::Span::current().record("address", tracing::field::display(peer.ip()));
+                    self.kernel.observe_connection(&request, &grant.id, peer);
+                    Ok(Connection::new(stream, peer, host, protocol))
+                }
+                Err(Failure::Refused { address, range }) => {
+                    let mut details = serde_json::Map::new();
+                    details.insert("address".to_owned(), address.to_string().into());
+                    details.insert("range".to_owned(), range.clone().into());
+                    Err(self.kernel.refuse_connection(
+                        &request,
+                        &grant.id,
+                        REASON_ADDRESS_REFUSED,
+                        &format!("{host} answered {address}, which {range} refuses"),
+                        details,
+                    ))
+                }
+                Err(Failure::Tls { class, detail }) => {
+                    let mut details = serde_json::Map::new();
+                    details.insert("class".to_owned(), class.into());
+                    Err(self.kernel.refuse_connection(
+                        &request,
+                        &grant.id,
+                        REASON_TLS_VERIFICATION,
+                        &detail,
+                        details,
+                    ))
+                }
+                Err(Failure::Upstream(err)) => Err(err),
+            }
+        }
+        .instrument(span)
+        .await
     }
 }

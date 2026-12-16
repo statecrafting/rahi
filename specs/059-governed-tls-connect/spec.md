@@ -6,7 +6,7 @@ kind: kernel
 domain: kernel
 created: "2026-12-12"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: critical
 wave: 3
 depends_on:
@@ -36,6 +36,9 @@ extends:
   - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/facade.rs", nature: additive }
   - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/lib.rs", nature: additive }
   - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/Cargo.toml", nature: additive }
+  - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/src/observe.rs", nature: additive }
+  - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/tests/manifest.rs", nature: amending }
+  - { spec: "015-kernel-manifest-and-adjudication", unit: "crates/rahi-kernel/testdata/manifests/", nature: additive }
   - { spec: "010-workspace-and-core-types", unit: "crates/rahi-types/src/version.rs", nature: amending }
   - { spec: "010-workspace-and-core-types", unit: { kind: section, file: "Cargo.toml", anchor: "workspace.dependencies" }, nature: additive }
 establishes:
@@ -314,6 +317,79 @@ so the capability belongs here.
   approval itself is the owner's `statecraft-review-exception` approval on
   this change's run; this entry records the instruction, it does not
   substitute for that approval.
+
+- **D-7 (2026-12-16, build session; where the seams enter).** B-3 names
+  `Governed<Egress>::connect(actor, host, port, protocol)` and FR-002 a
+  connector with three seams, and neither says how the two meet. `Egress`
+  stays the unit marker `http.egress` already hands out, and `connect` goes
+  through a system `Connector` built once per process.
+  `Governed<Egress>::connect_with(&Connector, actor, host, port, protocol)`
+  is the same path through a connector the caller built with
+  `Connector::new(resolver, dialer, extra_roots)`, which is how the tests
+  reach the seams. B-7's "a caller may shorten it" is
+  `Connector::within(duration)`, which clamps anything longer than 10
+  seconds to 10. Neither the address policy nor the verifier is reachable
+  through either entry (FR-002). Alternative rejected: giving `Egress` a
+  connector field, which would break every `Egress` value a consumer
+  already constructs for `http.egress`.
+- **D-8 (2026-12-16, build session; the refusal paths).** A refusal at the
+  gate (B-3) takes the existing `Kernel::admit` path; for a `net.connect`
+  request its payload also carries `port`, `protocol` and
+  `reason = "no-grant"`, whichever gate code refused it (no covering grant,
+  a port or protocol constraint, or an unknown service). A refusal after
+  admission (B-4 to B-6) is a decision with reason text
+  `connect:deny:<reason>: <detail>` whose payload adds `reason` and either
+  `address` and `range` or `class`, and it names the capability that
+  admitted the request. That capability comes from `admitting_capability`,
+  which walks the service's grants in `GrantCheck`'s order and returns the
+  first whose constraints hold, and its `allow_private` is the one B-5
+  applies. An embedded address's range is named as
+  `<outer> embedding <inner>`, for example
+  `::ffff:0:0/96 embedding 127.0.0.0/8`, so the record says both why the
+  form was read and what it carried.
+- **D-9 (2026-12-16, build session; observing an admitted connection).**
+  B-8 asks the decision observer to carry an admitted connection, which
+  015 B-7's observer receives only for decisions on their way to the
+  chain. The kernel builds an `Allow` decision naming the admitting
+  capability, the host, port, protocol and pinned `address`, and hands it
+  to the observers through a new `observe::notify`. It is neither queued
+  nor counted on `kernel_decisions`, and its id,
+  `kernel:<nonce>:<node>:admitted:<seq>`, comes from a counter of its own,
+  so the ids of ledgered decisions keep their sequence. The governed span
+  is spec 023's `store.op`, with `kind = net.connect` and `host`, `port`,
+  `protocol` and `address` fields, the last recorded once the address is
+  pinned. That needs an additive `extends` edge on 015's `observe.rs`.
+- **D-10 (2026-12-16, build session; the TLS stack).** The verifier and the
+  handshake use the `ring` provider, named explicitly: this tree compiles
+  rustls with both `ring` and `aws-lc-rs`, so the process default is
+  ambiguous, and `ring` is the backend the chassis already carries (022).
+  TLS 1.3 and 1.2 are offered. A certificate refusal's class is a stable
+  label derived from rustls' `CertificateError` (`not-valid-for-name`,
+  `unknown-issuer`, `expired` and so on, `other` for the rest). A protocol
+  label is a lowercase letter followed by `a-z`, `0-9` and `-`, at most 32
+  bytes; B-2 says only "a lowercase label". The tests mint their
+  certificates with `rcgen`, a dev-dependency already in the lock file
+  through hiqlite, valid for a month around the test run, because the
+  macOS platform verifier refuses a certificate that lives for decades.
+  `Request` grows two public fields, `port` and `protocol`. A consumer
+  that builds a `Request` with a struct literal stops compiling, and none
+  in this workspace does: every site uses `Request::new` and the builders.
+- **D-11 (2026-12-16, build session; two spec 015 tests and the
+  fixtures).** B-9 moves `MANIFEST_SCHEMA_VERSION` to `1.1.0`, and FR-003
+  keeps the `1.0.0` fixture byte-identical, so two of 015's manifest tests
+  could no longer pass as written. One asserted that the
+  no-`schema_version` refusal names `"1.0.0"`, the version the build
+  speaks; it now asserts `MANIFEST_SCHEMA_VERSION`. The other asserted that
+  the `1.0.0` fixture exercises every kind, which `net.connect` cannot be
+  added to without moving that fixture's hash; it now reads the union of
+  that fixture and a new `1.1.0` fixture, `testdata/manifests/connect.toml`,
+  which the connection tests load too. 015's own rule for a new kind
+  (its vocabulary paragraph: raise the minor, and show that every manifest
+  valid before still parses and hashes byte for byte) is what both
+  changes serve, and the pinned hash test in `tests/connect.rs` is that
+  showing. Both edits sit on `extends` edges to 015's test file and
+  fixture directory. Alternative rejected: adding `net.connect` to
+  `valid.toml`, which FR-003 forbids.
 
 ## Verification
 

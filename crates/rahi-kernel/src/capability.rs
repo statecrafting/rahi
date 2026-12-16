@@ -96,11 +96,14 @@ pub enum CapabilityKind {
     SecretRead,
     /// Reach a declared egress host.
     HttpEgress,
+    /// Open a TLS connection to a declared egress host, port, and protocol
+    /// (spec 059 B-1). The kernel performs the connection itself.
+    NetConnect,
 }
 
 impl CapabilityKind {
-    /// Every kind, in the order spec 015 B-1 lists them.
-    pub const ALL: [Self; 14] = [
+    /// Every kind, in the order spec 015 B-1 lists them, then spec 059's.
+    pub const ALL: [Self; 15] = [
         Self::DbRead,
         Self::DbWrite,
         Self::DbTxn,
@@ -115,6 +118,7 @@ impl CapabilityKind {
         Self::NotifyListen,
         Self::SecretRead,
         Self::HttpEgress,
+        Self::NetConnect,
     ];
 
     /// The dotted wire form.
@@ -135,6 +139,7 @@ impl CapabilityKind {
             Self::NotifyListen => "notify.listen",
             Self::SecretRead => "secret.read",
             Self::HttpEgress => "http.egress",
+            Self::NetConnect => "net.connect",
         }
     }
 
@@ -165,7 +170,7 @@ impl CapabilityKind {
             Self::KvGet | Self::KvPut | Self::KvDelete => ResourceFamily::Kv,
             Self::CounterGet | Self::CounterAdd => ResourceFamily::Counter,
             Self::SecretRead => ResourceFamily::Secret,
-            Self::HttpEgress => ResourceFamily::Egress,
+            Self::HttpEgress | Self::NetConnect => ResourceFamily::Egress,
             Self::LockAcquire | Self::NotifyPublish | Self::NotifyListen => ResourceFamily::Free,
         }
     }
@@ -345,8 +350,11 @@ impl From<ServiceName> for String {
 
 /// The predicates that narrow a capability past its resource (spec 015 B-4).
 ///
-/// All three are matched in [`crate::adjudicate`], against the corresponding
-/// field of the request. A constraint the request says nothing about does not
+/// `key_prefix`, `table`, `host`, `port`, and `protocol` are matched in
+/// [`crate::adjudicate`], against the corresponding field of the request.
+/// `allow_private` is not a predicate over the request: it widens the address
+/// policy a `net.connect` connection is held to after admission (spec 059
+/// B-5). A constraint the request says nothing about does not
 /// pass by default: a grant that pins `key_prefix` and a request that carries
 /// no key is a denial, because a capability narrowed to part of a namespace
 /// cannot admit an operation whose place in that namespace is unknown.
@@ -362,16 +370,52 @@ pub struct Constraints {
     /// The request's host must match this pattern.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<ResourceName>,
+    /// The request's port must equal this (spec 059 B-2). Required on a
+    /// `net.connect` capability, refused on every other kind.
+    ///
+    /// Skipped when absent, as are the two fields below, so a manifest that
+    /// declares none of them serializes, and hashes, exactly as it did before
+    /// they existed (spec 059 B-9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+    /// The request's application protocol label must equal this (spec 059
+    /// B-2). Required on a `net.connect` capability, refused on every other
+    /// kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
+    /// Whether a `net.connect` connection admitted under this capability may
+    /// reach a private address (spec 059 B-5). Loopback, link-local and the
+    /// other always-refused ranges stay refused.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub allow_private: bool,
+}
+
+/// Whether `value` is false, for `skip_serializing_if`.
+#[allow(clippy::trivially_copy_pass_by_ref)]
+const fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// The request fields a capability's constraints are matched against.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Facts<'a> {
+    pub(crate) key: Option<&'a str>,
+    pub(crate) table: Option<&'a str>,
+    pub(crate) host: Option<&'a str>,
+    pub(crate) port: Option<u64>,
+    pub(crate) protocol: Option<&'a str>,
 }
 
 impl Constraints {
     /// Whether every declared predicate holds. `Err` carries the reason.
-    pub(crate) fn admits(
-        &self,
-        key: Option<&str>,
-        table: Option<&str>,
-        host: Option<&str>,
-    ) -> Result<(), String> {
+    pub(crate) fn admits(&self, facts: Facts<'_>) -> Result<(), String> {
+        let Facts {
+            key,
+            table,
+            host,
+            port,
+            protocol,
+        } = facts;
         if let Some(prefix) = &self.key_prefix {
             match key {
                 Some(key) if key.starts_with(prefix.as_str()) => {}
@@ -401,13 +445,43 @@ impl Constraints {
                 None => return Err(format!("the request carries no host to match {pattern}")),
             }
         }
+        if let Some(want) = self.port {
+            match port {
+                Some(port) if port == u64::from(want) => {}
+                Some(port) => return Err(format!("port {port} is not the granted port {want}")),
+                None => return Err(format!("the request carries no port to match {want}")),
+            }
+        }
+        if let Some(want) = &self.protocol {
+            match protocol {
+                Some(protocol) if protocol == want.as_str() => {}
+                Some(protocol) => {
+                    return Err(format!(
+                        "protocol {protocol:?} is not the granted protocol {want:?}"
+                    ));
+                }
+                None => return Err(format!("the request carries no protocol to match {want:?}")),
+            }
+        }
         Ok(())
     }
 
     /// Whether nothing is declared.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.key_prefix.is_none() && self.table.is_none() && self.host.is_none()
+        self.key_prefix.is_none()
+            && self.table.is_none()
+            && self.host.is_none()
+            && self.port.is_none()
+            && self.protocol.is_none()
+            && !self.allow_private
+    }
+
+    /// Whether any field spec 059 added is declared, which a manifest may do
+    /// only at schema 1.1.0 or later (spec 059 B-9).
+    #[must_use]
+    pub fn uses_connect_fields(&self) -> bool {
+        self.port.is_some() || self.protocol.is_some() || self.allow_private
     }
 }
 
@@ -430,7 +504,8 @@ pub struct Capability {
 impl Capability {
     /// Whether this capability is about `kind` on `resource`.
     ///
-    /// For [`CapabilityKind::HttpEgress`] the declared resource is a host
+    /// For the egress family ([`CapabilityKind::HttpEgress`] and
+    /// [`CapabilityKind::NetConnect`]) the declared resource is a host
     /// pattern, so a request naming a concrete host matches the pattern that
     /// covers it. Every other family compares by name.
     #[must_use]
@@ -486,8 +561,40 @@ mod tests {
             key_prefix: Some("demo:".to_owned()),
             ..Constraints::default()
         };
-        assert!(c.admits(Some("demo:x"), None, None).is_ok());
-        assert!(c.admits(Some("rl:x"), None, None).is_err());
-        assert!(c.admits(None, None, None).is_err());
+        let key = |key| Facts {
+            key,
+            ..Facts::default()
+        };
+        assert!(c.admits(key(Some("demo:x"))).is_ok());
+        assert!(c.admits(key(Some("rl:x"))).is_err());
+        assert!(c.admits(key(None)).is_err());
+    }
+
+    #[test]
+    fn a_port_and_a_protocol_match_exactly_and_never_by_silence() {
+        let c = Constraints {
+            port: Some(993),
+            protocol: Some("imaps".to_owned()),
+            ..Constraints::default()
+        };
+        let facts = |port, protocol| Facts {
+            port,
+            protocol,
+            ..Facts::default()
+        };
+        assert!(c.admits(facts(Some(993), Some("imaps"))).is_ok());
+        assert!(c.admits(facts(Some(143), Some("imaps"))).is_err());
+        assert!(c.admits(facts(Some(993), Some("imap"))).is_err());
+        assert!(c.admits(facts(None, Some("imaps"))).is_err());
+        assert!(c.admits(facts(Some(993), None)).is_err());
+    }
+
+    #[test]
+    fn net_connect_is_an_egress_kind() {
+        assert_eq!(
+            CapabilityKind::parse("net.connect"),
+            Ok(CapabilityKind::NetConnect)
+        );
+        assert_eq!(CapabilityKind::NetConnect.family(), ResourceFamily::Egress);
     }
 }
