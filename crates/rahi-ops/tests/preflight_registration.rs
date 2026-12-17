@@ -228,7 +228,9 @@ async fn a_cell_without_identity_passes_whatever_rauthy_says() {
 
 /// FR-002, second clause, read from the pinned version: the image the
 /// packaged build declares is held to the allow-list release even while a
-/// newer rauthy answers.
+/// newer rauthy answers. The first run pins a 0.36 image and fails; the
+/// second pins the current release over the same answering rauthy and is
+/// the control that passes, so the failure is the pin's and nothing else.
 #[tokio::test]
 async fn registration_on_a_pinned_rauthy_without_allowed_resources_fails_preflight() {
     let (addr, _stub) = rauthy("0.38.4", true).await;
@@ -244,6 +246,7 @@ async fn registration_on_a_pinned_rauthy_without_allowed_resources_fails_preflig
     .await;
     assert_fails(&report, "pinned rauthy image");
 
+    // The control: the same answering rauthy under a current pin passes.
     let report = run_with_keys(
         Some("open"),
         addr,
