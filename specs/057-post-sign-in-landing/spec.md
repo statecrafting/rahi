@@ -6,7 +6,7 @@ kind: kernel
 domain: identity
 created: "2026-12-12"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: high
 wave: 3
 depends_on:
@@ -208,6 +208,30 @@ only as a path on this origin, and it rides inside the sealed login cookie
   approval itself is the owner's `statecraft-review-exception` approval on
   this change's run; this entry records the instruction, it does not
   substitute for that approval.
+- **D-5 (2026-12-17, build session).** B-4's "parses as a relative
+  reference with no scheme and no authority" is judged against the RFC 3986
+  grammar, not a WHATWG URL parser: after the leading `/` (and not `//`)
+  rules, the raw form may hold only `pchar` and `/` in its path, those and
+  `?` in its query and fragment, and at most one `#`. A non-ASCII character
+  is therefore refused, so every byte that reaches `Location` is ASCII.
+  Alternative rejected: the `url` crate's parser, which accepts and
+  silently re-encodes what the grammar refuses, so the bytes answered would
+  not be the bytes judged (D-3).
+- **D-6 (2026-12-17, build session).** A login start whose query names
+  `return_to` more than once carries none and lands on the landing, rather
+  than honoring the first or the last. The query is read raw, not through a
+  typed extractor, so no shape of it can refuse the login (B-3). Alternative
+  rejected: first-wins, which makes the answer depend on how a proxy or
+  browser orders duplicates.
+- **D-7 (2026-12-17, build session).** `serve` judges `Cell::landing` with
+  the same function before the identity composition starts, so a
+  misdeclared landing stops the boot even in a composition without rauthy
+  (B-2); `Sessions::with_landing` judges it again where it is applied. The
+  callback also re-judges the sealed return-to before answering, falling
+  back to the landing, at the cost of a few byte comparisons. With the
+  default landing the callback now answers `<origin>/` where it answered
+  the bare `<origin>` before; a browser resolves both to the same page,
+  which is what B-1 and AC-5 mean by "as before".
 
 ## Verification
 

@@ -74,6 +74,15 @@ pub trait Cell: Send + Sync + 'static {
         None
     }
 
+    /// The path a completed sign-in lands on when the login carried no
+    /// valid return-to (spec 057 B-1). `"/"` by default, which is where every
+    /// sign-in landed before this hook existed. `serve` refuses to boot when
+    /// it is not a same-origin path (B-2); whether the cell actually serves
+    /// it is the cell's responsibility.
+    fn landing() -> &'static str {
+        rahi_idp::session::DEFAULT_LANDING
+    }
+
     /// The cell's own preflight checks (spec 049 B-1), run after the
     /// chassis's and reported as `app.<name>`. Empty by default, which is a
     /// cell whose preflight prints exactly what it printed before (B-9).

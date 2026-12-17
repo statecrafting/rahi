@@ -619,6 +619,7 @@ pub async fn compose_parts<C: Cell>(
         static_dir: static_dir::<C>(env)?,
         scheme: booted.config.cookie_scheme,
     };
+    let landing = landing::<C>()?;
     let inputs = || -> Result<IdentityInputs> {
         Ok(IdentityInputs {
             idp: IdpConfig::derive(&booted.config, booted.manifest.app.name.as_str())?,
@@ -630,6 +631,7 @@ pub async fn compose_parts<C: Cell>(
             declared_bearer: declared_bearer.clone(),
             registration: rahi_idp::Registration::from_env(env)?,
             custody: (mode == RauthyMode::Remote).then(|| booted.manifest.clone()),
+            landing,
         })
     };
     let mut identity_task = None;
@@ -735,6 +737,22 @@ struct IdentityInputs {
     /// first, idempotently (spec 044 D-5). `None` where `supervise` already
     /// has.
     custody: Option<rahi_kernel::Manifest>,
+    /// Where a completed sign-in lands (spec 057 B-1), already judged.
+    landing: &'static str,
+}
+
+/// The cell's declared landing (spec 057 B-1), judged before anything boots
+/// so a misdeclared one stops `serve` whether or not identity is composed
+/// (B-2). [`Sessions::with_landing`] applies the same judgement when the
+/// value reaches the session routes.
+fn landing<C: Cell>() -> Result<&'static str> {
+    let landing = C::landing();
+    rahi_idp::login::same_origin_path(landing).map_err(|why| {
+        Error::Config(format!(
+            "the cell's landing {landing:?} is not a same-origin path: {why} (spec 057 B-2)"
+        ))
+    })?;
+    Ok(landing)
 }
 
 /// What identity adds to a cell: its routes, the session resolver, the
@@ -789,6 +807,7 @@ async fn identity(inputs: IdentityInputs, budget: Duration) -> Result<IdentityPa
         declared_bearer,
         registration,
         custody,
+        landing,
     } = inputs;
     let discovery = Discovery::fetch_within(&idp, budget).await?;
     if let Some(manifest) = &custody {
@@ -851,7 +870,8 @@ async fn identity(inputs: IdentityInputs, budget: Duration) -> Result<IdentityPa
         store.clone(),
         key,
         client_secret,
-    )?;
+    )?
+    .with_landing(landing)?;
     let resource = Resource::derive(&idp)?.with_registration(registration);
     // Spec 055 B-1, B-3: the proxy records each passkey rauthy accepts, and
     // counts every registration it saw by outcome.
@@ -1752,6 +1772,38 @@ mod tests {
 
         fn static_dir() -> Option<PathBuf> {
             Some(cell_page().clone())
+        }
+    }
+
+    /// A cell that declares a landing off its own origin (spec 057 B-2).
+    struct OffOriginCell;
+
+    impl Cell for OffOriginCell {
+        fn manifest() -> &'static str {
+            EmptyCell::MANIFEST
+        }
+
+        fn migrations() -> &'static [Migration] {
+            &[]
+        }
+
+        fn routes(_state: AppState) -> Router {
+            Router::new()
+        }
+
+        fn landing() -> &'static str {
+            "//evil.example"
+        }
+    }
+
+    /// Spec 057 B-1, B-2: the default landing is the root, and a landing off
+    /// the origin is a configuration error naming the value.
+    #[test]
+    fn the_landing_is_judged_before_anything_boots() {
+        assert_eq!(landing::<EmptyCell>().expect("the default is a path"), "/");
+        match landing::<OffOriginCell>() {
+            Err(Error::Config(message)) => assert!(message.contains("//evil.example"), "{message}"),
+            other => panic!("an off-origin landing must be refused: {other:?}"),
         }
     }
 
