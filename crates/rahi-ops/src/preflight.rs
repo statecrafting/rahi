@@ -11,7 +11,7 @@ use std::fmt;
 use rahi_idp::IdpConfig;
 use rahi_idp::registration::{
     ENV_REGISTRATION, RAUTHY_ALLOWED_RESOURCES_SINCE, RAUTHY_ALLOWED_RESOURCES_VAR,
-    RAUTHY_ENABLE_VAR, RAUTHY_TOKEN_VAR, Registration,
+    RAUTHY_DEFAULT_TOKEN_ALG_SINCE, RAUTHY_ENABLE_VAR, RAUTHY_TOKEN_VAR, Registration,
 };
 use rahi_kernel::Manifest;
 use rahi_ledger::Ledger;
@@ -586,8 +586,9 @@ async fn observe_rauthy(config: &Config) -> Result<ObservedRauthy> {
 /// endpoint that is served and not advertised is a door nobody decided to
 /// open. A rauthy older than [`RAUTHY_ALLOWED_RESOURCES_SINCE`] ignores the
 /// allow-list and refuses every `resource` from a client that registered
-/// itself, and a version that cannot be read is not assumed to be new
-/// enough.
+/// itself; one older than [`RAUTHY_DEFAULT_TOKEN_ALG_SINCE`] signs such a
+/// client `EdDSA`, which the resource server refuses (052 D-19). A version
+/// that cannot be read is not assumed to be new enough.
 #[must_use]
 pub fn registration_verdict(
     setting: Registration,
@@ -696,6 +697,9 @@ pub fn registration_verdict(
              be issued a token for this cell",
             observed.version
         )),
+        Some(version) if version < RAUTHY_DEFAULT_TOKEN_ALG_SINCE => Verdict::Fail(
+            default_token_alg_refusal(&format!("rauthy {}", observed.version)),
+        ),
         Some(_) => Verdict::Pass(format!(
             "{mode}: {} is advertised and served by rauthy {}; a self-registered client may \
              name {:?} and nothing else",
@@ -707,8 +711,9 @@ pub fn registration_verdict(
 }
 
 /// Why the rauthy `image` the packaged build pins cannot serve a client
-/// that registers itself (spec 052 FR-002), or `None` when its tag is at
-/// least [`RAUTHY_ALLOWED_RESOURCES_SINCE`].
+/// that registers itself (spec 052 FR-002, D-19), or `None` when its tag is
+/// at least [`RAUTHY_DEFAULT_TOKEN_ALG_SINCE`], which is later than
+/// [`RAUTHY_ALLOWED_RESOURCES_SINCE`].
 ///
 /// The version is the image reference's tag (`name:tag@sha256:...`). An
 /// image with no tag, or a tag that is not a version, is not assumed new
@@ -730,8 +735,23 @@ pub fn pinned_rauthy_refusal(image: &str) -> Option<String> {
              dynamic_clients.allowed_resources (first in {major}.{minor}.{patch}): it refuses \
              every resource a client that registered itself asks for"
         )),
+        Some(version) if version < RAUTHY_DEFAULT_TOKEN_ALG_SINCE => Some(
+            default_token_alg_refusal(&format!("the pinned rauthy image {image:?}")),
+        ),
         Some(_) => None,
     }
+}
+
+/// Why `which` rauthy cannot sign a client that registered itself the way
+/// the resource server verifies (spec 052 B-3, D-19).
+fn default_token_alg_refusal(which: &str) -> String {
+    let (major, minor, patch) = RAUTHY_DEFAULT_TOKEN_ALG_SINCE;
+    format!(
+        "dynamic registration is enabled and {which} has no \
+         dynamic_clients.default_token_alg (first in {major}.{minor}.{patch}): it signs a \
+         client that registered itself and requested no algorithm EdDSA, which the resource \
+         server refuses"
+    )
 }
 
 /// `major.minor.patch` from a version string, ignoring a pre-release or
@@ -1045,9 +1065,32 @@ mod tests {
         }
     }
 
+    /// 052 D-19: a rauthy with the allow-list and without
+    /// `dynamic_clients.default_token_alg` would issue a standards-only
+    /// client an `EdDSA` token the resource server refuses.
+    #[test]
+    fn registration_on_a_rauthy_without_the_default_token_alg_fails() {
+        for version in ["0.37.0", "0.38.2", "0.38.3", "0.38.3-20261210"] {
+            for setting in [Registration::Token, Registration::Open] {
+                let verdict = registration_verdict(
+                    setting,
+                    &derived(setting),
+                    &resource(),
+                    Some(&rauthy(version, true)),
+                );
+                let why = failure(&verdict);
+                assert!(
+                    why.contains("has no dynamic_clients.default_token_alg (first in 0.38.4)"),
+                    "{why}"
+                );
+                assert!(why.contains(version), "{why}");
+            }
+        }
+    }
+
     #[test]
     fn a_rauthy_with_the_allow_list_serving_what_is_advertised_passes() {
-        for version in ["0.37.0", "0.38.2", "0.38.2-20261207", "1.0.0"] {
+        for version in ["0.38.4", "0.38.4-20261215", "0.39.0", "1.0.0"] {
             for setting in [Registration::Token, Registration::Open] {
                 let verdict = registration_verdict(
                     setting,
@@ -1147,8 +1190,8 @@ mod tests {
     #[test]
     fn the_pinned_image_is_held_to_the_allow_list_release() {
         for new_enough in [
-            "ghcr.io/sebadob/rauthy:0.38.2@sha256:a26b74e0df2d2f0c831f4c2e206dfc60071fec73deeff1e66d8759569e87d62d",
-            "ghcr.io/sebadob/rauthy:0.37.0",
+            "ghcr.io/sebadob/rauthy:0.38.4@sha256:59681c630b6665947a28561fd25267741c6163663eb5ec7acd048bb2846fe51c",
+            "ghcr.io/sebadob/rauthy:0.38.4",
             "localhost:5000/rauthy:1.0.0-20270101",
         ] {
             assert_eq!(pinned_rauthy_refusal(new_enough), None, "{new_enough}");
@@ -1157,6 +1200,14 @@ mod tests {
             (
                 "ghcr.io/bartekus/rauthy-patched:0.36.2-patched.3@sha256:00",
                 "has no dynamic_clients.allowed_resources",
+            ),
+            (
+                "ghcr.io/sebadob/rauthy:0.38.2@sha256:a26b74e0df2d2f0c831f4c2e206dfc60071fec73deeff1e66d8759569e87d62d",
+                "has no dynamic_clients.default_token_alg",
+            ),
+            (
+                "ghcr.io/sebadob/rauthy:0.37.0",
+                "has no dynamic_clients.default_token_alg",
             ),
             ("ghcr.io/sebadob/rauthy@sha256:00", "names no version"),
             ("localhost:5000/rauthy", "names no version"),

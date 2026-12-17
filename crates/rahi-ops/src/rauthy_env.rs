@@ -640,8 +640,8 @@ mod tests {
 
     use rahi_idp::registration::{
         ENV_REGISTRATION, RAUTHY_ALLOWED_RESOURCES_VAR, RAUTHY_ALLOWED_SCOPES_VAR,
-        RAUTHY_DEFAULT_SCOPES_VAR, RAUTHY_DYNAMIC_CLIENT_VARS, RAUTHY_ENABLE_VAR,
-        RAUTHY_TOKEN_LIFETIME_VAR, RAUTHY_TOKEN_VAR,
+        RAUTHY_DEFAULT_SCOPES_VAR, RAUTHY_DEFAULT_TOKEN_ALG_VAR, RAUTHY_DYNAMIC_CLIENT_VARS,
+        RAUTHY_ENABLE_VAR, RAUTHY_TOKEN_LIFETIME_VAR, RAUTHY_TOKEN_VAR,
     };
 
     const PUBLIC_URL: &str = "https://cell.example.com";
@@ -896,12 +896,21 @@ version = "1.0.0"
             vec!["notes:read\nnotes:write\nopenid"]
         );
         assert_eq!(of(RAUTHY_TOKEN_LIFETIME_VAR), vec!["600s"]);
+        assert_eq!(
+            of(RAUTHY_DEFAULT_TOKEN_ALG_VAR),
+            vec!["RS256"],
+            "a standalone Rauthy signs a standards-only client the way the resource server verifies (052 D-18)"
+        );
         assert!(of(RAUTHY_TOKEN_VAR).is_empty(), "open needs no token");
         let secret = standalone_secret(&config, &secrets("e"), &manifest(MANIFEST), &env)
             .expect("the Secret renders");
         assert!(
             secret.contains("  DYN_CLIENT_ALLOWED_SCOPES: \"notes:read\\nnotes:write\\nopenid\"\n"),
             "a list survives the Secret as one quoted scalar:\n{secret}"
+        );
+        assert!(
+            secret.contains("  DYN_CLIENT_DEFAULT_TOKEN_ALG: \"RS256\"\n"),
+            "the Secret carries the algorithm:\n{secret}"
         );
     }
 

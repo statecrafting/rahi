@@ -65,11 +65,21 @@ pub const RAUTHY_RATE_LIMIT_REG_VAR: &str = "DYN_CLIENT_RATE_LIMIT_REG";
 /// over its configuration file, so neither the rendered environment nor the
 /// file can lower it.
 pub const RAUTHY_RATE_LIMIT_REG: &str = "1h";
+/// The algorithm a dynamic client's access and id tokens are signed with
+/// when its registration requests none
+/// (`dynamic_clients.default_token_alg`, spec 052 B-3, D-18): rauthy
+/// `v0.38.4` and later, default `EdDSA`. RFC 7591 has no field for the
+/// access token algorithm, so a standards-only client always gets this one.
+pub const RAUTHY_DEFAULT_TOKEN_ALG_VAR: &str = "DYN_CLIENT_DEFAULT_TOKEN_ALG";
+/// The value [`RAUTHY_DEFAULT_TOKEN_ALG_VAR`] is pinned to: the one
+/// algorithm the resource server verifies (025 B-3), which stays the only
+/// one it verifies.
+pub const RAUTHY_DEFAULT_TOKEN_ALG: &str = "RS256";
 /// Every rauthy variable [`Registration::rauthy_env`] may set, and
 /// [`RAUTHY_TOKEN_VAR`], which the packaging adds beside them. A supervisor
 /// clears all of them before applying the rendered set, so a value nobody
 /// derived never reaches rauthy.
-pub const RAUTHY_DYNAMIC_CLIENT_VARS: [&str; 7] = [
+pub const RAUTHY_DYNAMIC_CLIENT_VARS: [&str; 8] = [
     RAUTHY_ENABLE_VAR,
     RAUTHY_TOKEN_VAR,
     RAUTHY_ALLOWED_RESOURCES_VAR,
@@ -77,6 +87,7 @@ pub const RAUTHY_DYNAMIC_CLIENT_VARS: [&str; 7] = [
     RAUTHY_DEFAULT_SCOPES_VAR,
     RAUTHY_TOKEN_LIFETIME_VAR,
     RAUTHY_RATE_LIMIT_REG_VAR,
+    RAUTHY_DEFAULT_TOKEN_ALG_VAR,
 ];
 /// The one scope every dynamic client holds: without it rauthy issues no id
 /// token and the authorization code flow has nothing to return.
@@ -85,6 +96,11 @@ pub const SCOPE_OPENID: &str = "openid";
 /// (upstream `0eb1b589`, released in `v0.37.0`). An older rauthy ignores the
 /// variable and refuses every `resource` from a dynamic client.
 pub const RAUTHY_ALLOWED_RESOURCES_SINCE: (u64, u64, u64) = (0, 37, 0);
+/// The first rauthy release that reads [`RAUTHY_DEFAULT_TOKEN_ALG_VAR`]
+/// (sebadob/rauthy#2094, pull request #2097, released in `v0.38.4`). An
+/// older rauthy ignores the variable and signs a client that requested no
+/// algorithm `EdDSA`, which the resource server refuses (spec 052 B-3, D-19).
+pub const RAUTHY_DEFAULT_TOKEN_ALG_SINCE: (u64, u64, u64) = (0, 38, 4);
 /// The longest lifetime rauthy's duration parser takes, in seconds: it
 /// reads the number as a `u32`.
 const MAX_RAUTHY_DURATION_SECS: u64 = u32::MAX as u64;
@@ -265,7 +281,9 @@ impl Registration {
     /// enable the endpoint and bound what a client that used it can obtain:
     /// the one resource it may name, the scopes it may hold, the scope it
     /// holds unasked, and its access token lifetime. Both also pin the
-    /// registration rate limit (D-13), which rauthy applies only to `open`.
+    /// registration rate limit (D-13), which rauthy applies only to `open`,
+    /// and the algorithm a client that requests none is signed with (B-3,
+    /// D-18), to the one the resource server verifies.
     ///
     /// The packaging applies these to rauthy and, when
     /// [`Registration::needs_token`] is true, adds [`RAUTHY_TOKEN_VAR`] from
@@ -293,6 +311,10 @@ impl Registration {
                     format!("{}s", settings.token_lifetime_secs),
                 ),
                 (RAUTHY_RATE_LIMIT_REG_VAR, RAUTHY_RATE_LIMIT_REG.to_owned()),
+                (
+                    RAUTHY_DEFAULT_TOKEN_ALG_VAR,
+                    RAUTHY_DEFAULT_TOKEN_ALG.to_owned(),
+                ),
             ],
         }
     }
@@ -444,6 +466,13 @@ mod tests {
             Some("1h"),
             "an open endpoint keeps rauthy's default limit, pinned so nothing can lower it (D-13)"
         );
+        for mode in [Registration::Token, Registration::Open] {
+            assert_eq!(
+                value(&mode.rauthy_env(&settings), RAUTHY_DEFAULT_TOKEN_ALG_VAR),
+                Some("RS256"),
+                "a client that requests no algorithm is signed with the one the resource server verifies (B-3, D-18)"
+            );
+        }
         for (name, _) in &env {
             assert!(
                 RAUTHY_DYNAMIC_CLIENT_VARS.contains(name),

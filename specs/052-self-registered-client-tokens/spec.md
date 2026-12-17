@@ -539,6 +539,45 @@ is 051.
   bounds dynamic clients apart from native ones remains possible as a spec
   of its own, as D-7 says; this ruling does not create one.
 
+- **D-18 (2026-12-17, build session; B-3 lands by D-3 (b)).** The upstream
+  D-12 waited for shipped it: sebadob/rauthy#2094 was closed as completed by
+  pull request #2097, and `v0.38.4` (released 2026-12-15) reads
+  `dynamic_clients.default_token_alg`, overwritten by
+  `DYN_CLIENT_DEFAULT_TOKEN_ALG`, "the algorithm the access and id tokens of
+  a dynamic client are signed with, when its registration requests none"
+  (`config.toml` at the tag, default `EdDSA`). The pin moved to `0.38.4` in
+  its own change, under 053 D-30, as section 2 says it must. Under `token`
+  and `open`, `Registration::rauthy_env` now sets it to `RS256`, the one
+  algorithm 025 B-3's validator verifies, and the variable joins
+  `RAUTHY_DYNAMIC_CLIENT_VARS`, so the supervisor clears it before applying
+  the derived set and a line in the rendered environment cannot choose
+  another (as D-13 did for the rate limit); `off` clears it with the family
+  and sets nothing. A standalone Rauthy's Secret carries it through the same
+  function (D-8). `bearer.rs` and `resource.rs` are untouched: the resource
+  server still verifies `RS256` only, so B-3's refusals hold unchanged, and
+  D-3's fallbacks (c) and (a) are not taken. A client that asks for `EdDSA`
+  in `token_endpoint_auth_signing_alg` still gets it, because rauthy's
+  default applies only when none is requested, and that token is refused on
+  the algorithm: the live test keeps that case as B-3's refusal and turns
+  D-10's standards-only case from a refusal into FR-003's admission, so
+  FR-003 now holds as written, with no field beyond RFC 7591 metadata.
+  Rejected: setting `RS256` only under `open`, which leaves a `token`
+  client, the default, on `EdDSA`.
+- **D-19 (2026-12-17, build session; FR-002 holds rauthy to the release
+  that carries D-18).** D-9's version check fails a rauthy older than
+  `0.37.0`, the first with `dynamic_clients.allowed_resources`. A rauthy
+  between `0.37.0` and `0.38.4` has the allow-list and ignores
+  `DYN_CLIENT_DEFAULT_TOKEN_ALG`, so B-2 holds while every standards-only
+  client receives an `EdDSA` token the resource server refuses, and nothing
+  says why. A standalone Rauthy (044) can be on such an image while the
+  cell's pin is current. While registration is advertised, `preflight`'s
+  `registration` check now also fails a rauthy, answering or pinned,
+  older than `0.38.4` (`RAUTHY_DEFAULT_TOKEN_ALG_SINCE`), naming the missing
+  setting and its first release. FR-002's two misconfigurations are
+  unchanged; this is the same reading of "a rauthy build without" what the
+  packaging relies on, applied to B-3's setting. Rejected: leaving the
+  floor at `0.37.0`, which passes a deployment that cannot meet B-3.
+
 ## Status
 
 - **2026-12-12 (in-progress; B-3 open).** Built: B-1 (the setting reaches
@@ -580,6 +619,18 @@ is 051.
   where there is none, and is read-only like 058's `rahi idp blocks`. The
   verb set is 030's, so nothing is added before the owner rules, and the
   verb would be a spec of its own or an amendment of 030.
+- **2026-12-17 (in-progress; B-3 built).** D-18: the packaged cell sets
+  `DYN_CLIENT_DEFAULT_TOKEN_ALG=RS256` for rauthy `0.38.4` (adopted under
+  053 D-30), so a standards-only client's token is `RS256` and admitted;
+  D-19: `preflight` fails a rauthy older than `0.38.4` while registration
+  is advertised. B-1 to B-5 and FR-001 to FR-005 are built. Locally:
+  `cargo test -p rahi-ops --locked` and `cargo test -p rahi-idp --locked`
+  pass, the live half of `self_registered.rs` skipped (no `0.38.4` binary
+  on this host); the authoritative live leg (AC-1) is `live.yml` on the
+  pull request, against the pinned `0.38.4`. What remains: AC-3, a real MCP
+  client's run against a released cell (aicortex 021 AC-2), after the
+  release that carries this change. D-6's verb is the owner's approved
+  proposal, to be authored as its own spec.
 
 ## Verification
 

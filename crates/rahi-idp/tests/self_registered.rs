@@ -11,17 +11,19 @@
 //! provisioned. The person who logs in is rauthy's bootstrap admin, whom
 //! rauthy creates from its own environment.
 //!
-//! What it measures, on rauthy `v0.38.2`:
+//! What it measures, on rauthy `v0.38.4`:
 //!
 //! - FR-003: a client registered with RFC 7591 metadata only, PKCE S256, and
 //!   the published `resource` receives a token whose `aud` holds this
 //!   resource, whose scopes are the allowed ones it asked for, and whose
-//!   lifetime is the derived one. rauthy signs it `EdDSA` (B-3, open: 052
-//!   D-3), and the resource server refuses it on the algorithm before the
-//!   audience is read. The same registration plus the one RFC 7591 field
-//!   rauthy reads the access token algorithm from is admitted `200` by a
-//!   scope-gated route and refused `403 insufficient_scope` by a route
-//!   requiring a scope it was never allowed.
+//!   lifetime is the derived one, signed `RS256` because the packaging sets
+//!   rauthy's default algorithm for a dynamic client (B-3, 052 D-18). It is
+//!   admitted `200` by a scope-gated route and refused
+//!   `403 insufficient_scope` by a route requiring a scope it was never
+//!   allowed.
+//! - B-3's refusals: a client that asks for `EdDSA` in the one RFC 7591
+//!   field rauthy reads the algorithm from is signed `EdDSA`, and the
+//!   resource server refuses that token on the algorithm.
 //! - FR-004: another `resource` is refused `invalid_target` by rauthy; no
 //!   `resource` yields a token refused `401 invalid_token` on the audience.
 //! - FR-005: the published value is the origin with no path; the same value
@@ -175,40 +177,20 @@ async fn a_self_registered_client_gets_a_token_for_this_cell_with_no_administrat
         LIFETIME_SECS,
         "B-4: the derived lifetime, not rauthy's thirty minutes"
     );
-    // B-3 is open (052 D-3): rauthy 0.38.2 has no setting for a dynamic
-    // client's access token algorithm and defaults it to EdDSA. When B-3
-    // lands this pair of assertions is what changes.
-    assert_eq!(head["alg"], json!("EdDSA"), "measured on the pinned rauthy");
-    let refused = server
-        .validate(&token)
-        .await
-        .expect_err("the chassis verifies RS256 only");
-    assert!(
-        matches!(&refused, rahi_types::Error::Unauthorized(why) if why.contains("\"EdDSA\"")),
-        "refused on the algorithm, before the audience is read: {refused}"
+    // B-3 (052 D-3 (b), D-18): the client requested no algorithm, and the
+    // packaging sets rauthy's default for one to the algorithm the resource
+    // server verifies, so the token it is issued is admitted unchanged.
+    assert_eq!(
+        head["alg"],
+        json!("RS256"),
+        "DYN_CLIENT_DEFAULT_TOKEN_ALG reached rauthy"
     );
-    eprintln!(
-        "052 FR-003 (standards-only): aud {}, scope {}, lifetime {LIFETIME_SECS}s, alg EdDSA, \
-         refused on the algorithm (B-3 open)",
-        claims["aud"], claims["scope"]
-    );
-
-    // FR-003's admission, with the one field rauthy reads the algorithm
-    // from. Everything else is as above: no administrator, no `default_aud`.
-    let mut rs256 = standard_metadata();
-    rs256["token_endpoint_auth_signing_alg"] = json!("RS256");
-    let client = live.register(&rs256).await;
-    let token = live
-        .token(&client, Some(&published), Some(&published))
-        .await;
-    let (head, claims) = decoded(&token);
-    assert_eq!(head["alg"], json!("RS256"));
-    assert_eq!(claims["aud"], json!([client, published]), "B-2");
+    let client = standard;
     let admitted = send(&app, with_token("/api/read", &token)).await;
     assert_eq!(
         admitted.status,
         StatusCode::OK,
-        "FR-003: a self-registered client's token opens the allowed scope: {}",
+        "FR-003: a standards-only client's token opens the allowed scope: {}",
         admitted.body
     );
     let forbidden = send(&app, with_token("/api/write", &token)).await;
@@ -223,7 +205,32 @@ async fn a_self_registered_client_gets_a_token_for_this_cell_with_no_administrat
         .expect("the challenge is ascii");
     assert!(challenge.contains("insufficient_scope"), "{challenge}");
     assert!(challenge.contains(SCOPE_WITHHELD), "{challenge}");
-    eprintln!("052 FR-003 (RS256 requested): read 200, write 403 insufficient_scope");
+    eprintln!(
+        "052 FR-003 (standards-only): aud {}, scope {}, lifetime {LIFETIME_SECS}s, alg RS256, \
+         read 200, write 403 insufficient_scope",
+        claims["aud"], claims["scope"]
+    );
+
+    // B-3's refusals hold: a client that asks for EdDSA in the one RFC 7591
+    // field rauthy reads the algorithm from gets it, and the resource
+    // server, which verifies RS256 only, refuses it on the algorithm before
+    // the audience is read.
+    let mut eddsa = standard_metadata();
+    eddsa["token_endpoint_auth_signing_alg"] = json!("EdDSA");
+    let asked = live.register(&eddsa).await;
+    let token = live.token(&asked, Some(&published), Some(&published)).await;
+    let (head, claims) = decoded(&token);
+    assert_eq!(head["alg"], json!("EdDSA"));
+    assert_eq!(claims["aud"], json!([asked, published]), "B-2");
+    let refused = server
+        .validate(&token)
+        .await
+        .expect_err("the chassis verifies RS256 only");
+    assert!(
+        matches!(&refused, rahi_types::Error::Unauthorized(why) if why.contains("\"EdDSA\"")),
+        "refused on the algorithm, before the audience is read: {refused}"
+    );
+    eprintln!("052 B-3 (EdDSA requested): refused on the algorithm");
 
     // FR-004: another resource is refused by rauthy at the authorization
     // request, which answers the client's redirect with `invalid_target`;
