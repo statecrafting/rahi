@@ -47,6 +47,9 @@ use crate::principal::IdpClaims;
 /// and a route the app answered inside it would be a route the proxy could not
 /// forward.
 pub const SESSION_PREFIX: &str = "/session";
+/// Where a completed sign-in lands when the cell declares nothing else
+/// (spec 057 B-1): the root, which is where every sign-in landed before.
+pub const DEFAULT_LANDING: &str = "/";
 /// Where a login starts, under [`SESSION_PREFIX`].
 pub const LOGIN_PATH: &str = "/login";
 /// Where the authorization code comes back, under [`SESSION_PREFIX`].
@@ -185,6 +188,7 @@ pub struct Sessions {
     redirect_uri: Arc<String>,
     access_ttl: Duration,
     login_ttl: Duration,
+    landing: Arc<String>,
     clock: Clock,
 }
 
@@ -253,6 +257,7 @@ impl Sessions {
             redirect_uri: Arc::new(idp.redirect_uri.clone()),
             access_ttl: DEFAULT_ACCESS_TTL,
             login_ttl: DEFAULT_LOGIN_TTL,
+            landing: Arc::new(DEFAULT_LANDING.to_owned()),
             clock: system_clock(),
         })
     }
@@ -269,6 +274,30 @@ impl Sessions {
     pub const fn with_login_ttl(mut self, ttl: Duration) -> Self {
         self.login_ttl = ttl;
         self
+    }
+
+    /// Set the path a completed sign-in lands on when no return-to applies
+    /// (spec 057 B-1, B-2). The default is [`DEFAULT_LANDING`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`] naming `landing` when it is not a same-origin path
+    /// ([`crate::login::same_origin_path`]), so a misdeclared landing stops
+    /// the boot rather than surfacing as a bad redirect after a sign-in.
+    pub fn with_landing(mut self, landing: &str) -> Result<Self> {
+        crate::login::same_origin_path(landing).map_err(|why| {
+            Error::Config(format!(
+                "the cell's landing {landing:?} is not a same-origin path: {why} (spec 057 B-2)"
+            ))
+        })?;
+        self.landing = Arc::new(landing.to_owned());
+        Ok(self)
+    }
+
+    /// The path a completed sign-in lands on when no return-to applies.
+    #[must_use]
+    pub fn landing(&self) -> &str {
+        &self.landing
     }
 
     /// Read the clock from `clock` rather than from the system.

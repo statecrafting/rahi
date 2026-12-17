@@ -18,9 +18,15 @@
 //! forged session cookie is, and the cookie is short-lived because a login
 //! that has been sitting half-finished for an hour is not a login anybody is
 //! still waiting on.
+//!
+//! **Where a completed login lands (spec 057).** The callback answers 303 to
+//! the origin joined with the return-to the login cookie sealed, or with the
+//! cell's declared landing. A return-to is accepted at the login start only
+//! when [`same_origin_path`] passes it, and it rides inside the sealed cookie,
+//! so the callback never reads a target from its own query or headers.
 
 use axum::Router;
-use axum::extract::{Query, State};
+use axum::extract::{Query, RawQuery, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -30,9 +36,12 @@ use rahi_types::{CookieScheme, Error, Result, UnixSeconds};
 use ring::digest;
 use serde::{Deserialize, Serialize};
 
+use crate::config::AUTH_PREFIX;
 use crate::envelope::{Cookie, Envelope, Secret, SessionId, cookie_value, open, seal};
 use crate::principal::pinned;
-use crate::session::{CALLBACK_PATH, LOGIN_PATH, LOGOUT_PATH, SCOPES, Sessions, answer};
+use crate::session::{
+    CALLBACK_PATH, LOGIN_PATH, LOGOUT_PATH, SCOPES, SESSION_PREFIX, Sessions, answer,
+};
 
 /// The login cookie's name over `https`.
 pub const LOGIN_COOKIE_SECURE: &str = "__Host-login";
@@ -44,6 +53,10 @@ pub const LOGIN_ENTROPY_BYTES: usize = 32;
 pub const CHALLENGE_S256: &str = "S256";
 /// The `grant_type` a code exchange presents.
 pub const GRANT_AUTHORIZATION_CODE: &str = "authorization_code";
+/// The query parameter a login start reads its return-to from (057 B-3).
+pub const RETURN_TO_PARAM: &str = "return_to";
+/// The longest return-to or landing accepted, in bytes (057 B-4).
+pub const RETURN_TO_MAX_BYTES: usize = 2048;
 
 /// The login cookie's scoping for a cell with `scheme`.
 #[must_use]
@@ -62,6 +75,11 @@ pub struct LoginState {
     pub verifier: Secret<String>,
     /// When this login started.
     pub issued: UnixSeconds,
+    /// Where the callback lands this login (057 B-3, B-5): the raw form that
+    /// passed [`same_origin_path`], byte for byte. Absent in a cookie sealed
+    /// before spec 057, which then lands on the cell's landing (B-6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_to: Option<String>,
 }
 
 impl LoginState {
@@ -77,6 +95,7 @@ impl LoginState {
             nonce: entropy()?,
             verifier: Secret::new(entropy()?),
             issued,
+            return_to: None,
         })
     }
 
@@ -113,16 +132,21 @@ pub fn session_router(sessions: Sessions) -> Router {
 }
 
 /// `GET /session/login`: mint the state and send the browser to rauthy (B-1).
-async fn begin(State(sessions): State<Sessions>) -> Response {
-    match authorize(&sessions) {
+///
+/// The raw query is read rather than a typed one so that no shape of
+/// `return_to` can refuse the login: a value that fails 057 B-4 is dropped
+/// and the login proceeds toward the landing (057 B-3, D-2).
+async fn begin(State(sessions): State<Sessions>, RawQuery(query): RawQuery) -> Response {
+    match authorize(&sessions, requested_return_to(query.as_deref())) {
         Ok(response) => response,
         Err(err) => answer(&err),
     }
 }
 
 /// Build the redirect and the cookie that remembers what it sent.
-fn authorize(sessions: &Sessions) -> Result<Response> {
-    let login = LoginState::fresh(sessions.now())?;
+fn authorize(sessions: &Sessions, return_to: Option<String>) -> Result<Response> {
+    let mut login = LoginState::fresh(sessions.now())?;
+    login.return_to = return_to;
     let mut url = url::Url::parse(&sessions.discovery().authorization_endpoint).map_err(|err| {
         Error::Upstream(format!(
             "rauthy's authorization endpoint is not a URL: {err}"
@@ -245,12 +269,178 @@ async fn establish(
     let envelope = Envelope::new(sid, sub, refresh_token, sessions.now());
 
     redirect(
-        sessions.origin(),
+        &landing_target(sessions, login.return_to.as_deref()),
         &[
             sessions.cookie().set(&seal(&envelope, sessions.key())?),
             login_cookie(sessions.cookie_scheme()).clear(),
         ],
     )
+}
+
+/// Where a completed login lands (057 B-5): the origin concatenated with the
+/// sealed return-to, byte for byte, or with the cell's landing.
+///
+/// The sealed value was judged before it was sealed, and the seal is this
+/// cell's; it is judged again here anyway, because the only cost is a few
+/// byte comparisons and the alternative is trusting that no future change
+/// ever seals an unjudged value.
+fn landing_target(sessions: &Sessions, return_to: Option<&str>) -> String {
+    let path = return_to
+        .filter(|path| same_origin_path(path).is_ok())
+        .unwrap_or_else(|| sessions.landing());
+    format!("{}{path}", sessions.origin())
+}
+
+/// The one `return_to` a login start carries, when it passes 057 B-4.
+///
+/// `query` is the raw query string; its pairs undergo the one
+/// form-urlencoded decoding every query parameter does, which yields the raw
+/// form B-4 judges. A query naming `return_to` more than once carries none:
+/// which of two values a browser meant is not a question to answer for it.
+fn requested_return_to(query: Option<&str>) -> Option<String> {
+    let mut values = url::form_urlencoded::parse(query?.as_bytes())
+        .filter(|(name, _)| name == RETURN_TO_PARAM)
+        .map(|(_, value)| value.into_owned());
+    let first = values.next()?;
+    if values.next().is_some() {
+        return None;
+    }
+    same_origin_path(&first).is_ok().then_some(first)
+}
+
+/// Whether `raw` is a path on this origin a browser may be sent to (057 B-4).
+///
+/// `raw` is the value as the query string delivered it, after its one
+/// form-urlencoded decoding. Its percent-escapes are decoded exactly once,
+/// into a form used only to judge; the caller answers with `raw` itself.
+/// This one function decides both the boot-time landing (B-2) and a login's
+/// return-to (B-3).
+///
+/// # Errors
+///
+/// A short reason naming the first rule `raw` breaks, for a refusal message.
+pub fn same_origin_path(raw: &str) -> core::result::Result<(), &'static str> {
+    if raw.len() > RETURN_TO_MAX_BYTES {
+        return Err("it is longer than 2048 bytes");
+    }
+    if !raw.starts_with('/') {
+        return Err("it does not begin with /");
+    }
+    let decoded = percent_decode_once(raw.as_bytes())?;
+    for form in [raw.as_bytes(), decoded.as_slice()] {
+        if has_forbidden_character(form) {
+            return Err("it carries a control character, whitespace, or a backslash");
+        }
+        if form.starts_with(b"//") || form.starts_with(b"/\\") {
+            return Err("it begins with // or /\\, which a browser reads as another host");
+        }
+    }
+    if !relative_reference(raw) {
+        return Err("it is not a relative reference with no scheme and no authority");
+    }
+    let raw_path = raw.split(['?', '#']).next().unwrap_or_default();
+    let path = percent_decode_once(raw_path.as_bytes())?;
+    if path
+        .split(|byte| *byte == b'/')
+        .any(|segment| segment == b"." || segment == b"..")
+    {
+        return Err("its path has a . or .. segment");
+    }
+    for prefix in [SESSION_PREFIX, AUTH_PREFIX] {
+        let prefix = prefix.as_bytes();
+        let below = path
+            .strip_prefix(prefix)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(b"/"));
+        if below {
+            return Err("it names the session routes or rauthy's raw prefix");
+        }
+    }
+    Ok(())
+}
+
+/// `raw` with every percent-escape decoded once, refusing a malformed one.
+fn percent_decode_once(raw: &[u8]) -> core::result::Result<Vec<u8>, &'static str> {
+    let mut decoded = Vec::with_capacity(raw.len());
+    let mut bytes = raw.iter();
+    while let Some(&byte) = bytes.next() {
+        if byte != b'%' {
+            decoded.push(byte);
+            continue;
+        }
+        let high = bytes.next().and_then(|digit| hex_value(*digit));
+        let low = bytes.next().and_then(|digit| hex_value(*digit));
+        match (high, low) {
+            (Some(high), Some(low)) => decoded.push(high << 4 | low),
+            _ => return Err("it carries a % that does not start a two-digit hex escape"),
+        }
+    }
+    Ok(decoded)
+}
+
+/// The value of one hex digit.
+const fn hex_value(digit: u8) -> Option<u8> {
+    match digit {
+        b'0'..=b'9' => Some(digit - b'0'),
+        b'a'..=b'f' => Some(digit - b'a' + 10),
+        b'A'..=b'F' => Some(digit - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Whether `form` holds a C0 control, DEL, whitespace, or a backslash.
+///
+/// A decoded form need not be UTF-8, so the bytes are judged first and the
+/// characters, read lossily, second: the second pass is what catches a
+/// non-ASCII whitespace or C1 control that only exists after decoding.
+fn has_forbidden_character(form: &[u8]) -> bool {
+    form.iter()
+        .any(|byte| *byte < 0x20 || *byte == 0x7F || *byte == b' ' || *byte == b'\\')
+        || String::from_utf8_lossy(form)
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+}
+
+/// Whether `raw` is an RFC 3986 relative reference with an absolute path.
+///
+/// [`same_origin_path`] has already required a leading `/` and refused a
+/// leading `//`, so what is left to judge is the character set: `pchar` and
+/// `/` in the path, those and `?` in the query and fragment, `%` escapes
+/// (already checked well formed), and at most one `#`. A non-ASCII byte is
+/// not in the grammar, so it is refused here rather than left for a header.
+fn relative_reference(raw: &str) -> bool {
+    let (before, fragment) = raw.split_once('#').unwrap_or((raw, ""));
+    let (path, query) = before.split_once('?').unwrap_or((before, ""));
+    !fragment.contains('#')
+        && path.bytes().all(|byte| pchar(byte) || byte == b'/')
+        && query
+            .bytes()
+            .chain(fragment.bytes())
+            .all(|byte| pchar(byte) || byte == b'/' || byte == b'?')
+}
+
+/// RFC 3986 `pchar`, with `%` standing for a pct-encoded triple.
+const fn pchar(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric()
+        || matches!(
+            byte,
+            b'-' | b'.'
+                | b'_'
+                | b'~'
+                | b'!'
+                | b'$'
+                | b'&'
+                | b'\''
+                | b'('
+                | b')'
+                | b'*'
+                | b'+'
+                | b','
+                | b';'
+                | b'='
+                | b':'
+                | b'@'
+                | b'%'
+        )
 }
 
 /// `POST /session/logout`: revoke, clear, and send the browser to rauthy
@@ -354,6 +544,7 @@ mod tests {
             nonce: "n".to_owned(),
             verifier: Secret::new("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk".to_owned()),
             issued: UnixSeconds::new(0),
+            return_to: None,
         };
         assert_eq!(
             login.challenge(),
@@ -395,6 +586,119 @@ mod tests {
         assert!(!constant_time_eq("abc", "abd"));
         assert!(!constant_time_eq("abc", "ab"));
         assert!(!constant_time_eq("", ""), "an empty state never matches");
+    }
+
+    /// Spec 057 FR-001: the values the check must accept.
+    #[test]
+    fn a_same_origin_path_is_accepted() {
+        for path in [
+            "/",
+            "/app/",
+            "/app?x=1#y",
+            "/app/%250D%250A",
+            "/app/notes?id=7",
+        ] {
+            assert_eq!(same_origin_path(path), Ok(()), "{path:?}");
+        }
+    }
+
+    /// Spec 057 FR-001: the values the check must refuse, each for a reason.
+    #[test]
+    fn anything_else_is_refused() {
+        let long = format!("/{}", "a".repeat(RETURN_TO_MAX_BYTES));
+        assert_eq!(long.len(), RETURN_TO_MAX_BYTES + 1);
+        let refused = [
+            "//evil.example",
+            "/\\evil.example",
+            "/%2F%2Fevil.example",
+            "/%5Cevil.example",
+            "https://evil.example/",
+            "evil",
+            "",
+            "/app notes",
+            "/app\u{7}",
+            "/app%0D%0A",
+            "/app%0d%0aSet-Cookie:x=1",
+            "/app%00",
+            "/app%09",
+            "/app%zz",
+            "/app%4",
+            "/session",
+            "/session?x=1",
+            "/session/login",
+            "/auth",
+            "/auth/v1/",
+            "/%73ession/login",
+            "/./session/login",
+            "/app/../auth",
+            long.as_str(),
+        ];
+        for path in refused {
+            assert!(same_origin_path(path).is_err(), "{path:?} must be refused");
+        }
+    }
+
+    /// The edges of the prefix rule: a sibling of a chassis prefix is a page.
+    #[test]
+    fn only_the_prefixes_themselves_are_refused() {
+        for path in ["/sessions", "/authors/", "/app/session", "/app?next=/auth"] {
+            assert_eq!(same_origin_path(path), Ok(()), "{path:?}");
+        }
+        for path in ["/auth?x=1", "/session#y", "/%61uth/", "/app/%2e%2e/auth"] {
+            assert!(same_origin_path(path).is_err(), "{path:?}");
+        }
+    }
+
+    /// Non-ASCII is outside the reference grammar, and a second `#` too.
+    #[test]
+    fn the_raw_form_must_be_a_relative_reference() {
+        for path in [
+            "/caf\u{e9}",
+            "/app#a#b",
+            "/app[1]",
+            "/app\u{a0}x",
+            "/app%C2%A0x",
+        ] {
+            assert!(same_origin_path(path).is_err(), "{path:?}");
+        }
+    }
+
+    /// Spec 057 B-3: one `return_to`, judged; two, or a refused one, is none.
+    #[test]
+    fn a_login_start_carries_at_most_one_judged_return_to() {
+        assert_eq!(
+            requested_return_to(Some("return_to=%2Fapp%2Fnotes%3Fid%3D7")),
+            Some("/app/notes?id=7".to_owned())
+        );
+        assert_eq!(
+            requested_return_to(Some("return_to=/app/notes?id=7")),
+            Some("/app/notes?id=7".to_owned())
+        );
+        assert_eq!(
+            requested_return_to(Some("return_to=%2Fapp%2F%25250D%25250A")),
+            Some("/app/%250D%250A".to_owned()),
+            "the escape is decoded once by the query and once by the judge, never again"
+        );
+        assert_eq!(requested_return_to(Some("return_to=//evil.example")), None);
+        assert_eq!(requested_return_to(Some("return_to=/a&return_to=/b")), None);
+        assert_eq!(requested_return_to(Some("other=/a")), None);
+        assert_eq!(requested_return_to(None), None);
+    }
+
+    /// Spec 057 FR-003, B-6: a cookie sealed before the field existed opens.
+    #[test]
+    fn a_login_state_sealed_without_a_return_to_opens() {
+        let key = crate::envelope::SessionKey::from_bytes(&[5u8; 32]).expect("a key");
+        let old = serde_json::json!({
+            "state": "s",
+            "nonce": "n",
+            "verifier": "v",
+            "issued": 7,
+        });
+        let sealed = seal(&old, &key).expect("it seals");
+        let opened: LoginState = open(&sealed, &key).expect("it opens");
+        assert_eq!(opened.return_to, None);
+        assert_eq!(opened.state, "s");
     }
 
     #[test]
