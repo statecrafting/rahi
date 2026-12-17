@@ -1,0 +1,174 @@
+---
+id: "060-idp-registration-token-verb"
+title: "Print the derived dynamic client registration token: a read-only operator verb, `rahi idp registration-token`, so an operator can hand a client the token 052 D-6 derives from the key set"
+status: draft
+kind: feature
+domain: ops
+created: "2026-12-17"
+authors: ["Bartek Kus"]
+implementation: pending
+risk: high
+wave: 3
+depends_on:
+  - "030-operational-verbs"
+  - "031-single-container-packaging"
+  - "052-self-registered-client-tokens"
+summary: >
+  Under `RAHI_IDP_REGISTRATION=token`, the default, rauthy's dynamic client
+  registration endpoint requires a registration token, and spec 052 D-6
+  derives that token from the key set (HMAC-SHA-256 over a fixed label,
+  keyed with the rauthy API key's secret) instead of storing it. Nothing
+  prints it, so an operator who wants to let a client register itself has no
+  supported way to read the value. This spec adds one read-only operator
+  verb, `rahi idp registration-token`, that derives the token from the key
+  set and writes it to stdout, refuses under `open` and `off` where no token
+  exists, and never writes it to a log or the ledger. The owner ruled for
+  the verb on 2026-12-17 with those conditions; that ruling is on 052's
+  proposal and is not this spec's ratification, which stays a human flip.
+establishes:
+  - "crates/rahi-cli/tests/registration_token.rs"
+references:
+  - { unit: { kind: file, path: "crates/rahi-cli/src/verbs.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-cli/src/lib.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-ops/src/lib.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-ops/src/rauthy_env.rs" }, role: context }
+  - { unit: { kind: file, path: "crates/rahi-ops/src/first_boot.rs" }, role: context }
+  - { unit: { kind: file, path: "specs/030-operational-verbs/spec.md" }, role: context }
+---
+
+# 060: Print the derived dynamic client registration token
+
+## 1. Purpose
+
+Spec 025 B-7 makes `token` the default dynamic registration setting, and
+spec 052 B-1 passes it to rauthy with "the registration token from the key
+set". The key set holds no such token, so 052 D-6 derives it:
+HMAC-SHA-256 over the label `rahi dynamic client registration token v1`,
+keyed with the rauthy API key's secret from `keys/rauthy.json`, as unpadded
+URL-safe base64 (`RauthySecrets::registration_token`). Every replica, a
+restored volume, and a key set mounted read-only derive the same value with
+nothing written.
+
+What 052 D-6 left open is the operator's side: a client registering through
+`POST /auth/v1/clients_dyn` must present that token, and no verb prints it.
+An operator would have to recompute an HMAC by hand from a key file. 052's
+Status note proposed a verb; the owner ruled for it on 2026-12-17 (D-1). This
+spec is that verb and nothing more.
+
+## 2. Territory
+
+- `crates/rahi-cli/src/verbs.rs` and `crates/rahi-cli/src/lib.rs` (030's):
+  the verb joins the parsing table, `VERBS`, and the usage text, and its
+  dispatch.
+- `crates/rahi-ops/src/lib.rs` (030's) and `crates/rahi-ops/src/rauthy_env.rs`
+  (031's): the operation that opens the key set, derives the token through
+  `RauthySecrets::registration_token`, and judges the setting. No new
+  derivation: the function 052 D-6 added is the only one.
+- `crates/rahi-cli/tests/registration_token.rs` (new): the verb's tests.
+- `specs/030-operational-verbs/spec.md`: B-1's argv list gains
+  `` `idp registration-token` (060) ``, in the approving change, as 042's
+  approval added `` `ledger reindex <archive>` (042) `` (D-2).
+
+While this spec is `draft` the existing units are `references` edges (as
+050 D-2 and 052 D-2). The approving change turns them into `extends` edges:
+`additive` on 030's `verbs.rs`, `lib.rs` (rahi-cli), `lib.rs` (rahi-ops),
+and `cli.rs` if its expectation needs the new verb, and on 031's
+`rauthy_env.rs` only if a helper must be exposed there.
+
+## 3. Behavior
+
+The four conditions of the owner's ruling (D-1) are B-1 to B-4, verbatim in
+substance.
+
+- **B-1 (read-only, like `rahi idp blocks`).** `rahi idp registration-token`
+  MUST read the key set and the cell's configuration and change nothing: no
+  file is written, no key is minted, rauthy is not called, the store is not
+  opened, and nothing is ledgered. It MUST work against a stopped cell and
+  against a key set mounted read-only (032 B-2).
+- **B-2 (refuses under `open` and `off`).** When `RAHI_IDP_REGISTRATION`
+  resolves to `open` or `off`, rauthy holds no registration token, and the
+  verb MUST refuse with a nonzero exit, print no token, and say on stderr
+  which setting is in force and that no token exists under it. A setting
+  that does not parse is refused the way `preflight`'s `registration` check
+  refuses it (052 D-9). Under `token` it prints the token.
+- **B-3 (stdout only, never logs or the ledger).** The token MUST be written
+  to stdout and nowhere else: one line, the token and a newline, so
+  `$(rahi idp registration-token)` captures exactly the value. It MUST NOT
+  reach a log line, a tracing span or field, stderr, a metric, the ledger,
+  or an error message, on success or on any failure.
+- **B-4 (documented lifetime).** The verb's usage text and doc comment MUST
+  say that the token is valid until the rauthy API key rotates: it is a
+  function of that key's secret, so a rotation changes the token, and a
+  client must then be given the new one. A token printed before a restore
+  is valid after it exactly when the restored key set is the same.
+- **B-5 (one derivation).** The value MUST be the one the supervisor gives
+  rauthy as `DYN_CLIENT_REG_TOKEN` for the same key set (052 D-6, D-8): the
+  verb calls the same function and has no copy of the label or the
+  algorithm.
+
+## 4. Functional requirements
+
+- **FR-001.** A test asserts that for a fixture key set under `token`, the
+  verb's stdout equals `RauthySecrets::registration_token` for that key set
+  followed by one newline, its stderr does not contain the token, and its
+  exit code is `0`.
+- **FR-002.** A test asserts that under `open` and under `off` the verb
+  exits nonzero, writes nothing to stdout, names the setting on stderr, and
+  that a setting that does not parse is refused.
+- **FR-003.** A test asserts B-1: the verb runs against a key set directory
+  whose files are read-only and leaves every file under the data directory
+  byte-identical, with no rauthy listening.
+- **FR-004.** A test asserts B-3 with tracing at its most verbose
+  (`RUST_LOG=trace`): the token appears on stdout only.
+- **FR-005.** The verb joins 030 B-1's verb set through the parsing table,
+  so 030 AC-2's derivation covers it with no edit to that test's
+  expectation once B-1 carries the annotated entry (D-2).
+
+## 5. Acceptance criteria
+
+- **AC-1.** `cargo test -p rahi-cli --locked --test registration_token`
+  passes, covering FR-001 to FR-004.
+- **AC-2.** `cargo test -p rahi-cli --locked --test cli` passes with the
+  verb in `VERBS` and in `--help`, and its usage text states B-4.
+
+## 6. Out of scope
+
+Rotating the token apart from the rauthy API key, which would need a stored
+token and reopens what 052 D-6 rejected. Printing any other secret of the
+key set. A verb that registers a client on the operator's behalf. The
+`rahi idp blocks` verbs, which are 058's; whichever of 058 and this spec is
+built first introduces the `idp` verb group and the other joins it.
+
+## 7. Resolved decisions
+
+- **D-1 (2026-12-17; the owner's ruling).** 052 D-6 left the operator with no
+  supported way to read the derived token, and its Status note (2026-12-14)
+  proposed `rahi idp registration-token`, refusing under `open` and `off`,
+  read-only like 058's `rahi idp blocks`. On 2026-12-17 the owner ruled for
+  the proposal, with four conditions, which are B-1 to B-4: read-only, like
+  `rahi idp blocks`; refuses under `open` and `off`, where no token exists;
+  prints to stdout only, never to logs or the ledger; and says in its
+  documentation that the token is valid until the rauthy API key rotates.
+  The reason, as 052 D-6 and D-17 frame it: under the default `token`
+  setting a self-registered client cannot register at all unless the
+  operator can hand it the token, and the derivation that keeps the key set
+  read-only and replica-consistent must not cost the operator a hand-rolled
+  HMAC. The ruling decides that the verb is wanted and on what terms; it
+  does not ratify this spec, which is `draft` until the owner flips it.
+- **D-2 (2026-12-17; a new spec, not an edit of 030).** The verb set is
+  030's, and 030 is `complete`. Adding the verb by editing 030's text would
+  leave a complete spec with unimplemented behavior until this build lands.
+  As 042 and 047 did, a later spec adds the verb: 030 B-1's argv list
+  carries an annotated entry, `` `idp registration-token` (060) ``, added in
+  the change that approves this spec, and 030 AC-2's test resolves the
+  annotation against this spec's `implementation` field, so the required
+  verb set grows when this spec flips to `in-progress` and not before.
+  Rejected: amending 030 directly; carrying the verb inside 052, whose
+  territory names no verb (052 D-6).
+
+## Verification
+
+```verify:cli
+cargo test -p rahi-cli --locked --test registration_token
+cargo test -p rahi-cli --locked --test cli
+```

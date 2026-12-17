@@ -1672,7 +1672,7 @@ dependencies = [
 
 [[package]]
 name = "hello-cell"
-version = "0.10.2"
+version = "0.11.0"
 dependencies = [
  "axum",
  "rahi-cli",
@@ -3201,7 +3201,7 @@ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
 name = "rahi-cli"
-version = "0.10.2"
+version = "0.11.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3221,7 +3221,7 @@ dependencies = [
 
 [[package]]
 name = "rahi-edge"
-version = "0.10.2"
+version = "0.11.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3247,7 +3247,7 @@ dependencies = [
 
 [[package]]
 name = "rahi-harness"
-version = "0.10.2"
+version = "0.11.0"
 dependencies = [
  "reqwest",
  "ring",
@@ -3260,7 +3260,7 @@ dependencies = [
 
 [[package]]
 name = "rahi-idp"
-version = "0.10.2"
+version = "0.11.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -3281,7 +3281,7 @@ dependencies = [
 
 [[package]]
 name = "rahi-kernel"
-version = "0.10.2"
+version = "0.11.0"
 dependencies = [
  "action-gate-core",
  "action-gate-types",
@@ -3302,7 +3302,7 @@ dependencies = [
 
 [[package]]
 name = "rahi-ledger"
-version = "0.10.2"
+version = "0.11.0"
 dependencies = [
  "async-trait",
  "attest-ledger-core",
@@ -3324,7 +3324,7 @@ dependencies = [
 
 [[package]]
 name = "rahi-ops"
-version = "0.10.2"
+version = "0.11.0"
 dependencies = [
  "age",
  "axum",
@@ -3350,7 +3350,7 @@ dependencies = [
 
 [[package]]
 name = "rahi-store"
-version = "0.10.2"
+version = "0.11.0"
 dependencies = [
  "attest-ledger-core",
  "futures-core",
@@ -3365,7 +3365,7 @@ dependencies = [
 
 [[package]]
 name = "rahi-types"
-version = "0.10.2"
+version = "0.11.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3467,9 +3467,9 @@ dependencies = [
 
 [[package]]
 name = "rcgen"
-version = "0.14.10"
+version = "0.14.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8774e05a7d0de114588e6a28fe7e71694b82614ed569d86d8b389dfbc98b8ad8"
+checksum = "583c44c2a24fa99b42f798a62fb22a13ec819d1d381d58a424453ebfda8e724e"
 dependencies = [
  "pem",
  "ring",
@@ -4419,9 +4419,9 @@ dependencies = [
 
 [[package]]
 name = "tokio-rustls"
-version = "0.26.5"
+version = "0.26.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0c85f2c3ef0b1cd58b36682f4b17aaa995f0e5db534d85692b4903abce21f67"
+checksum = "c9cc2678c2cdd569ef8215e2afd7954ada2ae20b4fdd2c5fe6139a3b02d105db"
 dependencies = [
  "rustls",
  "tokio",
