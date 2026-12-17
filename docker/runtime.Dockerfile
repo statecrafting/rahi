@@ -18,15 +18,15 @@
 # pinned rauthy differs between them.
 
 # Rauthy, pinned by the digest of its multi-architecture index (spec 053
-# B-2, D-15): upstream `ghcr.io/sebadob/rauthy` 0.38.2, built on hiqlite
+# B-2, D-15, D-30): upstream `ghcr.io/sebadob/rauthy` 0.38.4, built on hiqlite
 # 0.17.0, the same hiqlite as the app store. The build refuses a binary
 # whose version or hash is not the one pinned here (FR-002). Bump the image,
 # the version and both hashes together, here and in the other Dockerfile;
 # image.yml refuses the two files disagreeing.
-ARG RAUTHY_IMAGE=ghcr.io/sebadob/rauthy:0.38.2@sha256:a26b74e0df2d2f0c831f4c2e206dfc60071fec73deeff1e66d8759569e87d62d
-ARG RAUTHY_VERSION="rauthy 0.38.2"
-ARG RAUTHY_SHA256_AMD64=ccf9282d3807e3bf2a080e9d70b96d6e2d433387f7a0e78e53dca462b20e706e
-ARG RAUTHY_SHA256_ARM64=3858803434fb643789c1a76e967d3862c74cc3280ea00e9feb926f8c82f9549e
+ARG RAUTHY_IMAGE=ghcr.io/sebadob/rauthy:0.38.4@sha256:59681c630b6665947a28561fd25267741c6163663eb5ec7acd048bb2846fe51c
+ARG RAUTHY_VERSION="rauthy 0.38.4"
+ARG RAUTHY_SHA256_AMD64=d1fd51f48ef580487218e180789f4381ce6d6a797135ebe3f8815d4dd7fbe724
+ARG RAUTHY_SHA256_ARM64=f8e774db1fefbb1cab7ceab09e3882de9571b1a9ee896699aae65463a9752df3
 
 FROM ${RAUTHY_IMAGE} AS rauthy
 

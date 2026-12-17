@@ -957,6 +957,40 @@ D-1 records the answers; D-10 set P-3 to (a); D-13 withdraws P-2 and P-3.
   window. No product code changes and no bound is loosened beyond the
   measurement's own error.
 
+- **D-30 (2026-12-17, maintenance; owner direction in 052 D-3 and D-12;
+  the Rauthy pin moves to 0.38.4).** Spec 052 D-3 (b), decided by the
+  owner, adopts a dynamic client's default token algorithm only from an
+  upstream Rauthy release, and D-12 sets the wait. sebadob/rauthy#2094 was
+  closed as completed by pull request #2097, and `v0.38.4` (released
+  2026-12-15) carries it as `dynamic_clients.default_token_alg`
+  (`DYN_CLIENT_DEFAULT_TOKEN_ALG`, `config.toml` at the tag). Both
+  Dockerfiles, `deploy/n3-split/rauthy.yaml` and the binding test now carry
+  `ghcr.io/sebadob/rauthy:0.38.4@sha256:59681c630b6665947a28561fd25267741c6163663eb5ec7acd048bb2846fe51c`
+  (the multi-architecture index digest, read 2026-12-17 with
+  `docker buildx imagetools inspect`), `RAUTHY_VERSION` is `rauthy 0.38.4`
+  (what the binary prints), and the per-platform hashes are those of
+  `/app/rauthy` in that index (amd64
+  `d1fd51f48ef580487218e180789f4381ce6d6a797135ebe3f8815d4dd7fbe724`,
+  arm64
+  `f8e774db1fefbb1cab7ceab09e3882de9571b1a9ee896699aae65463a9752df3`),
+  measured the way the 0.38.2 amd64 hash was re-measured to check the
+  method. B-2's text is left as written: it records the reference this
+  spec built on, and its rule (one identical reference in every site,
+  pinned by index digest, the version and per-platform hash asserted at
+  build) holds for the new one. Rauthy's hiqlite stays `0.17.0` from
+  `v0.38.2` to `v0.38.4`, so B-11's store crossing is not reached: a 0.38.2
+  volume opens on 0.38.4. The 0.38.3 and 0.38.4 changelog entries were read
+  at the tag against rahi's surfaces: access tokens gain `auth_time` and
+  `amr` (extra claims the bearer validator ignores), `atproto.auto_link` is
+  removed (rahi sets no atproto option), `idp_hint` and RFC 8252
+  private-use redirect URIs widen nothing rahi configures, and the UNIX
+  socket default is unchanged. Setting the new value for dynamic clients is
+  052's change, not this one; this pin alone changes no rendered
+  environment. `live.yml` reads the pin from `docker/Dockerfile`, so the
+  live suite runs against 0.38.4 on this change. Rejected: carrying the
+  move inside 052's build, whose section 2 names the image move as its own
+  adoption and its own pull request.
+
 ## Verification
 
 These commands are the acceptance gate. AC-4 is the live workflow
