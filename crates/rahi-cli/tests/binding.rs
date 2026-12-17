@@ -18,7 +18,7 @@ use rahi_store::{EncKey, EncKeys, StoreSecrets};
 use serde_json::Value;
 
 /// The packaged Rauthy image, as spec 040 B-5 fixes it.
-const RAUTHY_IMAGE: &str = "ghcr.io/sebadob/rauthy:0.38.2@sha256:a26b74e0df2d2f0c831f4c2e206dfc60071fec73deeff1e66d8759569e87d62d";
+const RAUTHY_IMAGE: &str = "ghcr.io/sebadob/rauthy:0.38.4@sha256:59681c630b6665947a28561fd25267741c6163663eb5ec7acd048bb2846fe51c";
 /// A digest-pinned artifact image a deployer might declare.
 const ARTIFACT: &str = "ghcr.io/statecrafting/rahi@sha256:0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9";
 
