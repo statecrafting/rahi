@@ -872,6 +872,27 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   `rahi-hello-cell`, `gh attestation verify` passes for the index's
   provenance and for a CycloneDX SBOM on each of its two platform digests.
 
+- **D-36 (2026-12-17, release coordination under B-1 and B-2; 0.11.0
+  opens).** The owner's instruction of 2026-12-17, to proceed on the
+  recommended picks of that day's session handoff, covers this release
+  (its pick R-5): consumer aicortex waits on a crates.io release carrying
+  038's native client scope fix (#250) and spec 059. This pull request opens
+  the cycle on a quiet `main`: all nine chassis versions, their internal
+  requirements, and `hello-cell`, which inherits the workspace version,
+  move to 0.11.0 in `Cargo.toml` and `Cargo.lock`, and nothing else
+  changes. 0.11.0 is a minor bump under B-1 because the consumer contract
+  grows: spec 057 adds `Cell::landing` to the `Cell` trait (with a default)
+  and an optional `return_to` on `GET /session/login`, and lands a
+  completed sign-in on `<origin>/` rather than `<origin>` (057 D-7); spec
+  059 adds the governed `net.connect` capability; spec 052's dynamic client
+  settings reach Rauthy, so under the default `token` setting Rauthy now
+  serves its registration endpoint (052 D-8); and the image runs upstream
+  Rauthy 0.38.4 (053 D-30). Spec 052's B-3 is not in this release. The
+  CHANGELOG, README, consumer contract and both overlays' `newTag` follow in
+  one release-notes pull request, and the tag names that pull request's
+  squash merge after exact-merge CI (D-18). No GitHub Release object is
+  created.
+
 ## Verification
 
 ```verify:cli
