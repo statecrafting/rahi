@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use rahi_types::{Error, Result};
 
 /// The verbs, in the order `--help` lists them.
-pub const VERBS: [&str; 11] = [
+pub const VERBS: [&str; 12] = [
     "serve",
     "preflight",
     "migrate",
@@ -18,6 +18,7 @@ pub const VERBS: [&str; 11] = [
     "supervise",
     "first-boot",
     "upgrade-cache",
+    "idp registration-token",
 ];
 
 /// What argv asked for.
@@ -97,6 +98,13 @@ pub enum Verb {
         /// instead of writing the volume.
         export: bool,
     },
+    /// Spec 060: print the dynamic client registration token to stdout.
+    ///
+    /// Read-only (B-1) and refused under `open` and `off` (B-2). The token
+    /// is valid until the rauthy API key rotates, because it is derived from
+    /// that key's secret (052 D-6); after a rotation a client must be given
+    /// the new one (B-4).
+    IdpRegistrationToken,
 }
 
 /// The usage text.
@@ -150,6 +158,10 @@ pub fn usage() -> String {
         (
             "upgrade-cache --backup <archive> | --abort",
             "MUTATES: cross the hiqlite 0.15 cache boundary once (spec 043)",
+        ),
+        (
+            "idp registration-token",
+            "print the client registration token; valid until the rauthy API key rotates (spec 060)",
         ),
     ];
     for (verb, what) in lines {
@@ -235,6 +247,13 @@ where
                 "ledger needs a subverb: verify, export or reindex".to_owned(),
             )),
             _ => Err(unexpected("ledger", &rest)),
+        },
+        "idp" => match rest.as_slice() {
+            ["registration-token"] => Ok(Verb::IdpRegistrationToken),
+            [] => Err(Error::Validation(
+                "idp needs a subverb: registration-token".to_owned(),
+            )),
+            _ => Err(unexpected("idp", &rest)),
         },
         other => Err(Error::Validation(format!("unknown verb {other:?}"))),
     }

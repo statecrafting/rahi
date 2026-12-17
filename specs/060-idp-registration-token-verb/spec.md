@@ -6,7 +6,7 @@ kind: feature
 domain: ops
 created: "2026-12-17"
 authors: ["Bartek Kus"]
-implementation: pending
+implementation: complete
 risk: high
 wave: 3
 depends_on:
@@ -31,6 +31,8 @@ extends:
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/verbs.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/lib.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/lib.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/tests/cli.rs", nature: additive }
+  - { spec: "053-upstream-dependency-return", unit: "crates/rahi-cli/tests/patched_volume_refused.rs", nature: additive }
 references:
   - { unit: { kind: file, path: "crates/rahi-ops/src/rauthy_env.rs" }, role: context }
   - { unit: { kind: file, path: "crates/rahi-ops/src/first_boot.rs" }, role: context }
@@ -174,6 +176,37 @@ built first introduces the `idp` verb group and the other joins it.
   FR-005 needs no edit to its expectation. `rauthy_env.rs` stays a
   reference until a build shows a helper must be exposed there, and the build
   then declares the edge.
+- **D-4 (2026-12-17; the verb is not an entry point of 043 B-4a).** 043
+  FR-008's test in `cli.rs` runs every verb of `VERBS` against a volume
+  whose locks are held elsewhere and requires each to refuse at a lock. 043
+  B-4a's gate is for an entry point "that can open, attach to or reset the
+  app store, or spawn Rauthy", and B-1 forbids this verb all four, so it
+  takes no lock: taking one would make it refuse exactly while the cell
+  runs, which is when an operator needs the token. The verb is therefore
+  answered in `run_with` before the runtime is built, as `--version` is,
+  and never reaches the gate, the back channel or the store. FR-008's test
+  keeps its assertions for every other verb and, for this one, still
+  asserts that nothing on the volume was created, the record was not
+  touched and no Rauthy was spawned; that one-verb branch is the `additive`
+  edge on 030's `cli.rs`, which D-3 left to the build. Rejected: taking
+  `transition.lock` shared, which buys nothing for a process that reads one
+  key file, and a lock-free entry in B-4a's table, which is 043's text.
+- **D-5 (2026-12-19; the verb is not a store-opening verb of 053 B-10).**
+  053 FR-008's test in `patched_volume_refused.rs` runs every verb of
+  `VERBS` against a patched-era volume and requires each to exit `2` with
+  B-10's message. B-10 binds "every store-opening verb", and its refusal
+  runs inside 043's gate after the locks (053 D-17). B-1 forbids this verb
+  to open a store or start Rauthy, and D-4 keeps it out of that gate, so it
+  has no refusal to give: on such a volume it prints the token when
+  `keys/rauthy.json` is there and fails on the missing key file when it is
+  not. The token it prints is the one that key set derives, which is true
+  whatever release wrote the stores. FR-008's test keeps every assertion
+  for every other verb and, for this one, still asserts that no Rauthy was
+  started and that the volume is exactly as found; that one-verb branch is
+  an `additive` edge on 053's `patched_volume_refused.rs`. Rejected:
+  inspecting the volume for B-10's evidence outside the gate, which reads
+  the volume before 043's locks (the alternative 053 D-17 rejected), and
+  entering the gate, which D-4 rejected.
 
 ## Verification
 

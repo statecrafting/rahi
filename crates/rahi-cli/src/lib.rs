@@ -87,6 +87,21 @@ pub fn run_with<C: Cell>(args: &[String], env: &dyn EnvReader) -> i32 {
                 }
             };
         }
+        // Spec 060 B-1, D-4: read-only, and not an entry point of spec 043
+        // B-4a, so it is answered here, before the runtime, the back channel
+        // and the gate. B-3: the token goes to stdout and nowhere else.
+        Verb::IdpRegistrationToken => {
+            return match rahi_ops::registration_token(env) {
+                Ok(token) => {
+                    println!("{token}");
+                    0
+                }
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    err.exit_code()
+                }
+            };
+        }
         _ => {}
     }
     let runtime = match tokio::runtime::Builder::new_multi_thread()
@@ -329,7 +344,8 @@ async fn verbs_030<C: Cell>(verb: Verb, env: &dyn EnvReader) -> Result<()> {
         | Verb::Version { .. }
         | Verb::Supervise
         | Verb::FirstBoot { .. }
-        | Verb::UpgradeCache { .. } => Ok(()),
+        | Verb::UpgradeCache { .. }
+        | Verb::IdpRegistrationToken => Ok(()),
         Verb::Serve => serve::serve::<C>(env).await,
         Verb::Preflight => {
             // Spec 048 B-7: preflight holds the node for a bounded set of

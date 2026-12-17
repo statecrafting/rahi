@@ -41,13 +41,29 @@
           "kind": "file",
           "path": "crates/rahi-ops/src/lib.rs"
         }
+      },
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/tests/cli.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "053-upstream-dependency-return",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/tests/patched_volume_refused.rs"
+        }
       }
     ],
     "extraFrontmatter": {
       "wave": 3
     },
     "id": "060-idp-registration-token-verb",
-    "implementation": "pending",
+    "implementation": "complete",
     "kind": "feature",
     "references": [
       {
@@ -74,14 +90,14 @@
     ],
     "risk": "high",
     "sectionDigests": {
-      "060-print-the-derived-dynamic-client-registration-token": "375b646ae08574911c35dd745849d7dacca59bba7cb2124cf537e217ad4a36a2",
+      "060-print-the-derived-dynamic-client-registration-token": "b226b8fdd8398ae4a4cdb85b180b0ec69a1be79f1fe7710596c53d54f0f0c5fb",
       "1-purpose": "6373e1e5ce692ac82de3abf1c518430f5a9aa5f34657c49c8abdc2266fdfd302",
       "2-territory": "33b544dd8cfe004965d61c6711d99bc743bddc7816ddd8aa542017ee3df6162e",
       "3-behavior": "1b512decd28f541f0140d7e7822309bdfc4dc3bc0ee5e1306f32e06b5c3fb895",
       "4-functional-requirements": "99ae3518b3df85d6cbf7ee7bcc332bb04942555828036f4a3762a23c0f2322d8",
       "5-acceptance-criteria": "acbc2235d59c12bdb1b2701c602a30751eab77af2c6fea3ad2ff0217025dda63",
       "6-out-of-scope": "d8e2b9427c0b9a9282200da12f205e81eea1077f2586cf80109cfb703830f07a",
-      "7-resolved-decisions": "b6824f733511d9180762e33d9ee721a1894bcb77c37704d73a4ae8f20ee20879",
+      "7-resolved-decisions": "71138282edd9f8c0aa4158e38d289abdaf4da605ff79c901c6c76bdef6aaa72d",
       "verification": "41d2888e0735e91067f1462266adb7c672df3093beb3bede9e261a2ed281378d"
     },
     "sectionHeadings": [
@@ -100,6 +116,6 @@
     "summary": "Under `RAHI_IDP_REGISTRATION=token`, the default, rauthy's dynamic client registration endpoint requires a registration token, and spec 052 D-6 derives that token from the key set (HMAC-SHA-256 over a fixed label, keyed with the rauthy API key's secret) instead of storing it. Nothing prints it, so an operator who wants to let a client register itself has no supported way to read the value. This spec adds one read-only operator verb, `rahi idp registration-token`, that derives the token from the key set and writes it to stdout, refuses under `open` and `off` where no token exists, and never writes it to a log or the ledger. The owner ruled for the verb on 2026-12-17 with those conditions, and approved this spec the same day (D-3).\n",
     "title": "Print the derived dynamic client registration token: a read-only operator verb, `rahi idp registration-token`, so an operator can hand a client the token 052 D-6 derives from the key set"
   },
-  "shardHash": "b6bbc28c805374324afa718a8f4639896e2f959880cdae8634047733c09abc5f",
+  "shardHash": "2cf5b5a5ec8d628ec1ef9b636f76d8f98ca13951fe2e024c7512ff50ca658095",
   "specVersion": "1.11.0"
 }
