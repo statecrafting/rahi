@@ -1186,9 +1186,10 @@ mod tests {
     }
 
     /// FR-002, "read from the pinned version": the image the packaged build
-    /// declares, by its tag.
+    /// declares, by its tag, is held to the release that carries both the
+    /// allow-list (0.37.0) and the default token algorithm (0.38.4, D-19).
     #[test]
-    fn the_pinned_image_is_held_to_the_allow_list_release() {
+    fn the_pinned_image_is_held_to_the_default_token_alg_release() {
         for new_enough in [
             "ghcr.io/sebadob/rauthy:0.38.4@sha256:59681c630b6665947a28561fd25267741c6163663eb5ec7acd048bb2846fe51c",
             "ghcr.io/sebadob/rauthy:0.38.4",
