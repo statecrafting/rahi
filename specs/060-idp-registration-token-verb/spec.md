@@ -22,8 +22,9 @@ summary: >
   supported way to read the value. This spec adds one read-only operator
   verb, `rahi idp registration-token`, that derives the token from the key
   set and writes it to stdout, refuses under `open` and `off` where no token
-  exists, and never writes it to a log or the ledger. The owner approved the
-  verb on 2026-12-17 with those conditions.
+  exists, and never writes it to a log or the ledger. The owner ruled for
+  the verb on 2026-12-17 with those conditions; that ruling is on 052's
+  proposal and is not this spec's ratification, which stays a human flip.
 establishes:
   - "crates/rahi-cli/tests/registration_token.rs"
 references:
@@ -51,7 +52,7 @@ nothing written.
 What 052 D-6 left open is the operator's side: a client registering through
 `POST /auth/v1/clients_dyn` must present that token, and no verb prints it.
 An operator would have to recompute an HMAC by hand from a key file. 052's
-Status note proposed a verb; the owner approved it on 2026-12-17 (D-1). This
+Status note proposed a verb; the owner ruled for it on 2026-12-17 (D-1). This
 spec is that verb and nothing more.
 
 ## 2. Territory
@@ -143,8 +144,8 @@ built first introduces the `idp` verb group and the other joins it.
 - **D-1 (2026-12-17; the owner's ruling).** 052 D-6 left the operator with no
   supported way to read the derived token, and its Status note (2026-12-14)
   proposed `rahi idp registration-token`, refusing under `open` and `off`,
-  read-only like 058's `rahi idp blocks`. On 2026-12-17 the owner approved
-  the verb, with four conditions, which are B-1 to B-4: read-only, like
+  read-only like 058's `rahi idp blocks`. On 2026-12-17 the owner ruled for
+  the proposal, with four conditions, which are B-1 to B-4: read-only, like
   `rahi idp blocks`; refuses under `open` and `off`, where no token exists;
   prints to stdout only, never to logs or the ledger; and says in its
   documentation that the token is valid until the rauthy API key rotates.
@@ -152,7 +153,8 @@ built first introduces the `idp` verb group and the other joins it.
   setting a self-registered client cannot register at all unless the
   operator can hand it the token, and the derivation that keeps the key set
   read-only and replica-consistent must not cost the operator a hand-rolled
-  HMAC.
+  HMAC. The ruling decides that the verb is wanted and on what terms; it
+  does not ratify this spec, which is `draft` until the owner flips it.
 - **D-2 (2026-12-17; a new spec, not an edit of 030).** The verb set is
   030's, and 030 is `complete`. Adding the verb by editing 030's text would
   leave a complete spec with unimplemented behavior until this build lands.

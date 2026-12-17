@@ -69,14 +69,14 @@
     ],
     "risk": "high",
     "sectionDigests": {
-      "060-print-the-derived-dynamic-client-registration-token": "ba6aeceb4003d428f84b935d447e158649ff9e05601d9dcc8c592e3e5baa77bb",
-      "1-purpose": "4563fdb77808970ed03027393bc293d303e6043d1890956c651d39ea3e185a3f",
+      "060-print-the-derived-dynamic-client-registration-token": "f91f1b09a593c68d11477962def692d40e4a78783496ff4e9bd01e0cb097f8ae",
+      "1-purpose": "6373e1e5ce692ac82de3abf1c518430f5a9aa5f34657c49c8abdc2266fdfd302",
       "2-territory": "e76f1b208419a18fb9f0e4518062123a812ca3e1fe4e11d05dd89c38311a5959",
       "3-behavior": "1b512decd28f541f0140d7e7822309bdfc4dc3bc0ee5e1306f32e06b5c3fb895",
       "4-functional-requirements": "99ae3518b3df85d6cbf7ee7bcc332bb04942555828036f4a3762a23c0f2322d8",
       "5-acceptance-criteria": "acbc2235d59c12bdb1b2701c602a30751eab77af2c6fea3ad2ff0217025dda63",
       "6-out-of-scope": "d8e2b9427c0b9a9282200da12f205e81eea1077f2586cf80109cfb703830f07a",
-      "7-resolved-decisions": "8633e9c296425bf5149e1b10e3412a73285ff1a57d6b5aad0cf264ca1f03f9fc",
+      "7-resolved-decisions": "0ad923518ae6d4c3305025697a3b17763b3b64bdd89f9f8f1d7baf3989361561",
       "verification": "41d2888e0735e91067f1462266adb7c672df3093beb3bede9e261a2ed281378d"
     },
     "sectionHeadings": [
@@ -92,9 +92,9 @@
     ],
     "specPath": "specs/060-idp-registration-token-verb/spec.md",
     "status": "draft",
-    "summary": "Under `RAHI_IDP_REGISTRATION=token`, the default, rauthy's dynamic client registration endpoint requires a registration token, and spec 052 D-6 derives that token from the key set (HMAC-SHA-256 over a fixed label, keyed with the rauthy API key's secret) instead of storing it. Nothing prints it, so an operator who wants to let a client register itself has no supported way to read the value. This spec adds one read-only operator verb, `rahi idp registration-token`, that derives the token from the key set and writes it to stdout, refuses under `open` and `off` where no token exists, and never writes it to a log or the ledger. The owner approved the verb on 2026-12-17 with those conditions.\n",
+    "summary": "Under `RAHI_IDP_REGISTRATION=token`, the default, rauthy's dynamic client registration endpoint requires a registration token, and spec 052 D-6 derives that token from the key set (HMAC-SHA-256 over a fixed label, keyed with the rauthy API key's secret) instead of storing it. Nothing prints it, so an operator who wants to let a client register itself has no supported way to read the value. This spec adds one read-only operator verb, `rahi idp registration-token`, that derives the token from the key set and writes it to stdout, refuses under `open` and `off` where no token exists, and never writes it to a log or the ledger. The owner ruled for the verb on 2026-12-17 with those conditions; that ruling is on 052's proposal and is not this spec's ratification, which stays a human flip.\n",
     "title": "Print the derived dynamic client registration token: a read-only operator verb, `rahi idp registration-token`, so an operator can hand a client the token 052 D-6 derives from the key set"
   },
-  "shardHash": "bf841ebf088b91521d5b589824e1122f6045e69d5d3fe3433dc44db9ef61af75",
+  "shardHash": "dd1c03445d4d25339a49cc76c4271468c2c5fa09408980e3ae7c6b6c2ecb0079",
   "specVersion": "1.11.0"
 }
