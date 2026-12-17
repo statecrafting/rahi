@@ -540,8 +540,8 @@ is 051.
   of its own, as D-7 says; this ruling does not create one.
 
 - **D-18 (2026-12-17, build session; B-3 lands by D-3 (b)).** The upstream
-  D-12 waited for shipped it: sebadob/rauthy#2094 was closed as completed by
-  pull request #2097, and `v0.38.4` (released 2026-12-15) reads
+  setting D-12 waited for has shipped: sebadob/rauthy#2094 was closed as
+  completed by pull request #2097, and `v0.38.4` (released 2026-12-15) reads
   `dynamic_clients.default_token_alg`, overwritten by
   `DYN_CLIENT_DEFAULT_TOKEN_ALG`, "the algorithm the access and id tokens of
   a dynamic client are signed with, when its registration requests none"
