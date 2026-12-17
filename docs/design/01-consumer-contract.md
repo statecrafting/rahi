@@ -96,10 +96,11 @@ It is a minor bump under 039 B-1 because the contract grows:
   that names `1.0.0` is unchanged and hashes as before.
 - **Rauthy's registration endpoint:** `RAHI_IDP_REGISTRATION` now reaches
   Rauthy, so under the default `token` it serves `/auth/v1/clients_dyn`,
-  gated by a token derived from the key set (052 D-6, D-8). A
-  self-registered client is admitted only if it asks for `RS256`; the
-  default algorithm for one that asks for none is 052 B-3, not in this
-  release.
+  gated by a token derived from the key set (052 D-6, D-8). A client
+  registers whatever algorithm it asks for, but the resource server admits
+  its token only if it is signed `RS256`: a client that asks for none is
+  signed `EdDSA` and its token is refused. Setting Rauthy's default to
+  `RS256` is 052 B-3, not in this release.
 - **Native client scopes** may contain `.` and uppercase letters (038
   D-15).
 - **Upstream Rauthy 0.38.4** (053 D-30) in place of 0.38.2.

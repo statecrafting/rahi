@@ -66,22 +66,29 @@ and Rauthy's hiqlite stays 0.17.0), and a manifest that names
   1.54.2, rustls-platform-verifier 0.7.1, rcgen 0.14.12, tokio-rustls
   0.26.6 in the lock file.
 
-To verify, as for 0.10.2:
+To verify, as for 0.10.2, every crate and each of the three images
+(039 D-37's condition):
 
 ```sh
-curl -s https://crates.io/api/v1/crates/rahi-cli/0.11.0 | jq .version.trustpub_data
-gh attestation verify oci://ghcr.io/statecrafting/rahi:0.11.0 \
-  --repo statecrafting/rahi \
-  --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
-  --source-ref refs/tags/v0.11.0
-docker buildx imagetools inspect ghcr.io/statecrafting/rahi:0.11.0 --raw \
-  | jq -r '.manifests[] | select(.platform.os == "linux") | .digest' \
-  | while read -r digest; do
-      gh attestation verify "oci://ghcr.io/statecrafting/rahi@${digest}" \
-        --repo statecrafting/rahi --predicate-type https://cyclonedx.org/bom \
-        --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
-        --source-ref refs/tags/v0.11.0
-    done
+for crate in rahi-types rahi-store rahi-ledger rahi-kernel rahi-idp \
+             rahi-edge rahi-ops rahi-cli rahi-harness; do
+  curl -s "https://crates.io/api/v1/crates/${crate}/0.11.0" | jq .version.trustpub_data
+done
+for image in rahi rahi-runtime rahi-hello-cell; do
+  ref="ghcr.io/statecrafting/${image}"
+  gh attestation verify "oci://${ref}:0.11.0" \
+    --repo statecrafting/rahi \
+    --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
+    --source-ref refs/tags/v0.11.0
+  docker buildx imagetools inspect "${ref}:0.11.0" --raw \
+    | jq -r '.manifests[] | select(.platform.os == "linux") | .digest' \
+    | while read -r digest; do
+        gh attestation verify "oci://${ref}@${digest}" \
+          --repo statecrafting/rahi --predicate-type https://cyclonedx.org/bom \
+          --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
+          --source-ref refs/tags/v0.11.0
+      done
+done
 ```
 
 ## 0.10.2, release candidate 2026-12-10
