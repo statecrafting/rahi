@@ -626,8 +626,10 @@ is 051.
   is advertised. B-1 to B-5 and FR-001 to FR-005 are built. Locally:
   `cargo test -p rahi-ops --locked` and `cargo test -p rahi-idp --locked`
   pass, the live half of `self_registered.rs` skipped (no `0.38.4` binary
-  on this host); the authoritative live leg (AC-1) is `live.yml` on the
-  pull request, against the pinned `0.38.4`. What remains: AC-3, a real MCP
+  on this host). AC-1's live leg passed in `live.yml` on the pull request
+  against the pinned `ghcr.io/sebadob/rauthy:0.38.4` (run 50043537102,
+  commit `4030199`, under `RAHI_REQUIRE_RAUTHY=1`, so the test could not
+  skip): a standards-only client's `RS256` token was admitted. What remains: AC-3, a real MCP
   client's run against a released cell (aicortex 021 AC-2), after the
   release that carries this change. D-6's verb is the owner's approved
   proposal, to be authored as its own spec.
