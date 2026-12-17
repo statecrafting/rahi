@@ -893,6 +893,27 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   squash merge after exact-merge CI (D-18). No GitHub Release object is
   created.
 
+- **D-37 (2026-12-17, release coordination under B-1 and B-2; 0.11.0).**
+  Under the owner's instruction recorded in D-36, this is the
+  release-notes pull request. The versions moved to 0.11.0 when the cycle
+  opened (D-36) and do not move here. The `CHANGELOG.md` gains "0.11.0",
+  naming each change to the consumer contract: 057's `Cell::landing` and
+  `return_to` with the `<origin>/` default, 059's `net.connect` and
+  manifest schema `1.1.0`, 052's registration setting reaching Rauthy (so
+  the default `token` now serves the endpoint) without B-3, 038 D-15's
+  scope rule, and Rauthy 0.38.4 (053 D-30). The README status and its live
+  proof row follow, the consumer contract's section 2.0 becomes 0.11.0 with
+  0.10.2 demoted to 2.0-0.10.2 and section 3 naming the 0.38.4 pin, and
+  `deploy/k8s` and `deploy/n3-split` move to `newTag: 0.11.0`. The release
+  is not breaking for an operator: a 0.10.2 volume opens unchanged and a
+  `1.0.0` manifest hashes as before. 0.11.0 is not reported verified until
+  all nine crates carry `trustpub_data.repository` `statecrafting/rahi` at
+  0.11.0 and, for `rahi`, `rahi-runtime` and `rahi-hello-cell`,
+  `gh attestation verify` passes for the index's provenance and for a
+  CycloneDX SBOM on each platform digest (D-35's condition). The tag names
+  this pull request's squash merge after exact-merge CI (D-18). No GitHub
+  Release object is created.
+
 ## Verification
 
 ```verify:cli

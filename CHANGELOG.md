@@ -10,6 +10,87 @@ Every chassis crate carries one version, and a release is an annotated tag
 `vX.Y.Z` on a `main` commit whose `make ci` passed. Pre-1.0, a minor bump may
 change the consumer contract and a patch bump may not.
 
+## 0.11.0, release candidate 2026-12-17
+
+Every change since `v0.10.2`. All nine chassis crates move together. It is
+a minor bump under 039 B-1 because it adds to the consumer contract: the
+`Cell` trait, the `/session` surface, the manifest schema, and Rauthy's
+registration endpoint all change below. It is not breaking for an
+operator: a 0.10.2 volume opens on 0.11.0 unchanged (no new chassis table,
+and Rauthy's hiqlite stays 0.17.0), and a manifest that names
+`schema_version = "1.0.0"` hashes exactly as before, so no
+`migrate --adopt-manifest` is needed. A cell that calls only
+`rahi_cli::run` needs no code change.
+
+- **Post-sign-in landing (spec 057, #257).** `Cell::landing()` (default
+  `/`) names where a completed sign-in lands; `serve` refuses an off-origin
+  value before anything boots. `GET /session/login` takes an optional
+  `return_to`, judged as a same-origin path by
+  `rahi_idp::login::same_origin_path` and sealed in the login cookie; the
+  callback answers `303` to `<origin><return_to>`, else
+  `<origin><landing>`, never to a target from its own query. **The
+  default `Location` is now `<origin>/`, not `<origin>`** (057 D-7). A
+  login cookie sealed by 0.10.2 still completes.
+- **Governed TLS connections (spec 059, #251, #252).** A second egress
+  kind, `net.connect`: `Governed<Egress>::connect(actor, host, port,
+  protocol)` checks the grant, resolves once, refuses the whole connection
+  if any answer is in a refused range, dials the pinned address, and
+  verifies the name with the platform verifier. Refusals are ledgered as
+  `no-grant`, `address-refused` or `tls-verification`. **The manifest
+  schema moves to `1.1.0`**: a `net.connect` grant declares `port` and
+  `protocol` and names a DNS name, and a manifest using it must name
+  `schema_version = "1.1.0"` or later.
+- **Dynamic client registration reaches Rauthy (spec 052, #233, #238,
+  #245).** `RAHI_IDP_REGISTRATION` (default `token`) is now passed to
+  Rauthy at every supervised start, and to a standalone Rauthy's Secret by
+  `first-boot --export`. **Under the default, Rauthy now serves
+  `/auth/v1/clients_dyn`**, gated by a registration token derived from the
+  key set (052 D-6), where it answered `404` before. Rauthy's allow-list is
+  this cell's resource and nothing else, a self-registered client's scopes
+  are `openid` plus the manifest's native client scopes, and its token
+  lifetime is the cell's. `preflight` gains a `registration` check that
+  fails when the endpoint advertised and the endpoint served disagree. Not
+  in this release: a self-registered client that requests no algorithm is
+  still signed `EdDSA`, which the resource server refuses (052 B-3); a
+  client may ask for `RS256` in `token_endpoint_auth_signing_alg`.
+- **Native client scopes follow Rauthy's rule (038 D-15, #250).** A
+  native client's scope may contain `.` and uppercase letters
+  (`memory.read`), as Rauthy accepts; a comma is still refused.
+- **Upstream Rauthy 0.38.4 (053 D-30, #258)**, pinned by digest in both
+  Dockerfiles and the split overlay, in place of 0.38.2. It carries 0.38.3's
+  JSON deserialization DoS fix. Access tokens now also carry `auth_time`
+  and `amr`.
+- **hello-cell's page runs under the edge policy (034 D-12, #232).** Its
+  styles are a same-origin stylesheet; the edge policy is unchanged.
+- **Dependencies.** `action-gate-core` 0.3.1 (015 D-13, #224); tokio
+  1.54.2, rustls-platform-verifier 0.7.1, rcgen 0.14.12, tokio-rustls
+  0.26.6 in the lock file.
+
+To verify, as for 0.10.2, every crate and each of the three images
+(039 D-37's condition):
+
+```sh
+for crate in rahi-types rahi-store rahi-ledger rahi-kernel rahi-idp \
+             rahi-edge rahi-ops rahi-cli rahi-harness; do
+  curl -s "https://crates.io/api/v1/crates/${crate}/0.11.0" | jq .version.trustpub_data
+done
+for image in rahi rahi-runtime rahi-hello-cell; do
+  ref="ghcr.io/statecrafting/${image}"
+  gh attestation verify "oci://${ref}:0.11.0" \
+    --repo statecrafting/rahi \
+    --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
+    --source-ref refs/tags/v0.11.0
+  docker buildx imagetools inspect "${ref}:0.11.0" --raw \
+    | jq -r '.manifests[] | select(.platform.os == "linux") | .digest' \
+    | while read -r digest; do
+        gh attestation verify "oci://${ref}@${digest}" \
+          --repo statecrafting/rahi --predicate-type https://cyclonedx.org/bom \
+          --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
+          --source-ref refs/tags/v0.11.0
+      done
+done
+```
+
 ## 0.10.2, release candidate 2026-12-10
 
 Every change since `v0.10.1`. All nine chassis crates move together. It is
