@@ -114,7 +114,7 @@ fn assert_fails(report: &preflight::Report, saying: &str) {
 /// rauthy that answers was started without it.
 #[tokio::test]
 async fn advertised_registration_rauthy_does_not_serve_fails_preflight() {
-    let (addr, _stub) = rauthy("0.38.2", false).await;
+    let (addr, _stub) = rauthy("0.38.4", false).await;
     for setting in [None, Some("token"), Some("open")] {
         let report = run(setting, addr).await;
         assert_fails(&report, "is not serving it");
@@ -130,14 +130,39 @@ async fn registration_on_a_rauthy_without_allowed_resources_fails_preflight() {
     assert_fails(&report, "has no dynamic_clients.allowed_resources");
 }
 
+/// 052 D-19: registration enabled on a rauthy with the allow-list and
+/// without a dynamic client's default token algorithm, answering or pinned.
+#[tokio::test]
+async fn registration_on_a_rauthy_without_the_default_token_alg_fails_preflight() {
+    let (old, _old_stub) = rauthy("0.38.2", true).await;
+    let report = run(Some("open"), old).await;
+    assert_fails(
+        &report,
+        "rauthy 0.38.2 has no dynamic_clients.default_token_alg",
+    );
+
+    let (current, _current_stub) = rauthy("0.38.4", true).await;
+    let report = run_with_keys(
+        Some("token"),
+        current,
+        true,
+        &[(
+            "RAHI_RAUTHY_IMAGE",
+            "ghcr.io/sebadob/rauthy:0.38.2@sha256:00",
+        )],
+    )
+    .await;
+    assert_fails(&report, "has no dynamic_clients.default_token_alg");
+}
+
 #[tokio::test]
 async fn registration_served_as_advertised_by_a_current_rauthy_passes() {
-    let (addr, _stub) = rauthy("0.38.2", true).await;
+    let (addr, _stub) = rauthy("0.38.4", true).await;
     for setting in [None, Some("open")] {
         let report = run(setting, addr).await;
         match registration(&report) {
             Verdict::Pass(said) => {
-                assert!(said.contains("rauthy 0.38.2"), "{said}");
+                assert!(said.contains("rauthy 0.38.4"), "{said}");
                 assert!(said.contains(ORIGIN), "{said}");
             }
             other => panic!("registration should pass: {other:?}\n{report}"),
@@ -147,14 +172,14 @@ async fn registration_served_as_advertised_by_a_current_rauthy_passes() {
 
 #[tokio::test]
 async fn off_passes_only_while_rauthy_serves_no_registration() {
-    let (quiet, _quiet_stub) = rauthy("0.38.2", false).await;
+    let (quiet, _quiet_stub) = rauthy("0.38.4", false).await;
     let report = run(Some("off"), quiet).await;
     assert!(
         matches!(registration(&report), Verdict::Pass(_)),
         "{report}"
     );
 
-    let (serving, _serving_stub) = rauthy("0.38.2", true).await;
+    let (serving, _serving_stub) = rauthy("0.38.4", true).await;
     let report = run(Some("off"), serving).await;
     assert_fails(&report, "still serves dynamic registration");
 }
@@ -163,7 +188,7 @@ async fn off_passes_only_while_rauthy_serves_no_registration() {
 /// rauthy: it is not read as the default.
 #[tokio::test]
 async fn a_misspelled_setting_fails_preflight() {
-    let (addr, _stub) = rauthy("0.38.2", true).await;
+    let (addr, _stub) = rauthy("0.38.4", true).await;
     let report = run(Some("opne"), addr).await;
     assert_fails(
         &report,
@@ -176,7 +201,7 @@ async fn a_misspelled_setting_fails_preflight() {
 /// reported twice; a setting nobody defined still fails.
 #[tokio::test]
 async fn a_volume_without_keys_skips_all_but_the_setting() {
-    let (addr, _stub) = rauthy("0.38.2", true).await;
+    let (addr, _stub) = rauthy("0.38.4", true).await;
     let report = run_with_keys(Some("token"), addr, false, &[]).await;
     assert!(
         matches!(registration(&report), Verdict::Skipped(why) if why.contains("key set")),
@@ -203,10 +228,12 @@ async fn a_cell_without_identity_passes_whatever_rauthy_says() {
 
 /// FR-002, second clause, read from the pinned version: the image the
 /// packaged build declares is held to the allow-list release even while a
-/// newer rauthy answers.
+/// newer rauthy answers. The first run pins a 0.36 image and fails; the
+/// second pins the current release over the same answering rauthy and is
+/// the control that passes, so the failure is the pin's and nothing else.
 #[tokio::test]
 async fn registration_on_a_pinned_rauthy_without_allowed_resources_fails_preflight() {
-    let (addr, _stub) = rauthy("0.38.2", true).await;
+    let (addr, _stub) = rauthy("0.38.4", true).await;
     let report = run_with_keys(
         Some("open"),
         addr,
@@ -219,13 +246,14 @@ async fn registration_on_a_pinned_rauthy_without_allowed_resources_fails_preflig
     .await;
     assert_fails(&report, "pinned rauthy image");
 
+    // The control: the same answering rauthy under a current pin passes.
     let report = run_with_keys(
         Some("open"),
         addr,
         true,
         &[(
             "RAHI_RAUTHY_IMAGE",
-            "ghcr.io/sebadob/rauthy:0.38.2@sha256:00",
+            "ghcr.io/sebadob/rauthy:0.38.4@sha256:00",
         )],
     )
     .await;
