@@ -80,7 +80,56 @@ nothing in the chassis distributes jobs to workers.
 
 ## 2. Consuming today
 
-### 2.0 The 0.10.2 release and its compatibility boundary
+### 2.0 The 0.11.0 release and its compatibility boundary
+
+All nine inherited chassis versions and internal requirements are 0.11.0.
+It is a minor bump under 039 B-1 because the contract grows:
+
+- **`Cell` trait:** `Cell::landing()` (default `/`) names where a completed
+  sign-in lands (057). A cell that does not override it lands on `/`.
+- **`/session`:** `GET /session/login` takes an optional `return_to`, a
+  same-origin path judged by `rahi_idp::login::same_origin_path`; the
+  callback's `Location` is `<origin><return_to>` or `<origin><landing>`,
+  and the default is now `<origin>/` rather than `<origin>` (057 D-7).
+- **Manifest schema `1.1.0`:** the `net.connect` egress kind (059), a
+  governed TLS socket with a pinned address and a verified name. A manifest
+  that names `1.0.0` is unchanged and hashes as before.
+- **Rauthy's registration endpoint:** `RAHI_IDP_REGISTRATION` now reaches
+  Rauthy, so under the default `token` it serves `/auth/v1/clients_dyn`,
+  gated by a token derived from the key set (052 D-6, D-8). A
+  self-registered client is admitted only if it asks for `RS256`; the
+  default algorithm for one that asks for none is 052 B-3, not in this
+  release.
+- **Native client scopes** may contain `.` and uppercase letters (038
+  D-15).
+- **Upstream Rauthy 0.38.4** (053 D-30) in place of 0.38.2.
+
+A 0.10.2 volume opens on 0.11.0 unchanged. Crates and images carry the same
+provenance as 0.10.2 (039 D-29, D-32) and verify the same way, with
+`0.11.0` and `refs/tags/v0.11.0`. The full list is in
+[CHANGELOG.md](../../CHANGELOG.md#0110-release-candidate-2026-12-17).
+
+Once `consumer-registry` passes for the tag, the registry stanza is:
+
+```toml
+[dependencies]
+rahi-cli    = "=0.11.0"
+rahi-edge   = "=0.11.0"
+rahi-idp    = "=0.11.0"
+rahi-kernel = "=0.11.0"
+rahi-ledger = "=0.11.0"
+rahi-ops    = "=0.11.0"
+rahi-store  = "=0.11.0"
+rahi-types  = "=0.11.0"
+
+[dev-dependencies]
+rahi-harness = "=0.11.0"
+```
+
+The limits of section 2.0-0.10.0 below hold unchanged, apart from what this
+section names.
+
+### 2.0-0.10.2 The 0.10.2 release and its compatibility boundary (historical)
 
 All nine inherited chassis versions and internal requirements are 0.10.2.
 It is a patch bump under 039 B-1: the consumer contract and the code are
@@ -901,9 +950,10 @@ image and return that runtime path from `static_dir()`.
 ## 3. What is proven, and against which identity provider
 
 **Updated 2026-09-17 (spec 037); the pin moved to upstream Rauthy 0.38.2
-in 0.9.0 (spec 053, AC-4 observed on #201 and #202).** The ordinary cargo
+in 0.9.0 (spec 053, AC-4 observed on #201 and #202) and to 0.38.4 in 0.11.0
+(053 D-30, observed on #258).** The ordinary cargo
 gate runs without rauthy. The separate `live.yml` workflow extracts the
-binary from the rauthy 0.38.2 image pinned by digest in
+binary from the rauthy 0.38.4 image pinned by digest in
 `docker/Dockerfile`, provisions the
 live fixture, and runs the whole workspace with `RAHI_REQUIRE_RAUTHY=1`:
 a missing live fixture fails instead of skipping. Spec 037's Status records

@@ -44,6 +44,7 @@ images:
   # upstream hiqlite 0.17.0 and Rauthy 0.38.2 (spec 053) by 0.9.0, on a
   # fresh volume only; the passkey credential read (spec 055) by 0.10.0;
   # the first attested image (039 D-29) by 0.10.1; the first with an SBOM
-  # on each platform digest (039 D-32) by 0.10.2.
+  # on each platform digest (039 D-32) by 0.10.2; upstream Rauthy 0.38.4
+  # (053 D-30) by 0.11.0.
   - name: ghcr.io/statecrafting/rahi
-    newTag: 0.10.2
+    newTag: 0.11.0
