@@ -127,8 +127,8 @@ rahi-types  = "=0.11.0"
 rahi-harness = "=0.11.0"
 ```
 
-The limits of section 2.0-0.10.0 below hold unchanged, apart from what this
-section names.
+The limits that sections 2.0-0.10.2 and 2.0-0.10.0 further down this
+document name hold unchanged, apart from what this section names.
 
 ### 2.0-0.10.2 The 0.10.2 release and its compatibility boundary (historical)
 
