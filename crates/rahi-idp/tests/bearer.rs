@@ -218,6 +218,38 @@ async fn a_token_addressed_to_this_resource_authenticates() {
     cell.shutdown().await;
 }
 
+/// B-4, D-13: the principal's `issued_at` is the token's `iat`, the instant
+/// rauthy issued the claims, and not the instant this cell validated them. A
+/// consumer that compares it with a cutoff is asking when the token was
+/// minted, and a token minted before the cutoff must not look newer for
+/// having been presented after it.
+#[tokio::test]
+async fn a_bearer_principal_is_issued_at_the_tokens_iat_not_at_validation() {
+    let cell = oidc::boot().await;
+    let server = resource_server(&cell).await;
+    let minted = T0 - 300;
+    let token = issued(&cell, "person.json", |payload| {
+        payload["iat"] = json!(minted);
+        payload["nbf"] = json!(minted);
+        payload["exp"] = json!(minted + 900);
+    });
+
+    let bearer = server.validate(&token).await.expect("a good token");
+    assert_eq!(server.now(), T0, "the token is validated at T0");
+    assert_eq!(
+        bearer.principal.issued_at.get(),
+        minted,
+        "issued_at is the token's iat, five minutes before the validation"
+    );
+
+    // Validating the same token later does not move it.
+    cell.advance(120);
+    let again = server.validate(&token).await.expect("still a good token");
+    assert_eq!(server.now(), T0 + 120, "the clock moved");
+    assert_eq!(again.principal.issued_at.get(), minted);
+    cell.shutdown().await;
+}
+
 /// FR-001: the same token addressed to another resource is refused, however
 /// well formed it is (B-3, D-2, RFC 8707).
 #[tokio::test]

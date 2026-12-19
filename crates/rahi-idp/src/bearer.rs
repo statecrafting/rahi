@@ -431,7 +431,9 @@ impl ResourceServer {
         Ok(Bearer {
             service: client_id == sub.as_str(),
             client_id,
-            principal: crate::principal::principal(sub, &claims.claims, UnixSeconds::new(now)),
+            // D-13: the instant rauthy issued these claims is the token's
+            // own `iat`, not the instant this cell happened to read them.
+            principal: crate::principal::principal(sub, &claims.claims, UnixSeconds::new(iat)),
             scopes: claims
                 .scope
                 .as_deref()

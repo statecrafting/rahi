@@ -314,6 +314,24 @@ consumer needs yet.
   `registration = open` and a pre-provisioned client, which tests a rauthy
   nobody would deploy and leaves B-7's default unexercised.
 
+- **D-13 (2026-12-18, maintenance; a bearer principal's `issued_at` is the
+  token's `iat`).** B-4 builds the `Principal` "from the same claims as 022
+  B-4" and names no source for `issued_at`. Spec 010 B-5 declares the field
+  and `rahi-types` documents it as "When the IdP issued these claims". The
+  validator filled it with its own clock at validation, so the value moved
+  on every request and never named when rauthy minted the token. A consumer
+  that compares `issued_at` with a cutoff (a suspension instant, for one)
+  therefore never refused a token minted before the cutoff. The validator
+  now passes the `iat` it has already admitted (043 B-6 refuses a token
+  without one), the instant 038 B-5 and 043 B-6b already judge the same
+  token by. Nothing B-3 or B-4 requires changes; which tokens are admitted
+  does not change; only the value of `issued_at` on an admitted bearer
+  principal does. A cookie session is untouched: 022 B-3 mints its assertion
+  once at login or renewal, straight after rauthy answered, and caches it,
+  so its `issued_at` is that mint instant and is stable for the assertion's
+  life. Rejected alternative: a second field for the validation instant,
+  which no reader needs and which would amend 010 B-5.
+
 ## 8. Status
 
 - **2026-09-07 (build session).** B-1 to B-12, FR-001 to FR-006, and AC-1
