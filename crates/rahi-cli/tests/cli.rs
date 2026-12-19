@@ -1381,6 +1381,7 @@ fn argv_of(verb: &str, volume: &Path) -> Vec<String> {
             volume.join("ledger-archive").display().to_string(),
         ],
         "upgrade-cache" => vec!["upgrade-cache".to_owned(), "--backup".to_owned(), archive],
+        "idp registration-token" => vec!["idp".to_owned(), "registration-token".to_owned()],
         other => panic!("spec 043 FR-008: {other:?} has no argv here; add it"),
     };
     words
@@ -1427,12 +1428,22 @@ fn every_verb_locks_before_it_reads_opens_or_spawns() {
         cmd.env_remove(rahi_ops::RESTORE_ENV_VAR);
         cmd.env("RAHI_RAUTHY_BIN", &fake_rauthy);
         let run = Run::of(cmd.output().unwrap());
-        assert_ne!(run.code, 0, "{verb}: refused\n{}{}", run.stdout, run.stderr);
+        // Spec 060 D-4: the registration token verb opens no store, attaches
+        // to none and spawns nothing, so it is not an entry point of B-4a and
+        // takes no lock; what follows the lock assertions still holds for it.
+        let gated = verb != "idp registration-token";
+        assert!(
+            !gated || run.code != 0,
+            "{verb}: refused\n{}{}",
+            run.stdout,
+            run.stderr
+        );
         let said = format!("{}{}", run.stdout, run.stderr);
         // Spec 053 B-12: the retired verb refuses before any lock, and so
         // before it could read the record.
         assert!(
-            (verb == "upgrade-cache" && run.code == 2 && said.contains("spec 053 B-12"))
+            !gated
+                || (verb == "upgrade-cache" && run.code == 2 && said.contains("spec 053 B-12"))
                 || said.contains(rahi_ops::cell_lock::CELL_LOCK_FILE)
                 || said.contains(rahi_ops::cell_lock::TRANSITION_LOCK_FILE),
             "{verb}: refused at a lock, before reading the record:\n{}{}",

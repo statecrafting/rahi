@@ -97,6 +97,40 @@ pub const BACKUP_PASSKEY_FILE: &str = "backup_passkey.json";
 /// in [`KeySet::REQUIRED`], because nothing before `supervise` reads it.
 pub const RAUTHY_SECRETS_FILE: &str = "rauthy.json";
 
+/// The dynamic client registration token for the deployment `env`
+/// describes, for `rahi idp registration-token` (spec 060).
+///
+/// The token is valid until the rauthy API key rotates: it is derived from
+/// that key's secret ([`rauthy_env::RauthySecrets::registration_token`],
+/// spec 052 D-6), so a rotation changes it and a client must be given the
+/// new one. A token printed before a restore is valid after it exactly when
+/// the restored key set is the same (060 B-4).
+///
+/// Read-only (060 B-1): it reads the registration setting, the
+/// configuration and `keys/rauthy.json`, and writes, locks, opens and calls
+/// nothing. The token is the returned value and appears in no error.
+///
+/// # Errors
+///
+/// [`Error::Validation`] when the setting is `open` or `off`, where rauthy
+/// holds no registration token (060 B-2); [`Error::Config`] when the setting
+/// does not parse, as `preflight` refuses it (052 D-9), or the configuration
+/// or the key file is not usable; [`Error::Io`] when the key file cannot be
+/// read.
+pub fn registration_token(env: &dyn rahi_types::EnvReader) -> Result<String> {
+    let registration = rahi_idp::Registration::from_env(env)?;
+    if !registration.needs_token() {
+        return Err(Error::Validation(format!(
+            "{} is {}: rauthy holds no registration token under it, so there is none to print \
+             (spec 060 B-2)",
+            rahi_idp::registration::ENV_REGISTRATION,
+            registration.as_str()
+        )));
+    }
+    let config = Config::from_env(env)?;
+    Ok(KeySet::of(&config).rauthy_secrets()?.registration_token())
+}
+
 /// The mode every key file must have (spec 031 B-1).
 pub const KEY_FILE_MODE: u32 = 0o600;
 

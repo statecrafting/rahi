@@ -211,6 +211,7 @@ fn argv_of(verb: &str, volume: &Path) -> Vec<String> {
             "reindex".to_owned(),
             volume.join("ledger-archive").display().to_string(),
         ],
+        "idp registration-token" => vec!["idp".to_owned(), "registration-token".to_owned()],
         other => panic!("spec 053 FR-008: {other:?} has no argv here; add it"),
     }
 }
@@ -289,16 +290,22 @@ fn every_entry_point_refuses_a_patched_era_volume_and_changes_nothing() {
             let args: Vec<&str> = argv.iter().map(String::as_str).collect();
             let run = volume.run(&args, true);
             let said = format!("{}{}", run.stdout, run.stderr);
-            assert_eq!(run.code, 2, "{shape}, {verb}: exit 2\n{said}");
-            for needle in [
-                "spec 053 B-10",
-                "patched-dependency release",
-                "fresh volume",
-            ] {
-                assert!(
-                    said.contains(needle),
-                    "{shape}, {verb}: names {needle:?}\n{said}"
-                );
+            // Spec 060 D-5: the registration token verb opens neither store
+            // and starts no Rauthy, so it is not one of B-10's store-opening
+            // verbs and has no refusal to give; what follows the refusal
+            // assertions still holds for it.
+            if *verb != "idp registration-token" {
+                assert_eq!(run.code, 2, "{shape}, {verb}: exit 2\n{said}");
+                for needle in [
+                    "spec 053 B-10",
+                    "patched-dependency release",
+                    "fresh volume",
+                ] {
+                    assert!(
+                        said.contains(needle),
+                        "{shape}, {verb}: names {needle:?}\n{said}"
+                    );
+                }
             }
             assert!(
                 !volume.rauthy_ran(),
