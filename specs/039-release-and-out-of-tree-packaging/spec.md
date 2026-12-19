@@ -914,6 +914,32 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   this pull request's squash merge after exact-merge CI (D-18). No GitHub
   Release object is created.
 
+- **D-38 (2026-12-19, release coordination under B-1 and B-2; 0.12.0
+  opens).** This pull request opens the 0.12.0 cycle, and the owner opens
+  it by merging it: all nine chassis versions, their internal
+  requirements, and `hello-cell`, which inherits the workspace version,
+  move to 0.12.0 in `Cargo.toml` and `Cargo.lock`, and nothing else
+  changes. Unlike D-36, what the release carries is already on `main`
+  (#259, #263, #264, #265), so nothing has to land between this and the
+  release notes. 0.12.0 is a minor bump under B-1 because the consumer
+  contract changes. Spec 052's B-3 is built (052 D-18): under `token` and
+  `open` the Rauthy environment the chassis derives gains
+  `DYN_CLIENT_DEFAULT_TOKEN_ALG=RS256`, so a self-registered client that
+  requests no algorithm is signed `RS256` and its token is admitted, and
+  `preflight` fails a Rauthy older than 0.38.4 while registration is
+  advertised (052 D-19). A bearer principal's `issued_at` is the token's
+  `iat` and no longer the validation time (025 D-13). Spec 060 adds the
+  verb `rahi idp registration-token`; `rahi_cli::VERBS` and
+  `rahi_idp::registration::RAUTHY_DYNAMIC_CLIENT_VARS` each grow by one
+  element, which changes the type of a public item, as D-20 read B-1.
+  Spec 052 stays `implementation: in-progress` for AC-3, a real client's
+  run against a released cell, which needs this release (as 055 did in
+  D-28). The CHANGELOG, README, consumer contract and both overlays'
+  `newTag` follow in one release-notes pull request, and the tag names
+  that pull request's squash merge after exact-merge CI (D-18). The tag
+  and the publication it starts stay the owner's act (D-11). No GitHub
+  Release object is created.
+
 ## Verification
 
 ```verify:cli
