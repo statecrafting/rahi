@@ -1,7 +1,7 @@
 ---
 id: "060-idp-registration-token-verb"
 title: "Print the derived dynamic client registration token: a read-only operator verb, `rahi idp registration-token`, so an operator can hand a client the token 052 D-6 derives from the key set"
-status: draft
+status: approved
 kind: feature
 domain: ops
 created: "2026-12-17"
@@ -23,14 +23,15 @@ summary: >
   verb, `rahi idp registration-token`, that derives the token from the key
   set and writes it to stdout, refuses under `open` and `off` where no token
   exists, and never writes it to a log or the ledger. The owner ruled for
-  the verb on 2026-12-17 with those conditions; that ruling is on 052's
-  proposal and is not this spec's ratification, which stays a human flip.
+  the verb on 2026-12-17 with those conditions, and approved this spec the
+  same day (D-3).
 establishes:
   - "crates/rahi-cli/tests/registration_token.rs"
+extends:
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/verbs.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/lib.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/lib.rs", nature: additive }
 references:
-  - { unit: { kind: file, path: "crates/rahi-cli/src/verbs.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-cli/src/lib.rs" }, role: context }
-  - { unit: { kind: file, path: "crates/rahi-ops/src/lib.rs" }, role: context }
   - { unit: { kind: file, path: "crates/rahi-ops/src/rauthy_env.rs" }, role: context }
   - { unit: { kind: file, path: "crates/rahi-ops/src/first_boot.rs" }, role: context }
   - { unit: { kind: file, path: "specs/030-operational-verbs/spec.md" }, role: context }
@@ -69,8 +70,8 @@ spec is that verb and nothing more.
   `` `idp registration-token` (060) ``, in the approving change, as 042's
   approval added `` `ledger reindex <archive>` (042) `` (D-2).
 
-While this spec is `draft` the existing units are `references` edges (as
-050 D-2 and 052 D-2). The approving change turns them into `extends` edges:
+While this spec was `draft` the existing units were `references` edges (as
+050 D-2 and 052 D-2). The approving change turned them into `extends` edges:
 `additive` on 030's `verbs.rs`, `lib.rs` (rahi-cli), `lib.rs` (rahi-ops),
 and `cli.rs` if its expectation needs the new verb, and on 031's
 `rauthy_env.rs` only if a helper must be exposed there.
@@ -154,7 +155,7 @@ built first introduces the `idp` verb group and the other joins it.
   operator can hand it the token, and the derivation that keeps the key set
   read-only and replica-consistent must not cost the operator a hand-rolled
   HMAC. The ruling decides that the verb is wanted and on what terms; it
-  does not ratify this spec, which is `draft` until the owner flips it.
+  did not ratify this spec; D-3 records the approval.
 - **D-2 (2026-12-17; a new spec, not an edit of 030).** The verb set is
   030's, and 030 is `complete`. Adding the verb by editing 030's text would
   leave a complete spec with unimplemented behavior until this build lands.
@@ -165,6 +166,14 @@ built first introduces the `idp` verb group and the other joins it.
   verb set grows when this spec flips to `in-progress` and not before.
   Rejected: amending 030 directly; carrying the verb inside 052, whose
   territory names no verb (052 D-6).
+- **D-3 (2026-12-17; approved).** The owner approved this spec on
+  2026-12-17. The approving change flips `status` to `approved`, adds
+  `` `idp registration-token` (060) `` to 030 B-1's argv list (D-2), and turns
+  the `references` edges on 030's `verbs.rs`, `lib.rs` (rahi-cli) and
+  `lib.rs` (rahi-ops) into `additive` `extends` edges. `cli.rs` gets no edge:
+  FR-005 needs no edit to its expectation. `rauthy_env.rs` stays a
+  reference until a build shows a helper must be exposed there, and the build
+  then declares the edge.
 
 ## Verification
 
