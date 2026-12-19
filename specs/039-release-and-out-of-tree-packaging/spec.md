@@ -940,6 +940,31 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   and the publication it starts stay the owner's act (D-11). No GitHub
   Release object is created.
 
+- **D-39 (2026-12-19, release coordination under B-1 and B-2; 0.12.0).**
+  This is the release-notes pull request for the cycle D-38 opened. The
+  versions moved to 0.12.0 then and do not move here. The `CHANGELOG.md`
+  gains "0.12.0", naming each change to the consumer contract: 052 B-3's
+  `DYN_CLIENT_DEFAULT_TOKEN_ALG=RS256`, so a self-registered client that
+  requests no algorithm is admitted (052 D-18); `preflight` holding a
+  Rauthy to 0.38.4 while registration is advertised (052 D-19); a bearer
+  principal's `issued_at` as the token's `iat` (025 D-13); and the verb
+  `rahi idp registration-token` (060). The README status follows, the
+  consumer contract's section 2.0 becomes 0.12.0 with 0.11.0 demoted to
+  2.0-0.11.0, and `deploy/k8s` and `deploy/n3-split` move to
+  `newTag: 0.12.0`. The release is not breaking for an operator of a
+  packaged cell: no store, archive or chain format changes and the Rauthy
+  pin stays 0.38.4; that is read from the changes since `v0.11.0`, which
+  touch no store or ledger crate, and no 0.11.0 volume was opened on this
+  build by hand. A split cell whose standalone Rauthy is older than 0.38.4
+  now fails `preflight` under `token` or `open`. 0.12.0 is not reported
+  verified until all nine crates carry `trustpub_data.repository`
+  `statecrafting/rahi` at 0.12.0 and, for `rahi`, `rahi-runtime` and
+  `rahi-hello-cell`, `gh attestation verify` passes for the index's
+  provenance and for a CycloneDX SBOM on each platform digest (D-35's
+  condition). The tag names this pull request's squash merge after
+  exact-merge CI (D-18), and the tag stays the owner's act (D-11). No
+  GitHub Release object is created.
+
 ## Verification
 
 ```verify:cli
