@@ -10,6 +10,80 @@ Every chassis crate carries one version, and a release is an annotated tag
 `vX.Y.Z` on a `main` commit whose `make ci` passed. Pre-1.0, a minor bump may
 change the consumer contract and a patch bump may not.
 
+## 0.12.0, release candidate 2026-12-19
+
+Every change since `v0.11.0`. All nine chassis crates move together. It is
+a minor bump under 039 B-1 because the consumer contract changes: the
+environment the chassis gives Rauthy, what `preflight` refuses, the value
+of a bearer principal's `issued_at`, and the verb set all change below. It
+is not breaking for an operator of a packaged cell: nothing in the app
+store, the archive format or the chain record format changes, the Rauthy
+pin stays 0.38.4, and a manifest hashes as before. A cell that calls only
+`rahi_cli::run` needs no code change.
+
+- **A self-registered client is signed `RS256` (spec 052 B-3, #259).**
+  Under `RAHI_IDP_REGISTRATION` `token` (the default) and `open`, the
+  environment the chassis derives for Rauthy now sets
+  `DYN_CLIENT_DEFAULT_TOKEN_ALG=RS256`, and a standalone Rauthy's Secret
+  from `first-boot --export` carries the same line (052 D-18). **A client
+  that registers itself and requests no algorithm now receives an `RS256`
+  access token, which the resource server admits**; in 0.11.0 it received
+  `EdDSA` and was refused. A client that asks for `EdDSA` in
+  `token_endpoint_auth_signing_alg` still gets it and is still refused: the
+  resource server verifies `RS256` only (025 B-3). The variable is cleared
+  and derived at every supervised start, so a line in the rendered
+  environment cannot choose another algorithm.
+- **`preflight` holds Rauthy to 0.38.4 while registration is advertised
+  (052 D-19, #259).** The `registration` check now fails a Rauthy,
+  answering or pinned, older than 0.38.4, the first release that reads the
+  setting above, and names the missing setting. The packaged image has
+  pinned 0.38.4 since 0.11.0. **A split cell whose standalone Rauthy runs
+  an older image fails `preflight` under `token` or `open`** until that
+  image moves; `RAHI_IDP_REGISTRATION=off` is not held to it.
+- **A bearer principal's `issued_at` is the token's `iat` (025 D-13,
+  #265).** It was the instant the cell validated the token, so it moved on
+  every request. **A cell that compares `issued_at` with a cutoff now
+  compares the instant Rauthy minted the token.** Which tokens are
+  admitted does not change, and a cookie session's `issued_at` is
+  untouched.
+- **`rahi idp registration-token` (spec 060, #263, #264).** A read-only
+  verb that prints the dynamic client registration token 052 D-6 derives
+  from the key set: one line on stdout and nothing else, so
+  `$(rahi idp registration-token)` captures it. It works against a stopped
+  cell and a key set mounted read-only, takes no lock, and opens no store.
+  Under `open` and `off` it prints nothing and exits nonzero, naming the
+  setting. The token is valid until the rauthy API key rotates.
+  `rahi_cli::VERBS` and `rahi_idp::registration::RAUTHY_DYNAMIC_CLIENT_VARS`
+  each gain one element, and `rahi_ops::registration_token` is new.
+
+Spec 052 stays `in-progress` for AC-3, a real client's run against a
+released cell, which needs this release.
+
+To verify, as for 0.11.0, every crate and each of the three images
+(039 D-39's condition):
+
+```sh
+for crate in rahi-types rahi-store rahi-ledger rahi-kernel rahi-idp \
+             rahi-edge rahi-ops rahi-cli rahi-harness; do
+  curl -s "https://crates.io/api/v1/crates/${crate}/0.12.0" | jq .version.trustpub_data
+done
+for image in rahi rahi-runtime rahi-hello-cell; do
+  ref="ghcr.io/statecrafting/${image}"
+  gh attestation verify "oci://${ref}:0.12.0" \
+    --repo statecrafting/rahi \
+    --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
+    --source-ref refs/tags/v0.12.0
+  docker buildx imagetools inspect "${ref}:0.12.0" --raw \
+    | jq -r '.manifests[] | select(.platform.os == "linux") | .digest' \
+    | while read -r digest; do
+        gh attestation verify "oci://${ref}@${digest}" \
+          --repo statecrafting/rahi --predicate-type https://cyclonedx.org/bom \
+          --signer-workflow statecrafting/rahi/.github/workflows/image.yml \
+          --source-ref refs/tags/v0.12.0
+      done
+done
+```
+
 ## 0.11.0, release candidate 2026-12-17
 
 Every change since `v0.10.2`. All nine chassis crates move together. It is

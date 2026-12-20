@@ -80,7 +80,59 @@ nothing in the chassis distributes jobs to workers.
 
 ## 2. Consuming today
 
-### 2.0 The 0.11.0 release and its compatibility boundary
+### 2.0 The 0.12.0 release and its compatibility boundary
+
+All nine inherited chassis versions and internal requirements are 0.12.0.
+It is a minor bump under 039 B-1 because the contract changes:
+
+- **Rauthy's environment:** under `RAHI_IDP_REGISTRATION` `token` (the
+  default) and `open`, the chassis sets
+  `DYN_CLIENT_DEFAULT_TOKEN_ALG=RS256` for Rauthy, in the supervised start
+  and in a standalone Rauthy's Secret (052 B-3, D-18). A client that
+  registers itself and requests no algorithm is signed `RS256` and its
+  token is admitted. A client that asks for `EdDSA` still gets it and is
+  still refused: the resource server verifies `RS256` only.
+- **`preflight`:** while registration is advertised, the `registration`
+  check fails a Rauthy, answering or pinned, older than 0.38.4 (052 D-19).
+  A split cell's standalone Rauthy must be on 0.38.4 or later, or the cell
+  must set `RAHI_IDP_REGISTRATION=off`.
+- **`Principal::issued_at` on a bearer principal** is the token's `iat`,
+  not the instant the cell validated it (025 D-13). A cookie session's is
+  unchanged.
+- **Verb set:** `rahi idp registration-token` prints the registration
+  token derived from the key set, on stdout only, read-only, and refuses
+  under `open` and `off` (060). `rahi_cli::VERBS` and
+  `rahi_idp::registration::RAUTHY_DYNAMIC_CLIENT_VARS` each gain one
+  element.
+
+Nothing in the app store, the archive format or the chain record format
+changes, and the Rauthy pin stays 0.38.4. Crates and images carry the same
+provenance as 0.11.0 (039 D-29, D-32) and verify the same way, with
+`0.12.0` and `refs/tags/v0.12.0`. The full list is in
+[CHANGELOG.md](../../CHANGELOG.md#0120-release-candidate-2026-12-19).
+
+Once `consumer-registry` passes for the tag, the registry stanza is:
+
+```toml
+[dependencies]
+rahi-cli    = "=0.12.0"
+rahi-edge   = "=0.12.0"
+rahi-idp    = "=0.12.0"
+rahi-kernel = "=0.12.0"
+rahi-ledger = "=0.12.0"
+rahi-ops    = "=0.12.0"
+rahi-store  = "=0.12.0"
+rahi-types  = "=0.12.0"
+
+[dev-dependencies]
+rahi-harness = "=0.12.0"
+```
+
+The limits that sections 2.0-0.11.0, 2.0-0.10.2 and 2.0-0.10.0 further
+down this document name hold unchanged, apart from what this section
+names.
+
+### 2.0-0.11.0 The 0.11.0 release and its compatibility boundary (historical)
 
 All nine inherited chassis versions and internal requirements are 0.11.0.
 It is a minor bump under 039 B-1 because the contract grows:
