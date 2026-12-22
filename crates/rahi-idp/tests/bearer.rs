@@ -948,6 +948,15 @@ fn no_credential_is_minted_anywhere_in_this_workspace() {
             "the live proof, which creates its users with the cell's custodied admin key \
              (spec 055 AC-2)",
         ),
+        (
+            "crates/rahi-ops/src/operator_key.rs",
+            "has rauthy mint the operator's own rauthy key and presents it to rauthy alone; \
+             no route of the cell's accepts it (spec 058 B-1, B-3)",
+        ),
+        (
+            "crates/rahi-ops/tests/operator_key.rs",
+            "the stub rauthy that mints and checks that same operator key (spec 058 AC-1)",
+        ),
     ]);
 
     let mut offenders: Vec<String> = Vec::new();

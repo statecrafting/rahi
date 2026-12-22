@@ -212,6 +212,13 @@ fn argv_of(verb: &str, volume: &Path) -> Vec<String> {
             volume.join("ledger-archive").display().to_string(),
         ],
         "idp registration-token" => vec!["idp".to_owned(), "registration-token".to_owned()],
+        "idp blocks" => vec!["idp".to_owned(), "blocks".to_owned()],
+        "idp unblock" => vec![
+            "idp".to_owned(),
+            "unblock".to_owned(),
+            "203.0.113.7".to_owned(),
+        ],
+        "idp delete-user" => vec!["idp".to_owned(), "delete-user".to_owned(), "u1".to_owned()],
         other => panic!("spec 053 FR-008: {other:?} has no argv here; add it"),
     }
 }
@@ -293,8 +300,9 @@ fn every_entry_point_refuses_a_patched_era_volume_and_changes_nothing() {
             // Spec 060 D-5: the registration token verb opens neither store
             // and starts no Rauthy, so it is not one of B-10's store-opening
             // verbs and has no refusal to give; what follows the refusal
-            // assertions still holds for it.
-            if *verb != "idp registration-token" {
+            // assertions still holds for it. Spec 058 D-9: nor are the
+            // operator verbs, which only call a running rauthy.
+            if !verb.starts_with("idp ") {
                 assert_eq!(run.code, 2, "{shape}, {verb}: exit 2\n{said}");
                 for needle in [
                     "spec 053 B-10",

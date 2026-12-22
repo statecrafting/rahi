@@ -149,12 +149,53 @@ async fn dispatch<C: Cell>(verb: Verb, env: &dyn EnvReader) -> Result<i32> {
             Ok(0)
         }
         Verb::FirstBoot { export: false } => Box::pin(first_boot::<C>(env)).await.map(|()| 0),
+        // Spec 058 B-4, D-9: these call a running rauthy and open no store,
+        // so they are not entry points of spec 043 B-4a and take no lock.
+        verb @ (Verb::IdpBlocks | Verb::IdpUnblock { .. } | Verb::IdpDeleteUser { .. }) => {
+            Box::pin(operator(verb, env)).await.map(|()| 0)
+        }
         // Spec 053 B-12: the 0.14-to-0.15 crossing opens the node with the
         // running binary, which is now hiqlite 0.17.0, a jump hiqlite
         // forbids. The verb still parses, and answers exit 2.
         Verb::UpgradeCache { .. } => Err(Error::Stale(RETIRED_UPGRADE_CACHE.to_owned())),
         other => Box::pin(verbs_030::<C>(other, env)).await.map(|()| 0),
     }
+}
+
+/// Spec 058 B-4: the operator verbs, over rauthy's admin base with the
+/// operator token. Reads the key set and writes nothing on the volume.
+async fn operator(verb: Verb, env: &dyn EnvReader) -> Result<()> {
+    let config = rahi_types::Config::from_env(env)?;
+    let operator = rahi_ops::operator_key::Operator::open(
+        &rahi_idp::back_channel::base(&config),
+        &rahi_ops::KeySet::of(&config),
+        &rahi_ops::rauthy_dir(&config),
+    )?;
+    match verb {
+        Verb::IdpBlocks => {
+            for block in operator.blocks().await? {
+                println!("{} until {}", block.ip, block.expires());
+            }
+        }
+        Verb::IdpUnblock { ip } => {
+            operator.unblock(ip).await?;
+            println!("idp unblock: rauthy holds no block on {ip}");
+        }
+        Verb::IdpDeleteUser { id, yes } => {
+            let user = operator.user(&id).await?;
+            println!("user {} {}", user.id, user.email);
+            if !yes {
+                return Err(Error::Validation(format!(
+                    "{} is not deleted: pass --yes to delete it",
+                    user.id
+                )));
+            }
+            operator.delete_user(&id).await?;
+            println!("idp delete-user: deleted {}", user.id);
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 /// Spec 031 B-2: mint keys once, or verify them.
@@ -258,6 +299,13 @@ async fn supervise<C: Cell>(env: &dyn EnvReader) -> Result<i32> {
             }
             other => other?,
         };
+        // Spec 058 B-3: the operator's own key, reported and never fatal.
+        let operator_key = sup::ensure_operator_key(&config, &keys, &api)
+            .await
+            .unwrap_or_else(|warning| {
+                eprintln!("supervise: warning: {warning}");
+                ""
+            });
         let mut said = steps.render();
         let native = custodied.render();
         if !native.is_empty() {
@@ -265,6 +313,12 @@ async fn supervise<C: Cell>(env: &dyn EnvReader) -> Result<i32> {
                 said.push_str("; ");
             }
             said.push_str(&native);
+        }
+        if !operator_key.is_empty() {
+            if !said.is_empty() {
+                said.push_str("; ");
+            }
+            said.push_str(operator_key);
         }
         println!(
             "supervise: rauthy is healthy at {}, client {app_name} custodied{}{said}",
@@ -345,7 +399,10 @@ async fn verbs_030<C: Cell>(verb: Verb, env: &dyn EnvReader) -> Result<()> {
         | Verb::Supervise
         | Verb::FirstBoot { .. }
         | Verb::UpgradeCache { .. }
-        | Verb::IdpRegistrationToken => Ok(()),
+        | Verb::IdpRegistrationToken
+        | Verb::IdpBlocks
+        | Verb::IdpUnblock { .. }
+        | Verb::IdpDeleteUser { .. } => Ok(()),
         Verb::Serve => serve::serve::<C>(env).await,
         Verb::Preflight => {
             // Spec 048 B-7: preflight holds the node for a bounded set of

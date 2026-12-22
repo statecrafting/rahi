@@ -30,11 +30,16 @@ extends:
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/lib.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/verbs.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/main.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/lib.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/tests/cli.rs", nature: additive }
   - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/rauthy_env.rs", nature: additive }
   - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/supervise.rs", nature: additive }
+  - { spec: "053-upstream-dependency-return", unit: "crates/rahi-cli/tests/patched_volume_refused.rs", nature: additive }
+  - { spec: "025-api-tokens-and-resource-server", unit: "crates/rahi-idp/tests/bearer.rs", nature: additive }
 establishes:
   - "crates/rahi-ops/src/operator_key.rs"
   - "crates/rahi-ops/tests/operator_key.rs"
+  - "crates/rahi-cli/tests/operator_verbs.rs"
 references:
   - { unit: { kind: file, path: "crates/rahi-ops/src/rauthy_session.rs" }, role: context }
 ---
@@ -217,6 +222,64 @@ presents.
   (058), and `idp delete-user <id> [--yes]` (058). They are B-4's argv. No
   other text of 030 changes, and the entries require nothing until this
   spec's build moves it to `in-progress`.
+- **D-6 (2026-12-22, build; how B-3 learns that the key exists).** B-3
+  branches on "if the key does not exist" without naming the read that
+  tells. The backup admin's session lists the keys
+  (`GET /auth/v1/api_keys`) and looks for `rahi-operator`. Rejected:
+  creating first and reading the failure, because rauthy inserts the row
+  and answers a duplicate name with a database error it does not
+  distinguish. The list is asked only when the token is absent or refused,
+  so a steady start still makes no administration call (AC-1). A key with
+  an expiry is not B-1's key either, so an expiry alone resets it. A `test`
+  answer that is neither a success nor 401 or 403 is reported and changes
+  nothing: replacing a secret that may still work is not a repair.
+- **D-7 (2026-12-22, build; a read-only key set).** B-2 custodies the token
+  in the key set, and the reference Kubernetes deployment mounts the key
+  set read-only (032 B-2), where nothing can be written. There, and only
+  there, the token is `rauthy/operator_token` on the volume at mode `0600`,
+  the place and the rule 031's `client_secret_path` already uses for the
+  other secret rauthy mints. An archive then does not carry it, and need
+  not: B-3 mints another when it is absent. With several replicas each has
+  its own volume and rauthy holds one secret, so the token of the replica
+  that renewed it last is the one that works; the verbs run there, or after
+  a restart of the replica at hand. Rejected: skipping the step on a
+  read-only key set, which leaves the deployments this spec was written for
+  without the verbs; and minting the secret in `first-boot --export`, which
+  rauthy has no route to accept. A refused token inside a read-only key set
+  is an error said before the secret is replaced, since the replacement
+  could not be written.
+- **D-8 (2026-12-22, build; no failure of B-3 stops the boot).** B-3 says
+  so of a missing passkey, "because the operator key serves no request".
+  The reason holds for every other failure of the step (a refused admin
+  login, an unwritable file), so each is one warning line on stderr and the
+  cell serves, as 037's backup admin is reported rather than fatal.
+- **D-9 (2026-12-22, build; the verbs take no lock).** 043 B-4a's gate is
+  for an entry point "that can open, attach to or reset the app store, or
+  spawn Rauthy". The three verbs read a key file and call a rauthy that is
+  already running, so they are not entry points, by 060 D-4's reasoning:
+  the gate would refuse them exactly while the cell runs, which is when
+  they are needed. 053 B-10's refusal is likewise not theirs to give (060
+  D-5). They are dispatched in `rahi-cli`'s `lib.rs`; `main.rs` needed no
+  change. 043 FR-008's test in `cli.rs` and 053 FR-008's in
+  `patched_volume_refused.rs` keep every assertion for the other verbs and
+  for these still assert that nothing on the volume changed and no Rauthy
+  started. This also qualifies FR-004: 030 AC-2's derivation needed no
+  edit, and those two tests' argv tables did, because each is written to
+  fail on a verb it does not know.
+- **D-10 (2026-12-22, build; the pin moved).** B-5 and AC-6 name rauthy
+  0.38.2, the pin when this spec was drafted; the pin is 0.38.4 since 053
+  D-30. The routes were read from 0.38.4's source and are the ones B-3 and
+  B-4 name. AC-6 is judged against the pin, by
+  `crates/rahi-cli/tests/operator_verbs.rs` in the `live` workflow. A user
+  id is accepted only as one path segment (ASCII letters, digits, `-`,
+  `_`), so that no value reaches a route B-4 does not name.
+- **D-11 (2026-12-22, build; 025 B-1's check).** 025 FR-006's test refuses
+  any source file that names an API key unless its exact allowlist says why.
+  `operator_key.rs` and its test are added to it, as 030, 031, 037 and 055
+  added theirs. 025 B-1 forbids a credential the app mints; `rahi-operator`
+  is minted by rauthy, stored and checked by rauthy, and presented only to
+  rauthy, and no route of the cell's accepts it, so B-1 holds as written and
+  the check stays as strict for every other file.
 
 ## Verification
 
@@ -224,5 +287,6 @@ presents.
 cargo test -p rahi-ops --locked
 cargo test -p rahi-ops --locked --test operator_key
 cargo test -p rahi-cli --locked
+cargo test -p rahi-cli --locked --test operator_verbs
 cargo clippy --workspace --all-targets --locked -- -D warnings
 ```

@@ -1,19 +1,4 @@
 {
-  "diagnostics": {
-    "errors": [],
-    "warnings": [
-      {
-        "code": "W-001",
-        "message": "spec '058-operator-rauthy-key' file unit 'crates/rahi-ops/src/operator_key.rs' does not exist",
-        "path": "crates/rahi-ops/src/operator_key.rs"
-      },
-      {
-        "code": "W-001",
-        "message": "spec '058-operator-rauthy-key' file unit 'crates/rahi-ops/tests/operator_key.rs' does not exist",
-        "path": "crates/rahi-ops/tests/operator_key.rs"
-      }
-    ]
-  },
   "mapping": {
     "dependsOn": [
       "030-operational-verbs",
@@ -21,6 +6,10 @@
       "037-identity-recovery-and-live-proof"
     ],
     "implementingPaths": [
+      {
+        "path": "crates/rahi-cli/src/lib.rs",
+        "source": "spec-edge"
+      },
       {
         "path": "crates/rahi-cli/src/main.rs",
         "source": "spec-edge"
@@ -30,7 +19,27 @@
         "source": "spec-edge"
       },
       {
+        "path": "crates/rahi-cli/tests/cli.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-cli/tests/operator_verbs.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-cli/tests/patched_volume_refused.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-idp/tests/bearer.rs",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/rahi-ops/src/lib.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-ops/src/operator_key.rs",
         "source": "spec-edge"
       },
       {
@@ -40,11 +49,32 @@
       {
         "path": "crates/rahi-ops/src/supervise.rs",
         "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-ops/tests/operator_key.rs",
+        "source": "spec-edge"
       }
     ],
     "resolvedUnits": [
       {
-        "locations": [],
+        "locations": [
+          {
+            "file": "crates/rahi-cli/tests/operator_verbs.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "establishes",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/tests/operator_verbs.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-ops/src/operator_key.rs"
+          }
+        ],
         "ownership": true,
         "sourceField": "establishes",
         "unit": {
@@ -53,12 +83,29 @@
         }
       },
       {
-        "locations": [],
+        "locations": [
+          {
+            "file": "crates/rahi-ops/tests/operator_key.rs"
+          }
+        ],
         "ownership": true,
         "sourceField": "establishes",
         "unit": {
           "kind": "file",
           "path": "crates/rahi-ops/tests/operator_key.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-cli/src/lib.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/src/lib.rs"
         }
       },
       {
@@ -85,6 +132,45 @@
         "unit": {
           "kind": "file",
           "path": "crates/rahi-cli/src/verbs.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-cli/tests/cli.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/tests/cli.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-cli/tests/patched_volume_refused.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/tests/patched_volume_refused.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-idp/tests/bearer.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/tests/bearer.rs"
         }
       },
       {
@@ -144,5 +230,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "dbf4944dfe2f4757166d31d63bef4e86482a36e8de9ff44bbf6140676c7effbe"
+  "shardHash": "d313484252f1afb49886e56a5eb3c75b0151703e486d6db9d5932a6c0ad06e98"
 }
