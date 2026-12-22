@@ -208,6 +208,15 @@ presents.
   approval itself is the owner's `statecraft-review-exception` approval on
   this change's run; this entry records the instruction, it does not
   substitute for that approval.
+- **D-5 (2026-12-22, owner authorization; 030 B-1's argv list).** FR-004
+  has the three verbs join 030 B-1's verb set, and 030 AC-2 derives that set
+  from B-1's text, but D-4's approval did not add them there, as the
+  approvals of 042 and 060 did for theirs. 030 is `complete` and its text is
+  the owner's, so the gap was put to the owner, who authorized exactly three
+  annotated entries on 2026-12-22: `idp blocks` (058), `idp unblock <ip>`
+  (058), and `idp delete-user <id> [--yes]` (058). They are B-4's argv. No
+  other text of 030 changes, and the entries require nothing until this
+  spec's build moves it to `in-progress`.
 
 ## Verification
 
