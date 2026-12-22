@@ -22,9 +22,12 @@
 //! capture before the unchanged answer is relayed. Only a cell composed
 //! with a [`PasskeyCapture`] does it.
 
+use std::net::{IpAddr, SocketAddr};
+
 use axum::Router;
 use axum::body::Body;
-use axum::extract::{Request, State};
+use axum::extract::{ConnectInfo, Request, State};
+use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
@@ -52,6 +55,18 @@ pub const X_FORWARDED_PROTO: HeaderName = HeaderName::from_static("x-forwarded-p
 /// The host the browser reached the cell over.
 pub const X_FORWARDED_HOST: HeaderName = HeaderName::from_static("x-forwarded-host");
 
+/// The two headers that carry a client address and that this proxy never
+/// forwards from the client to rauthy (spec 061 B-1).
+///
+/// rauthy with `PROXY_MODE` believes `X-Real-IP`, then the first entry of
+/// `X-Forwarded-For`, from its trusted loopback peer (this proxy). Forwarding
+/// the client's own copies would let the client choose the address rauthy
+/// counts failed logins and blacklists against. Both are dropped on the
+/// request and exactly one `X-Real-IP` is written back (B-2).
+pub const X_REAL_IP: HeaderName = HeaderName::from_static("x-real-ip");
+/// See [`X_REAL_IP`].
+pub const X_FORWARDED_FOR: HeaderName = HeaderName::from_static("x-forwarded-for");
+
 /// The forwarder: one HTTP client, the loopback base, and the two forwarded
 /// values.
 #[derive(Clone, Debug)]
@@ -60,6 +75,7 @@ pub struct Proxy {
     loopback_base: String,
     proto: HeaderValue,
     host: HeaderValue,
+    trusted_proxy_hops: u8,
     capture: Option<PasskeyCapture>,
 }
 
@@ -84,6 +100,7 @@ impl Proxy {
             loopback_base: config.loopback_base.clone(),
             proto,
             host,
+            trusted_proxy_hops: config.trusted_proxy_hops,
             capture: None,
         })
     }
@@ -131,12 +148,24 @@ async fn forward(State(proxy): State<Proxy>, request: Request) -> Response {
         .filter(|_| parts.method == axum::http::Method::POST)
         .zip(registering_sub(parts.uri.path()).map(str::to_owned));
 
+    // Spec 061 B-2: resolve the client address from what rahi itself
+    // observed, before the client's own address headers are dropped.
+    let client_ip = client_address(&parts, proxy.trusted_proxy_hops);
+
     let mut upstream = proxy
         .client
         .request(parts.method, &url)
         .headers(forwarded_headers(&parts.headers));
     upstream = upstream.header(X_FORWARDED_PROTO, proxy.proto.clone());
     upstream = upstream.header(X_FORWARDED_HOST, proxy.host.clone());
+    // B-2: one trusted `X-Real-IP`, or none. When none is resolved (no
+    // connection info and no header the topology vouches for) nothing is
+    // written and rauthy falls back to its loopback peer.
+    if let Some(ip) = client_ip
+        && let Ok(value) = HeaderValue::from_str(&ip.to_string())
+    {
+        upstream = upstream.header(X_REAL_IP, value);
+    }
 
     let Some((capture, sub)) = registration else {
         return send(
@@ -219,12 +248,84 @@ fn relay(response: reqwest::Response) -> Response {
 fn forwarded_headers(headers: &HeaderMap) -> HeaderMap {
     let mut out = HeaderMap::with_capacity(headers.len());
     for (name, value) in headers {
-        if HOP_BY_HOP.contains(&name.as_str()) || name == header::CONTENT_LENGTH {
+        if HOP_BY_HOP.contains(&name.as_str())
+            || name == header::CONTENT_LENGTH
+            || *name == X_REAL_IP
+            || *name == X_FORWARDED_FOR
+        {
             continue;
         }
         out.append(name.clone(), value.clone());
     }
     out
+}
+
+/// The client address rauthy should attribute this request to (spec 061
+/// B-2), from what rahi itself observed.
+///
+/// `trusted_proxy_hops` hops in front of the cell are the operator's. With
+/// `n >= 1` the client is the `n`-th `X-Forwarded-For` entry from the right;
+/// with `0` no header is believed and the client is the TCP peer. `None`
+/// when neither is available, which is the only case rauthy still sees its
+/// loopback peer.
+///
+/// This is spec 024's rule (`rahi_edge::client_identity`). It is rebuilt
+/// here rather than imported because `rahi-idp` and `rahi-edge` sit at the
+/// same layer and neither depends on the other (spec 021 D-1); the shared
+/// surface would be a third home in `rahi-types`, which this fix does not
+/// open. The `extends` edge on 024 names the unit this mirrors.
+fn client_address(parts: &Parts, trusted_proxy_hops: u8) -> Option<IpAddr> {
+    forwarded_for(&parts.headers, trusted_proxy_hops).or_else(|| peer_ip(parts))
+}
+
+/// The address a trusted hop vouched for, if `trusted_proxy_hops` names one.
+///
+/// Mirrors `rahi_edge::client_identity::forwarded` (spec 024 B-1): `None`
+/// with zero hops, or when the header is absent, shorter than the hop count,
+/// or the named entry is not an address.
+fn forwarded_for(headers: &HeaderMap, trusted_proxy_hops: u8) -> Option<IpAddr> {
+    let hops = usize::from(trusted_proxy_hops);
+    if hops == 0 {
+        return None;
+    }
+    let entries: Vec<&str> = headers
+        .get_all(X_FORWARDED_FOR)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .collect();
+    let index = entries.len().checked_sub(hops)?;
+    entries.get(index).copied().and_then(address)
+}
+
+/// One `X-Forwarded-For` entry as an address (bare, `addr:port`, or a
+/// bracketed IPv6 literal). Mirrors `rahi_edge::client_identity::address`.
+fn address(entry: &str) -> Option<IpAddr> {
+    let entry = entry.trim();
+    if let Ok(ip) = entry.parse::<IpAddr>() {
+        return Some(ip);
+    }
+    if let Ok(addr) = entry.parse::<SocketAddr>() {
+        return Some(addr.ip());
+    }
+    entry
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+        .and_then(|inner| inner.parse().ok())
+}
+
+/// The TCP peer address, when the router was served with connection info.
+///
+/// `serve` serves the cell's router with
+/// `into_make_service_with_connect_info::<SocketAddr>()` (spec 061 B-3); a
+/// router driven directly by a test carries no [`ConnectInfo`].
+fn peer_ip(parts: &Parts) -> Option<IpAddr> {
+    parts
+        .extensions
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|ConnectInfo(addr)| addr.ip())
 }
 
 /// The authority of a URL that has already been validated as one.
