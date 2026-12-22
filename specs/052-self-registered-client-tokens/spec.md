@@ -6,7 +6,7 @@ kind: feature
 domain: identity
 created: "2026-11-24"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: critical
 wave: 3
 depends_on:
@@ -633,6 +633,35 @@ is 051.
   client's run against a released cell (aicortex 021 AC-2), after the
   release that carries this change. D-6's verb is the owner's approved
   proposal, to be authored as its own spec.
+- **2026-12-22 (complete; AC-3 met).** aicortex recorded its 021 AC-2 run
+  in the entry dated 2026-12-21 of its `specs/021-mcp-server/spec.md`
+  (statecrafting/aicortex#230, on its `main` at `298afe92`); this note
+  reads that record and the script it names, and repeats no run.
+  - Cell: aicortex built from its `07e61ead` (the 0.12.0 crates) on
+    `ghcr.io/statecrafting/rahi-runtime:0.12.0` (`sha256:5f631791...`),
+    with the pinned Rauthy 0.38.4 supervised by the chassis. 0.12.0 is the
+    release that carries B-3, and it carries 051.
+  - Client: `@modelcontextprotocol/sdk` 1.32.3 on Node 24.6.0 over
+    streamable HTTP, driven by aicortex's `scripts/mcp-sdk-bootstrap.mjs`
+    and given the MCP URL.
+  - What it did: the anonymous `POST /mcp` was answered `401` with
+    `resource_metadata` (051); it registered itself at
+    `/auth/v1/clients_dyn` (`201`), authorized with PKCE `S256` and the
+    resource indicator, was granted `openid memory.delete memory.read
+    memory.write`, had its token admitted, and completed authenticated tool
+    calls, `capture` and `fetch`. The person's sign-in, the step a browser
+    shows, was driven through Rauthy's login API.
+  - Limits of the record: a local run, not CI, under
+    `RAHI_IDP_REGISTRATION=open`. Under the default, `token`, B-1 requires
+    a registration token, so a client is given that value besides the URL
+    (`rahi idp registration-token`, 060); the record says the same run
+    passes with it.
+  - FR-005 for this client version: the published 1.32.3 package sends the
+    metadata's `resource` verbatim (`dist/esm/client/auth.js`), as D-11
+    found for 1.32.2, so D-4's normalization stays unused.
+  - AC-1 and AC-2 hold as recorded on 2026-12-17; the live half of AC-1
+    passed again on `main` at `47e1195` (`live.yml` run 50784310101). D-6's
+    verb shipped as spec 060.
 
 ## Verification
 
