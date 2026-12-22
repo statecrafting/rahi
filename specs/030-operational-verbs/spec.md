@@ -71,8 +71,9 @@ boot, key generation, and supervision (031) are modules added to
   (cell)` parses argv: `serve`, `preflight`, `migrate`, `backup`, `restore
   <archive>`, `ledger verify [--full]`, `ledger export <path>`, `supervise`
   (031), `first-boot` (031), `ledger reindex <archive>` (042),
-  `upgrade-cache --backup <archive>` (043), `idp registration-token` (060).
-  Exit codes are
+  `upgrade-cache --backup <archive>` (043), `idp registration-token` (060),
+  `idp blocks` (058), `idp unblock <ip>` (058),
+  `idp delete-user <id> [--yes]` (058). Exit codes are
   `rahi_types::Error::exit_code`. A verb annotated with an ordinal is
   established by that spec and enters the binary when that spec lands;
   `ledger reindex` is the only mutating verb under `ledger`, and D-9 records
