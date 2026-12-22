@@ -193,7 +193,11 @@ async fn operator(verb: Verb, env: &dyn EnvReader) -> Result<()> {
             operator.delete_user(&id).await?;
             println!("idp delete-user: deleted {}", user.id);
         }
-        _ => {}
+        other => {
+            return Err(Error::Validation(format!(
+                "{other:?} is not an operator verb"
+            )));
+        }
     }
     Ok(())
 }

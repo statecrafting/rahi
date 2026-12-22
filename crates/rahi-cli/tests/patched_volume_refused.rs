@@ -301,8 +301,13 @@ fn every_entry_point_refuses_a_patched_era_volume_and_changes_nothing() {
             // and starts no Rauthy, so it is not one of B-10's store-opening
             // verbs and has no refusal to give; what follows the refusal
             // assertions still holds for it. Spec 058 D-9: nor are the
-            // operator verbs, which only call a running rauthy.
-            if !verb.starts_with("idp ") {
+            // operator verbs, which only call a running rauthy. Named one by
+            // one, so a later `idp` verb must refuse until its spec says
+            // otherwise.
+            if !matches!(
+                *verb,
+                "idp registration-token" | "idp blocks" | "idp unblock" | "idp delete-user"
+            ) {
                 assert_eq!(run.code, 2, "{shape}, {verb}: exit 2\n{said}");
                 for needle in [
                     "spec 053 B-10",

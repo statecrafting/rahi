@@ -1439,8 +1439,12 @@ fn every_verb_locks_before_it_reads_opens_or_spawns() {
         // to none and spawns nothing, so it is not an entry point of B-4a and
         // takes no lock; what follows the lock assertions still holds for it.
         // Spec 058 D-9: the same is true of the operator verbs, which only
-        // call a running rauthy.
-        let gated = !verb.starts_with("idp ");
+        // call a running rauthy. Named one by one, so a later `idp` verb is
+        // gated until its spec says otherwise.
+        let gated = !matches!(
+            verb,
+            "idp registration-token" | "idp blocks" | "idp unblock" | "idp delete-user"
+        );
         assert!(
             !gated || run.code != 0,
             "{verb}: refused\n{}{}",

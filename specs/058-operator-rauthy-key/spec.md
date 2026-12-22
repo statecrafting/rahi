@@ -6,7 +6,7 @@ kind: kernel
 domain: ops
 created: "2026-12-12"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: critical
 wave: 3
 depends_on:
@@ -280,6 +280,16 @@ presents.
   is minted by rauthy, stored and checked by rauthy, and presented only to
   rauthy, and no route of the cell's accepts it, so B-1 holds as written and
   the check stays as strict for every other file.
+
+## Status
+
+- **2026-12-22 (complete).** AC-1: `crates/rahi-ops/tests/operator_key.rs`.
+  AC-2: the same file and `crates/rahi-cli/tests/operator_verbs.rs`, which
+  also holds AC-3 and AC-4. AC-5: the unit tests in `operator_key.rs`.
+  AC-6: `ac6_the_verbs_work_against_the_pinned_rauthy` passed in `live.yml`
+  against `ghcr.io/sebadob/rauthy:0.38.4` (run 51018394913, commit
+  `e3087a6`, under `RAHI_REQUIRE_RAUTHY=1`, so it could not skip); there the
+  app key was also refused both deletions. AC-7: both crates' tests pass.
 
 ## Verification
 
