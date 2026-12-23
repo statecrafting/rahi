@@ -12,6 +12,8 @@ wave: 3
 depends_on:
   - "031-single-container-packaging"
   - "053-upstream-dependency-return"
+establishes:
+  - "scripts/rauthy-pin-is-consistent.sh"
 extends:
   - { spec: "039-release-and-out-of-tree-packaging", unit: ".github/workflows/release.yml", nature: additive }
 summary: >

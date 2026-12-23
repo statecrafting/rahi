@@ -56,7 +56,6 @@ check_root() {
 "
 	done
 
-	distinct=$(printf '%s' "$refs" | grep -c . | tr -d ' ')
 	unique=$(printf '%s' "$refs" | sort -u | grep -c . | tr -d ' ')
 	if [ "$unique" -ne 1 ]; then
 		echo "rauthy-pin: the deployment files pin different rauthy images:" >&2

@@ -10,6 +10,12 @@
       "053-upstream-dependency-return"
     ],
     "domain": "ops",
+    "establishes": [
+      {
+        "kind": "file",
+        "path": "scripts/rauthy-pin-is-consistent.sh"
+      }
+    ],
     "extends": [
       {
         "nature": "additive",
@@ -52,6 +58,6 @@
     "summary": "A cell is one deployment unit (spec 000): the single container built from docker/Dockerfile and docker/runtime.Dockerfile, and the split N=3 overlay in deploy/n3-split/rauthy.yaml, must start the same rauthy. Spec 053 (B-11, D-13) says builds that pin different rauthy versions cannot read each other's stores. Nothing stops a bump from moving one pin and leaving the others behind: #271 was that drift caught by a reader, in a doc. This spec adds scripts/rauthy-pin-is-consistent.sh, which refuses a release whose three live deployment files pin different rauthy image digests, and a tag-only step in the release path that runs it.\n",
     "title": "A release refuses a split rauthy pin"
   },
-  "shardHash": "9c41d46288e7ca7c45ff1fe7d1d5dadf04d7a90540b976c317ca54c0899c63c7",
+  "shardHash": "e4cc3fb320929de9f351d171df3dee14d223068474fc4da7271af2206f4365c0",
   "specVersion": "1.11.0"
 }
