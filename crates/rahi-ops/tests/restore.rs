@@ -113,7 +113,7 @@ async fn a_running_node_refuses_restore() {
 
 #[tokio::test]
 async fn a_tampered_part_is_refused_before_anything_is_written() {
-    let identity = age::x25519::Identity::generate();
+    let identity = age::pq::Identity::generate();
     let parts = vec![
         archive::Part::new(archive::APP_DIR, "a.sqlite", b"app".to_vec()),
         archive::Part::new(archive::RAUTHY_DIR, "r.sqlite", b"rauthy".to_vec()),

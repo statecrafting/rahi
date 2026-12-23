@@ -578,8 +578,18 @@ pub async fn run_sets(
                     path.display()
                 ))
             })?;
+            if crate::is_classic_backup_key(&text) {
+                return Err(Error::Config(format!(
+                    "{}: {}",
+                    path.display(),
+                    crate::CLASSIC_KEY_REFUSED
+                )));
+            }
             crate::parse_backup_identity(&text).map_err(|err| {
-                Error::Config(format!("{} is not an age identity: {err}", path.display()))
+                Error::Config(format!(
+                    "{} is not an age post-quantum identity: {err}",
+                    path.display()
+                ))
             })?
         }
         KeySource::KeySet => KeySet::of(config).backup_identity()?,

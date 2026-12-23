@@ -66,7 +66,8 @@ pub const LEDGER_KEY_FILE: &str = "ledger.key";
 /// The app store's secrets: a JSON `rahi_store::StoreSecrets`.
 pub const STORE_SECRETS_FILE: &str = "hiqlite.json";
 
-/// The backup key: one age X25519 identity, `AGE-SECRET-KEY-1...`.
+/// The backup key: one age post-quantum identity, `AGE-SECRET-KEY-PQ-1...`
+/// (spec 056 B-2, superseding 030 D-4's X25519 identity).
 ///
 /// Its recipient is derived, so a backup needs nothing but this file, and a
 /// restore into an empty volume needs nothing but this file either.
@@ -325,13 +326,21 @@ impl KeySet {
     /// # Errors
     ///
     /// [`Error::Io`] when the file cannot be read; [`Error::Config`] when it
-    /// is not an age X25519 identity.
-    pub fn backup_identity(&self) -> Result<age::x25519::Identity> {
+    /// is a classic age X25519 identity (spec 056 B-6) or is not an age
+    /// post-quantum identity.
+    pub fn backup_identity(&self) -> Result<age::pq::Identity> {
         let text = self.read_text(BACKUP_KEY_FILE)?;
+        let path = self.path(BACKUP_KEY_FILE);
+        if is_classic_backup_key(&text) {
+            return Err(Error::Config(format!(
+                "key file {}: {CLASSIC_KEY_REFUSED}",
+                path.display()
+            )));
+        }
         parse_backup_identity(&text).map_err(|err| {
             Error::Config(format!(
-                "key file {} is not an age identity: {err}",
-                self.path(BACKUP_KEY_FILE).display()
+                "key file {} is not an age post-quantum identity: {err}",
+                path.display()
             ))
         })
     }
@@ -342,7 +351,7 @@ impl KeySet {
     /// # Errors
     ///
     /// As [`KeySet::backup_identity`].
-    pub fn backup_recipient(&self) -> Result<age::x25519::Recipient> {
+    pub fn backup_recipient(&self) -> Result<age::pq::Recipient> {
         Ok(self.backup_identity()?.to_public())
     }
 
@@ -401,21 +410,46 @@ impl KeySet {
     }
 }
 
-/// Parse an age X25519 identity, as [`BACKUP_KEY_FILE`] holds it.
+/// The error (spec 056 B-6) for a classic age X25519 backup key or archive:
+/// it names the cause, says this release does not accept it, and says the
+/// key set predates spec 056.
+pub const CLASSIC_KEY_REFUSED: &str = "the key is a classic age X25519 key \
+    (AGE-SECRET-KEY-1...), which this release does not accept; this key set \
+    predates spec 056, which moved backups to a post-quantum age key. \
+    Migrate this cell's backup key before using this release: see the \
+    backup-key upgrade note in deploy/README.md. Archives sealed to this \
+    classic key stay restorable only with a pre-056 release and this key";
+
+/// The classic X25519 secret-key prefix. A post-quantum identity is
+/// `AGE-SECRET-KEY-PQ-1...`, so this prefix never matches one.
+const CLASSIC_IDENTITY_PREFIX: &str = "AGE-SECRET-KEY-1";
+
+/// Whether `text` is a classic age X25519 identity, recognised by its prefix
+/// (spec 056 FR-002) so no `legacy-decrypt` feature is needed to tell it
+/// apart from a post-quantum key or other parse failure.
+#[must_use]
+pub fn is_classic_backup_key(text: &str) -> bool {
+    text.trim().starts_with(CLASSIC_IDENTITY_PREFIX)
+}
+
+/// Parse an age post-quantum identity, as [`BACKUP_KEY_FILE`] holds it.
+///
+/// A classic X25519 identity is not parsed here; [`is_classic_backup_key`]
+/// recognises it so the caller can give spec 056 B-6's exact message.
 ///
 /// # Errors
 ///
-/// The parser's own message when the text is not a bech32 identity.
-pub fn parse_backup_identity(
-    text: &str,
-) -> std::result::Result<age::x25519::Identity, &'static str> {
-    age::x25519::Identity::from_str(text.trim())
+/// The parser's own message when the text is not a bech32 post-quantum
+/// identity.
+pub fn parse_backup_identity(text: &str) -> std::result::Result<age::pq::Identity, &'static str> {
+    age::pq::Identity::from_str(text.trim())
 }
 
-/// Mint a backup identity, serialised as [`BACKUP_KEY_FILE`] holds it.
+/// Mint a backup identity, serialised as [`BACKUP_KEY_FILE`] holds it: an
+/// age post-quantum identity (spec 056 FR-003).
 #[must_use]
 pub fn generate_backup_identity() -> String {
-    age::x25519::Identity::generate()
+    age::pq::Identity::generate()
         .to_string()
         .expose_secret()
         .to_owned()
