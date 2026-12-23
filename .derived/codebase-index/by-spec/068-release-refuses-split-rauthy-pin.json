@@ -1,0 +1,33 @@
+{
+  "mapping": {
+    "dependsOn": [
+      "031-single-container-packaging",
+      "053-upstream-dependency-return"
+    ],
+    "implementingPaths": [
+      {
+        "path": ".github/workflows/release.yml",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": ".github/workflows/release.yml"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": ".github/workflows/release.yml"
+        }
+      }
+    ],
+    "specId": "068-release-refuses-split-rauthy-pin",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "9c41d46288e7ca7c45ff1fe7d1d5dadf04d7a90540b976c317ca54c0899c63c7"
+}
