@@ -991,6 +991,20 @@ D-1 records the answers; D-10 set P-3 to (a); D-13 withdraws P-2 and P-3.
   move inside 052's build, whose section 2 names the image move as its own
   adoption and its own pull request.
 
+- **D-31 (2026-12-22, maintenance; the deploy README's pin reference
+  catches up to D-30).** D-30 moved every pinned site to
+  `ghcr.io/sebadob/rauthy:0.38.4` but did not touch the prose in
+  `deploy/README.md`'s "Upgrading to 0.9.0" section, which still named
+  `ghcr.io/sebadob/rauthy:0.38.2` in a present-tense parenthetical claiming
+  that reference is the one pinned "in both Dockerfiles and in
+  `n3-split/rauthy.yaml`". Since 0.11.0 those files pin `0.38.4` (D-30), so
+  the parenthetical was stale. The sentence now keeps the historical fact
+  that 0.9.0 ran `0.38.2` and records that 0.11.0 moved the pin to `0.38.4`
+  (D-30), pinned by digest in both Dockerfiles and in `n3-split/rauthy.yaml`.
+  Documentation only: no requirement, rendered environment or pinned digest
+  changes; this entry records the correction so the touched unit has an
+  authoring edit to its owning spec.
+
 ## Verification
 
 These commands are the acceptance gate. AC-4 is the live workflow
