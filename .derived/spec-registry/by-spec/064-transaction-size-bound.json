@@ -1,0 +1,74 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2026-12-22",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "011-store-hiqlite"
+    ],
+    "domain": "store",
+    "establishes": [
+      {
+        "kind": "file",
+        "path": "crates/rahi-store/src/txn_size.rs"
+      },
+      {
+        "kind": "file",
+        "path": "crates/rahi-store/tests/txn_size.rs"
+      }
+    ],
+    "extends": [
+      {
+        "nature": "amending",
+        "spec": "011-store-hiqlite",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/store.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "011-store-hiqlite",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/lib.rs"
+        }
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "064-transaction-size-bound",
+    "implementation": "in-progress",
+    "kind": "kernel",
+    "risk": "high",
+    "sectionDigests": {
+      "acceptance-criteria": "0018e06d547ff34ba3fac505e73fc4dc8d2d23dd4f70f9037f4d8dbcbf925dca",
+      "behavior": "6952f408220b5598e465b8ba3a0b674645f40d81db6468f66170e83378a4f4a7",
+      "functional-requirements": "c1303d451c9bdd72f6285c15430689c28912915ee285a2cc8257a2d81ff8ab8f",
+      "out-of-scope": "86799ef28aee75400cdc29906fc620411c9b081f6d41d8c2aedc29a8141cacab",
+      "purpose": "f92a15c2c143f9b5ab48723190467a4f29424b49aee9c761bab44cde8afe9149",
+      "resolved-decisions": "967750904447498ea441086643444724d86c35e13a24879a3617be5865bd058e",
+      "territory": "18bdef6218c39cba4986dac3f92cefdac97250e05d7e2f1389d42052e0337457",
+      "verification": "4d01f054b237284e67d699875b0416133cb15d11bbf8dd4013d8ab26f069ad3f"
+    },
+    "sectionHeadings": [
+      "Purpose",
+      "Territory",
+      "Behavior",
+      "Functional requirements",
+      "Acceptance criteria",
+      "Out of scope",
+      "Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/064-transaction-size-bound/spec.md",
+    "status": "draft",
+    "summary": "The engine serialises a write batch into one replication log entry, and that entry must fit the log file whose size is `wal_size`. An entry larger than the file cannot be written and the write path does not recover from the attempt: the node stops serving writes until it is restarted. The per-parameter ceiling (spec 016 `MAX_VALUE_BYTES`) bounds one value but not the batch, so a batch of many values each under that ceiling can still exceed the file. This spec sets `wal_size` explicitly and refuses a batch whose encoded entry would exceed a stated bound well below it, before the batch reaches the engine, with a stable error, so the store keeps serving.\n",
+    "title": "Bound a transaction's encoded size so one write cannot exceed the replication log file"
+  },
+  "shardHash": "e5a45fc6898e2c2b75e7380c57abb8e42a7dcfe4862bfbc050fe4b681df27c11",
+  "specVersion": "1.11.0"
+}
