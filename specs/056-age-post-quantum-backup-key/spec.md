@@ -188,15 +188,27 @@ hold for age 0.12. It establishes one test file.
   the allows from A suppressing the now-live deprecation; (C) move the code
   to `age::pq` and remove every allow (FR-001, FR-002, B-2, B-6); (D) drop
   the two legacy features and the 010 D-8 / D-9 deny ignores (B-7). The end
-  state carries neither legacy feature, so D-1 holds; parts B and C are a
-  transitional tree that is never released (every part carries a "do not
-  merge before 0.12.1" marker and the set lands together). The legacy
-  features change no runtime behaviour on the classic path: age 0.13 keeps
-  the same `X25519` stanza tag and wrap/unwrap, with no added warning, so a
-  tree between B and C seals and opens classic archives exactly as 0.12
-  did. Alternative rejected: one pull request bundling the bump and the
-  code behind an owner `statecraft-review-exception`, which the guard
-  exists to prevent and which no build session may self-approve.
+  state carries neither legacy feature, so B-1 and D-1 hold. Parts B, C and D
+  are a dependency-ordered stack: B is based on A, C on B, D on C, so the
+  governance gate's refusal of a non-main base keeps any part from merging
+  before the one under it (which is why this part's `governance` and
+  `preflight` fail while A is unmerged; that is the ordering working, not a
+  defect). Each part's pull request is also marked "do not merge before
+  0.12.1". So between part B merging and part D merging, the merged tree does
+  carry the legacy features and seals classic X25519 archives, which B-1 and
+  B-6 prohibit in the end state: that transitional window is the accepted
+  cost of the policy-isolation split, it exists only on `main` during the
+  ordered rollout after 0.12.1, it is never cut as a release, and part D
+  restores the prohibition. The legacy features change no runtime behaviour
+  on the classic path: age 0.13 keeps the same `X25519` stanza tag and
+  wrap/unwrap, with no added warning, so a tree between B and C seals and
+  opens classic archives exactly as 0.12 did. Whether that window is
+  acceptable, or the four parts should instead be gated to land within one
+  release, is the owner's call (recorded open against this spec); nothing a
+  build session writes here settles it. Alternative rejected: one pull
+  request bundling the bump and the code behind an owner
+  `statecraft-review-exception`, which the guard exists to prevent and which
+  no build session may self-approve.
 
 ## Verification
 
