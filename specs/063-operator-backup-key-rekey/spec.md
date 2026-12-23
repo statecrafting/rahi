@@ -205,7 +205,9 @@ rauthy environment.
   single sentence to add to 056 D-1 is that an operator re-key (spec 063) may
   move a classic `backup.key` aside without reading it as an identity. That
   addition is an owner decision, not this spec's to make; this entry records
-  the reading and the one-line option.
+  the reading and the one-line option. Owner, in one line: reply
+  `063: 056 D-1 as is` to keep 056 D-1 unchanged (the recommendation), or
+  `063: 056 D-1 add the sentence` to add the sentence above to 056 D-1.
 - **D-2 (2026-12-22, draft; the classic key is retained, not destroyed).** The
   verb moves the classic key aside rather than deleting it, because it is the
   only key that can open archives taken before the re-key, and destroying it
