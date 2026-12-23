@@ -176,6 +176,27 @@ hold for age 0.12. It establishes one test file.
   approval itself is the owner's `statecraft-review-exception` approval on
   this change's run; this entry records the instruction, it does not
   substitute for that approval.
+- **D-3 (2026-12-22, build decision).** The policy-isolation guard (spec
+  044 section 3.3) refuses a pull request that changes a dependency file
+  (`Cargo.toml`, `Cargo.lock`) and code together, so a breaking bump is
+  reviewed on its own. age 0.12 to 0.13 is breaking (the X25519 API is
+  deprecated and feature-gated), so this spec lands in four parts, each
+  building and passing alone: (A) add `#[allow(deprecated)]` to the classic
+  x25519 sites while still on 0.12, where it is inert; (B) move
+  `Cargo.toml` / `Cargo.lock` to age 0.13 with the `legacy` and
+  `legacy-decrypt` features so the unchanged x25519 code keeps compiling,
+  the allows from A suppressing the now-live deprecation; (C) move the code
+  to `age::pq` and remove every allow (FR-001, FR-002, B-2, B-6); (D) drop
+  the two legacy features and the 010 D-8 / D-9 deny ignores (B-7). The end
+  state carries neither legacy feature, so D-1 holds; parts B and C are a
+  transitional tree that is never released (every part carries a "do not
+  merge before 0.12.1" marker and the set lands together). The legacy
+  features change no runtime behaviour on the classic path: age 0.13 keeps
+  the same `X25519` stanza tag and wrap/unwrap, with no added warning, so a
+  tree between B and C seals and opens classic archives exactly as 0.12
+  did. Alternative rejected: one pull request bundling the bump and the
+  code behind an owner `statecraft-review-exception`, which the guard
+  exists to prevent and which no build session may self-approve.
 
 ## Verification
 
