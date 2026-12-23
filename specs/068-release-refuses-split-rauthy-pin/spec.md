@@ -11,6 +11,7 @@ risk: low
 wave: 3
 depends_on:
   - "031-single-container-packaging"
+  - "039-release-and-out-of-tree-packaging"
   - "053-upstream-dependency-return"
 establishes:
   - "scripts/rauthy-pin-is-consistent.sh"

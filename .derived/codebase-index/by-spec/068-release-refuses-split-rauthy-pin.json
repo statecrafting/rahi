@@ -2,6 +2,7 @@
   "mapping": {
     "dependsOn": [
       "031-single-container-packaging",
+      "039-release-and-out-of-tree-packaging",
       "053-upstream-dependency-return"
     ],
     "implementingPaths": [
@@ -46,5 +47,5 @@
     "specStatus": "draft"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "e4cc3fb320929de9f351d171df3dee14d223068474fc4da7271af2206f4365c0"
+  "shardHash": "18ae2af647acecbb47f74cafdeb6e477dac1e90b0f4e2d03ac485e21326d87c5"
 }
