@@ -157,6 +157,9 @@ establishes one test file. It renders no new variable (it changes the value of
   want a looser or tighter limit, and a refusal would make the setting useless
   for the case it exists to serve. If the owner prefers a floor, B-4 becomes a
   refusal below that floor; that is an owner decision, not taken here.
+  Owner, in one line: reply `062: allow sub-hour` to keep the recommendation
+  (any interval; preflight names a sub-hour one), or `062: floor <duration>`
+  (for example `062: floor 1h`) to make B-4 refuse anything below that floor.
 
 ## Verification
 
