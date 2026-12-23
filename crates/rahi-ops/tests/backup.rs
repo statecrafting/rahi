@@ -169,7 +169,7 @@ fn a_destination_parses_dirs_and_buckets() {
 
 #[test]
 fn seal_refuses_a_manifest_that_is_incomplete_or_stale() {
-    let identity = age::x25519::Identity::generate();
+    let identity = age::pq::Identity::generate();
     let parts = vec![
         archive::Part::new(APP_DIR, "a.sqlite", b"a".to_vec()),
         archive::Part::new(RAUTHY_DIR, "r.sqlite", b"r".to_vec()),

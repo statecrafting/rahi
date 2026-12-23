@@ -218,7 +218,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 pub fn seal(
     parts: &[Part],
     manifest: &ArchiveManifest,
-    recipient: &age::x25519::Recipient,
+    recipient: &dyn age::Recipient,
 ) -> Result<Vec<u8>> {
     manifest.check_complete()?;
     for part in parts {
@@ -245,7 +245,7 @@ pub fn seal(
         .map_err(|err| Error::Io(format!("the archive cannot be finished: {err}")))?;
 
     let encryptor =
-        age::Encryptor::with_recipients(std::iter::once(recipient as &dyn age::Recipient))
+        age::Encryptor::with_recipients(std::iter::once(recipient))
             .map_err(|err| Error::Config(format!("the backup recipient is unusable: {err}")))?;
     let mut sealed = Vec::with_capacity(plain.len() + 512);
     let mut writer = encryptor
@@ -269,12 +269,12 @@ pub fn seal(
 /// [`FORMAT`] or is incomplete; [`Error::Io`] on a malformed stream.
 pub fn open(
     sealed: &[u8],
-    identity: &age::x25519::Identity,
+    identity: &dyn age::Identity,
 ) -> Result<(ArchiveManifest, Vec<Part>)> {
     let decryptor = age::Decryptor::new(sealed)
         .map_err(|err| Error::Io(format!("not an age archive: {err}")))?;
     let mut reader = decryptor
-        .decrypt(std::iter::once(identity as &dyn age::Identity))
+        .decrypt(std::iter::once(identity))
         .map_err(|err| match err {
             age::DecryptError::NoMatchingKeys => {
                 Error::Unauthorized("the backup key does not open this archive".to_owned())
