@@ -1,0 +1,60 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2026-12-22",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "030-operational-verbs",
+      "031-single-container-packaging",
+      "056-age-post-quantum-backup-key"
+    ],
+    "domain": "ops",
+    "establishes": [
+      {
+        "kind": "file",
+        "path": "crates/rahi-ops/src/rekey.rs"
+      },
+      {
+        "kind": "file",
+        "path": "crates/rahi-ops/tests/rekey.rs"
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "063-operator-backup-key-rekey",
+    "implementation": "pending",
+    "kind": "feature",
+    "risk": "critical",
+    "sectionDigests": {
+      "063-operator-initiated-backup-key-re-key": "ada17a859a17239f44473b935ea322c00d4183424740643561d2ef29192f8ec7",
+      "1-purpose": "dc495ef44638d570f516ad06717cfceb4f979a5acbab5bfa1a236234b2e2689f",
+      "2-territory": "3e78bc06b751d4637f2ec41d3e7f9d15aeddc6597d1a7c94f742b1eb3f32b918",
+      "3-behavior": "25d2efb8e3cd57f2318c6bee106f8871c7dd711dfeb4d777f23a8588ec161950",
+      "4-functional-requirements": "f40361b8bf2d6bf4b7763221535f56530838f8737ffdbfa4c0c714e73c9074f8",
+      "5-acceptance-criteria": "943efa5972ab6b2e0212feac7cde9a6040ff053ef81305027bfa5a82b4b7b2c2",
+      "6-out-of-scope": "09e004e54f11f969fd5b2697c9b9e8298df57ecd7578f5e5f950001c55578421",
+      "7-resolved-decisions": "a4ded0f0665bfa0f84ddadf14c6a7ddc83e489a95a3221a26c343da03d1a5fd3",
+      "verification": "024f311b87eae813570dc476749834beca8a76f8418954f4729ff8502d4f0a54"
+    },
+    "sectionHeadings": [
+      "063: Operator-initiated backup key re-key",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "4. Functional requirements",
+      "5. Acceptance criteria",
+      "6. Out of scope",
+      "7. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/063-operator-backup-key-rekey/spec.md",
+    "status": "draft",
+    "summary": "Spec 056 moves backups to a post-quantum age backup key and refuses a classic X25519 key or archive by name (056 B-6, D-1). A cell first-booted before 056 holds a classic `backup.key`; because keys are minted once at first boot (031 B-2) and never over an existing file, the only path 056 offers such a cell is a fresh volume, which recreates the IdP's users, clients and passkeys a second time on a live platform. This spec adds an explicit operator verb that re-keys a cell in place: it mints a post-quantum identity beside the classic key, switches sealing to it, and proves the new key by taking and opening a fresh backup before it reports success. It never runs at boot and never automatically. The classic key is removed from the key set and left to the operator to keep offline for old archives, which stay restorable only by a pre-056 release holding that classic key. The verb neither seals to nor opens with a classic key, so it does not contradict 056 D-1; whether D-1's text needs a word added is called out for the owner.\n",
+    "title": "Operator-initiated backup key re-key: a verb that moves a cell from its classic age backup key to a post-quantum one in place, with a fresh verified backup, so a live cell need not be rebuilt on a new volume to adopt spec 056"
+  },
+  "shardHash": "441cd003642bf804a6c0b18b6beb8c6f411de5222dc259d4823c0d711512d8cb",
+  "specVersion": "1.11.0"
+}

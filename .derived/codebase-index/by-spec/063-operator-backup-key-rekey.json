@@ -1,0 +1,49 @@
+{
+  "diagnostics": {
+    "errors": [],
+    "warnings": [
+      {
+        "code": "W-001",
+        "message": "spec '063-operator-backup-key-rekey' file unit 'crates/rahi-ops/src/rekey.rs' does not exist",
+        "path": "crates/rahi-ops/src/rekey.rs"
+      },
+      {
+        "code": "W-001",
+        "message": "spec '063-operator-backup-key-rekey' file unit 'crates/rahi-ops/tests/rekey.rs' does not exist",
+        "path": "crates/rahi-ops/tests/rekey.rs"
+      }
+    ]
+  },
+  "mapping": {
+    "dependsOn": [
+      "030-operational-verbs",
+      "031-single-container-packaging",
+      "056-age-post-quantum-backup-key"
+    ],
+    "implementingPaths": [],
+    "resolvedUnits": [
+      {
+        "locations": [],
+        "ownership": true,
+        "sourceField": "establishes",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/rekey.rs"
+        }
+      },
+      {
+        "locations": [],
+        "ownership": true,
+        "sourceField": "establishes",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/tests/rekey.rs"
+        }
+      }
+    ],
+    "specId": "063-operator-backup-key-rekey",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "441cd003642bf804a6c0b18b6beb8c6f411de5222dc259d4823c0d711512d8cb"
+}
