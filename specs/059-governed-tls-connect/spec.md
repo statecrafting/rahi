@@ -390,6 +390,16 @@ so the capability belongs here.
   showing. Both edits sit on `extends` edges to 015's test file and
   fixture directory. Alternative rejected: adding `net.connect` to
   `valid.toml`, which FR-003 forbids.
+- **D-12 (2026-12-23, test added; no behaviour change).** B-2's rule that a
+  declared port or protocol is matched exactly and never admitted by
+  silence gained a property test in `capability.rs`'s inline `mod tests`: a
+  hand-rolled xorshift64 generator (the tree pins no proptest dependency)
+  draws, for each of the five constraint dimensions, a sometimes-declared
+  constraint and a sometimes-absent fact over small overlapping alphabets.
+  An independent per-field oracle recomputes the expected verdict, `admits`
+  must agree on every draw, and the silence case is asserted directly. It
+  is an inline unit test because `admits` is `pub(crate)`. Nothing the spec
+  requires changes.
 
 ## Verification
 
