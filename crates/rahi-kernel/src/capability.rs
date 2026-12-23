@@ -597,4 +597,112 @@ mod tests {
         );
         assert_eq!(CapabilityKind::NetConnect.family(), ResourceFamily::Egress);
     }
+
+    /// Spec 059 B-2 and 015 adjudication: `admits` is `Ok` exactly when every
+    /// declared constraint has a present, matching fact; a declared
+    /// constraint and an absent fact (silence) must deny. This is a
+    /// hand-rolled property test (the repo pins no proptest dependency): an
+    /// xorshift64 generator draws, for each of the five dimensions, a
+    /// sometimes-declared constraint and a sometimes-absent fact over small
+    /// overlapping alphabets, so matches, mismatches and silences all occur.
+    /// An independent per-field oracle recomputes the expected verdict, and
+    /// `admits` must agree on every draw. The silence case is asserted
+    /// directly as well, so a future change that let one dimension pass by
+    /// omission would fail here, not in production.
+    #[test]
+    fn admits_agrees_with_a_per_field_oracle_and_never_passes_by_silence() {
+        let tables: [ResourceName; 2] = [
+            ResourceName::parse("notes").expect("table parses"),
+            ResourceName::parse("users").expect("table parses"),
+        ];
+        let hosts: [ResourceName; 2] = [
+            ResourceName::parse("example.com").expect("host parses"),
+            ResourceName::parse("*.example.com").expect("host parses"),
+        ];
+        let key_prefixes = ["demo:", "a", "n/"];
+        let ports: [u16; 3] = [80, 443, 993];
+        let protocols = ["https", "imaps"];
+
+        let fact_keys = ["demo:x", "a", "ab", "n/1", "rl:x"];
+        let fact_tables = ["notes", "users", "other"];
+        let fact_hosts = ["example.com", "api.example.com", "evil.com"];
+        let fact_ports: [u64; 4] = [80, 443, 993, 143];
+        let fact_protocols = ["https", "imaps", "imap"];
+
+        let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        // `Some(index)` about two draws in three, else `None` (silence).
+        let opt = |r: u64, len: usize| -> Option<usize> {
+            if r.is_multiple_of(3) {
+                None
+            } else {
+                Some(((r >> 2) as usize) % len)
+            }
+        };
+
+        for _ in 0..100_000 {
+            let kp = opt(next(), key_prefixes.len());
+            let tb = opt(next(), tables.len());
+            let ht = opt(next(), hosts.len());
+            let pt = opt(next(), ports.len());
+            let pr = opt(next(), protocols.len());
+            let allow_private = next().is_multiple_of(2);
+
+            let c = Constraints {
+                key_prefix: kp.map(|i| key_prefixes[i].to_owned()),
+                table: tb.map(|i| tables[i].clone()),
+                host: ht.map(|i| hosts[i].clone()),
+                port: pt.map(|i| ports[i]),
+                protocol: pr.map(|i| protocols[i].to_owned()),
+                allow_private,
+            };
+
+            let facts = Facts {
+                key: opt(next(), fact_keys.len()).map(|i| fact_keys[i]),
+                table: opt(next(), fact_tables.len()).map(|i| fact_tables[i]),
+                host: opt(next(), fact_hosts.len()).map(|i| fact_hosts[i]),
+                port: opt(next(), fact_ports.len()).map(|i| fact_ports[i]),
+                protocol: opt(next(), fact_protocols.len()).map(|i| fact_protocols[i]),
+            };
+
+            let key_ok = match &c.key_prefix {
+                None => true,
+                Some(p) => facts.key.is_some_and(|k| k.starts_with(p.as_str())),
+            };
+            let table_ok = match &c.table {
+                None => true,
+                Some(t) => facts.table == Some(t.as_str()),
+            };
+            let host_ok = match &c.host {
+                None => true,
+                Some(pat) => facts.host.is_some_and(|h| pat.matches_host(h)),
+            };
+            let port_ok = match c.port {
+                None => true,
+                Some(p) => facts.port == Some(u64::from(p)),
+            };
+            let protocol_ok = match &c.protocol {
+                None => true,
+                Some(p) => facts.protocol == Some(p.as_str()),
+            };
+            let expected = key_ok && table_ok && host_ok && port_ok && protocol_ok;
+
+            let got = c.admits(facts).is_ok();
+            assert_eq!(got, expected, "admits disagreed with the oracle: {c:?} / {facts:?}");
+
+            let silent = (c.key_prefix.is_some() && facts.key.is_none())
+                || (c.table.is_some() && facts.table.is_none())
+                || (c.host.is_some() && facts.host.is_none())
+                || (c.port.is_some() && facts.port.is_none())
+                || (c.protocol.is_some() && facts.protocol.is_none());
+            if silent {
+                assert!(!got, "a declared constraint was admitted by silence: {c:?} / {facts:?}");
+            }
+        }
+    }
 }
