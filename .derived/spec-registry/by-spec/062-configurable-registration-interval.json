@@ -1,0 +1,56 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2026-12-22",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "030-operational-verbs",
+      "031-single-container-packaging",
+      "052-self-registered-client-tokens"
+    ],
+    "domain": "identity",
+    "establishes": [
+      {
+        "kind": "file",
+        "path": "crates/rahi-idp/tests/registration_interval.rs"
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "062-configurable-registration-interval",
+    "implementation": "pending",
+    "kind": "feature",
+    "risk": "medium",
+    "sectionDigests": {
+      "062-configurable-dynamic-client-registration-interval": "0a2a5b816d08904e2ac2d2121a2a1e88f327cde96324d56db007e664a6e96141",
+      "1-purpose": "8a5a3cdf2072f9e7f92862e80c25f9857352f95be20bd492d29b4b48a002d531",
+      "2-territory": "73766cdf48e8a333901976cceed5f226c41271654e3ae591f4b3918c10adf039",
+      "3-behavior": "0d5cdb31a46b099499260659821fb22f467a145b0a31b7f8c82cf1f4a5d8b2b2",
+      "4-functional-requirements": "2ce843028fe08c2bb64dff26b19a908afe58b2e02b2a524ffd4c7d81290e1780",
+      "5-acceptance-criteria": "35ba967671d8dd1af71a8daf0e0987141cceaeb14713f68cf2cfba36bc48490c",
+      "6-out-of-scope": "b09c2da1819ebd89291347d6b643da405eaf551838edbdef187b10af64128251",
+      "7-resolved-decisions": "eb9f2e7cc76d1d2f0052da962ef8be3a55780bc337887dbfd1e2c05853a62e85",
+      "verification": "78f2779e7fbae1086e7f93f3c4165a905af2fe9bcdee902558698a1ec1d512db"
+    },
+    "sectionHeadings": [
+      "062: Configurable dynamic-client registration interval",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "4. Functional requirements",
+      "5. Acceptance criteria",
+      "6. Out of scope",
+      "7. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/062-configurable-registration-interval/spec.md",
+    "status": "draft",
+    "summary": "Spec 052 pins the dynamic-client registration rate limit rauthy applies to the open endpoint (`dynamic_clients.rate_limit_reg`, the variable `DYN_CLIENT_RATE_LIMIT_REG`) to one registration per address per hour, in the chassis constant `RAUTHY_RATE_LIMIT_REG = \"1h\"`, so neither the rendered environment nor rauthy's file can change it (052 D-8, D-13). The owner asked (2026-12-22) that this interval be configurable as its own rahi change. This spec makes the interval a cell setting carried on the same `DynamicClients` settings 052 already validates, defaulting to `1h` so an unset cell renders exactly what 0.12.0 does. The value is validated to a duration rauthy renders exactly; an interval below one hour is allowed, and `preflight` reports it so an operator weakening the limit on a public origin sees it named. The interval still binds only to the open endpoint, which is the only place rauthy applies it (052 D-13).\n",
+    "title": "Configurable dynamic-client registration interval: the rate limit rauthy applies to the open registration endpoint becomes a cell setting with a one-hour default, instead of a value pinned in the chassis"
+  },
+  "shardHash": "ddd70a742984e0df4e4f94c7a421eb5eb3d764944170ecc6705ab01af9105973",
+  "specVersion": "1.11.0"
+}

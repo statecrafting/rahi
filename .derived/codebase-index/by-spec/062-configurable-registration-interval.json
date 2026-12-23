@@ -1,0 +1,35 @@
+{
+  "diagnostics": {
+    "errors": [],
+    "warnings": [
+      {
+        "code": "W-001",
+        "message": "spec '062-configurable-registration-interval' file unit 'crates/rahi-idp/tests/registration_interval.rs' does not exist",
+        "path": "crates/rahi-idp/tests/registration_interval.rs"
+      }
+    ]
+  },
+  "mapping": {
+    "dependsOn": [
+      "030-operational-verbs",
+      "031-single-container-packaging",
+      "052-self-registered-client-tokens"
+    ],
+    "implementingPaths": [],
+    "resolvedUnits": [
+      {
+        "locations": [],
+        "ownership": true,
+        "sourceField": "establishes",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/tests/registration_interval.rs"
+        }
+      }
+    ],
+    "specId": "062-configurable-registration-interval",
+    "specStatus": "draft"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "ddd70a742984e0df4e4f94c7a421eb5eb3d764944170ecc6705ab01af9105973"
+}
