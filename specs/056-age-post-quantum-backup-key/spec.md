@@ -209,6 +209,24 @@ hold for age 0.12. It establishes one test file.
   request bundling the bump and the code behind an owner
   `statecraft-review-exception`, which the guard exists to prevent and which
   no build session may self-approve.
+- **D-4 (2026-12-23, owner decision).** The window D-3 recorded open is now
+  settled by the owner (decision item 128 of 2026-12-23, the owner's "all as
+  recommended" against the decision sheet; lines R1 and R2). The transitional
+  window on `main` is accepted, with two bounds. (R2) No release is cut inside
+  it: a release-path guard (its own spec, the release legacy guard) refuses to
+  tag a tree that still carries the `legacy` / `legacy-decrypt` age features,
+  so the window lives only on `main` between parts B and D and is never
+  published, exactly as D-3 described it and the owner now ratifies. (R1)
+  Re-key first: no release carrying this spec is cut until an in-place
+  backup-key re-key verb exists (spec 063, operator-initiated backup key
+  re-key), so an operator can move a cell minted before 056 from its classic
+  `backup.key` to the post-quantum recipient, with a fresh verified backup,
+  before the end state refuses the classic key (B-6, D-1). This entry settles
+  the open question in D-3 and amends no requirement: B-1 and B-6 still fix the
+  end state, D-1 stands as written (the owner kept its text as is), and the
+  only new content is the owner's answer. It bears on this part (B): the
+  age-0.13-with-legacy tree this pull request puts on `main` is the start of
+  the accepted, release-guarded window, not a defect.
 
 ## Verification
 
