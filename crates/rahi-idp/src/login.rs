@@ -708,4 +708,92 @@ mod tests {
         assert_eq!(CALLBACK_PATH, "/callback");
         assert_eq!(LOGOUT_PATH, "/logout");
     }
+
+    /// Spec 057 B-2 and B-4, the open-redirect property: no value that
+    /// `same_origin_path` accepts can leave the cell's origin once resolved.
+    /// The oracle is the `url` crate (the WHATWG parser a browser follows),
+    /// not our own reasoning: for every accepted value, joining it onto a
+    /// concrete origin must yield the SAME origin. A hand-rolled xorshift64
+    /// generator (the repo pins no proptest dependency) draws short strings
+    /// from the dangerous alphabet (slashes, backslashes, percent-escapes one
+    /// and two levels deep, control bytes, dots, a colon, query and fragment
+    /// marks), biased to a leading `/` so the accepting branch is exercised.
+    /// A curated list of known redirect vectors runs through the same oracle.
+    #[test]
+    #[allow(clippy::indexing_slicing)]
+    fn an_accepted_return_to_never_leaves_the_origin() {
+        use url::Url;
+
+        let base = Url::parse("https://cell.example.com/").expect("the base origin parses");
+
+        let check = |s: &str| {
+            if same_origin_path(s).is_ok() {
+                let joined = base
+                    .join(s)
+                    .unwrap_or_else(|e| panic!("accepted {s:?} but the url crate refused it: {e}"));
+                assert_eq!(
+                    joined.origin(),
+                    base.origin(),
+                    "accepted {s:?} resolved off-origin to {joined}"
+                );
+            }
+        };
+
+        for s in [
+            "/",
+            "//evil.com",
+            "/\\evil.com",
+            "\\\\evil.com",
+            "/%2f%2fevil.com",
+            "/%2F/evil.com",
+            "/%252f%252fevil.com",
+            "/%5cevil.com",
+            "/%5Cevil.com",
+            "/.//evil.com",
+            "/..//evil.com",
+            "/%2e%2e//evil.com",
+            "/%2E/x",
+            "https://evil.com",
+            "/\tx",
+            "/ /x",
+            "/app?r=//evil.com",
+            "/app#//evil.com",
+            "/%00",
+            "/%",
+            "/%zz",
+            "/a%2",
+            "/\u{0085}x",
+            "/session",
+            "/auth/v1/",
+            "/\\/evil.com",
+            "/@evil.com",
+            "/\t/evil.com",
+        ] {
+            check(s);
+        }
+
+        let alphabet: &[u8] = b"/\\.%abcef0125: \t\n\r?#@";
+        let mut state: u64 = 0x2545_f491_4f6c_dd1d;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for _ in 0..100_000 {
+            let len = (next() % 12) as usize;
+            let mut bytes: Vec<u8> = Vec::with_capacity(len + 1);
+            // Bias to a leading slash: a value without one is rejected at once,
+            // so this spends the draws on the branch that actually decides.
+            if !next().is_multiple_of(4) {
+                bytes.push(b'/');
+            }
+            for _ in 0..len {
+                bytes.push(alphabet[(next() as usize) % alphabet.len()]);
+            }
+            // Every byte above is ASCII, so this is a faithful round-trip.
+            let s = String::from_utf8(bytes).expect("an ascii alphabet is valid utf8");
+            check(&s);
+        }
+    }
 }
