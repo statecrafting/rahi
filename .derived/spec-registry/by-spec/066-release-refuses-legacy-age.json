@@ -1,0 +1,71 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2026-12-23",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "056-age-post-quantum-backup-key",
+      "039-release-and-out-of-tree-packaging"
+    ],
+    "domain": "ops",
+    "establishes": [
+      {
+        "kind": "file",
+        "path": "scripts/no-release-with-legacy-age.sh"
+      }
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "039-release-and-out-of-tree-packaging",
+        "unit": {
+          "kind": "file",
+          "path": ".github/workflows/release.yml"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "001-agentic-harness",
+        "unit": {
+          "kind": "file",
+          "path": ".github/workflows/release.yml"
+        }
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "066-release-refuses-legacy-age",
+    "implementation": "in-progress",
+    "kind": "tooling",
+    "risk": "low",
+    "sectionDigests": {
+      "acceptance-criteria": "aa5e681dd1bca1aa881c28dc1821903e31d6ffe291bba0c665edc717810ce12c",
+      "behavior": "562fc385f05e94aa838414fb2c5fc910a191d5f22cb624a9227fed9d287ff31b",
+      "functional-requirements": "26a04df11f37997a3f93941e7e553b19a1cfb327cd3f00ffe7edb034aeb808d9",
+      "out-of-scope": "db97bc5e2ce377b71b0d7385bcc5ceb235fdbc1d8a65c2a4046e30dbc258bfed",
+      "purpose": "9f11da686f55cdb5c7106f6fbf781a47b05bacc1f143e3b2d67aee25f54809c3",
+      "resolved-decisions": "4e78abd5e8899dd6ecbc636be6a6125a0fedbe399211746ecea92d93cad056ac",
+      "territory": "fbcd486849ddbcdbf5afc90cafbf3ef2c0a840491e8925d9fdf7888cc8040387",
+      "verification": "33b138fc2dd07d5e23d01b6e4d2ebaac31dbf227a825cf50cc4a99ba0b914f79"
+    },
+    "sectionHeadings": [
+      "Purpose",
+      "Territory",
+      "Behavior",
+      "Functional requirements",
+      "Acceptance criteria",
+      "Out of scope",
+      "Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/066-release-refuses-legacy-age/spec.md",
+    "status": "draft",
+    "summary": "Spec 056's age 0.13 migration lands in parts (056 D-3), and between the part that turns age's `legacy` / `legacy-decrypt` features on and the part that turns them off there is a window on `main` where a backup would seal a classic X25519 recipient, which 056 B-1 and B-6 forbid in a released tree. This spec makes \"no release inside that window\" a control rather than a promise: a step in the release path refuses to cut a `v*` tag while the workspace `age` dependency enables either legacy feature, so the window can exist on `main` without any released tree ever carrying X25519.\n",
+    "title": "The release path refuses to cut a tag while age's legacy features are on"
+  },
+  "shardHash": "351277c5eb4f2b67fd93e0186f10db95e30f71f1fea3a625fd9746e9ce05ab0c",
+  "specVersion": "1.11.0"
+}

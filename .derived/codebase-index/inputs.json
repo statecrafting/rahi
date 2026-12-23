@@ -112,7 +112,7 @@
       "contentHash": "bb2877dc39a3884994ea5dc0de0223479e1a074a4ea2351c6b1cb1b5391493a6"
     },
     ".github/workflows/release.yml": {
-      "contentHash": "d3b1c53e9154eecd0ad4b7ce4d45cbce50053b78cd6c0402a7056061e2b966dd"
+      "contentHash": "acc4f3be87c4df76a6ee817fe63236c8e462b54829b9bcb31e6ec43b27049a4f"
     },
     ".github/workflows/statecraft-ai-review.yml": {
       "contentHash": "f47b22fd54ddac616ceef064b8a424030da5e259d1e6f6242f96876df71d75de"
@@ -275,6 +275,9 @@
     },
     "scripts/k8s-validate.sh": {
       "contentHash": "8bca0b29dd0a9e1b629dd4f5f25ffc3170fcc57862dfc94098909c3fba8291d5"
+    },
+    "scripts/no-release-with-legacy-age.sh": {
+      "contentHash": "50c496cf39249b128c7d336f4c0da4a1f479457ba0dc07abe4e496f35938967e"
     },
     "scripts/spec-dag.sh": {
       "contentHash": "84d4793c8a1a811ab25ce7d45b9a66d92364015883bd4a72c8741b9898ab1d05"

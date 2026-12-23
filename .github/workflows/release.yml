@@ -94,6 +94,15 @@ jobs:
           [ "$tag" = "$version" ] \
             || { echo "tag ${GITHUB_REF_NAME} does not name version ${version}" >&2; exit 1; }
 
+      # Spec 066: a release carries no classic age recipient. The age 0.13
+      # migration (056 D-3) leaves a window on main where the legacy features
+      # are on; this refuses to cut a tag inside it, so 056 B-1/B-6 hold for
+      # every released tree. `publish-crates` needs this job, so a failure
+      # here stops the release.
+      - name: A release carries no classic age feature
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: sh scripts/no-release-with-legacy-age.sh Cargo.toml
+
   consumer:
     name: the consumer stanza
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
