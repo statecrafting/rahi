@@ -115,6 +115,17 @@ rauthy environment.
   sealed to the classic key and is restorable only by a pre-056 release using
   the retained classic key; the post-quantum key does not and cannot open
   them. The re-key does not and cannot migrate an existing archive's contents.
+- **B-7 (a re-run heals an interrupted re-key).** The verb is safe to run
+  again after an interruption. At every instant of its work the cell has one
+  usable `backup.key`: a re-key is interrupted either before the switch (the
+  classic key is still, or again, at `backup.key`) or after it (a post-quantum
+  key is at `backup.key`), never with `backup.key` missing. A re-run detects a
+  half-finished re-key, by the presence of the moved-aside classic file beside
+  a `backup.key` and the absence of a verified backup under the new key, and
+  either finishes it (takes and verifies the backup, B-3) or, if the switch had
+  not completed, puts the classic key back at `backup.key`. It never leaves the
+  cell with no usable backup key and never silently seals under an unverified
+  new key.
 
 ## 4. Functional requirements
 
@@ -127,7 +138,9 @@ rauthy environment.
   is renamed (not copied-then-deleted) and the new key written whole, so an
   interrupted re-key leaves either the classic key at `backup.key` or the
   post-quantum key at `backup.key` with the classic one beside it, never a
-  truncated or absent key.
+  truncated or absent key. The verb's steps are ordered and each is
+  individually recoverable so a re-run (B-7) can tell which step was reached
+  from the files on disk alone and resume or roll back from there.
 - **FR-003.** The verb exits non-zero with a message naming the cause when a
   backup is running (B-4), when `backup.key` is already post-quantum (B-4),
   when there is no key set (B-4), and when the proving backup fails to verify
@@ -139,6 +152,13 @@ rauthy environment.
   refusal when a backup is in progress; the proving backup is taken and opened
   before success; and that an archive sealed before the re-key is refused by
   056 B-6 when offered to this release with the post-quantum key.
+- **FR-005.** A test simulates an interruption between moving the classic key
+  aside and the verified backup (B-7): with the classic file moved aside and
+  the new key in place but no verified backup recorded, a re-run completes and
+  leaves a working post-quantum `backup.key` with a verified backup; with the
+  classic file moved aside and the new key not yet written, a re-run restores
+  the classic key at `backup.key`. In neither case is the cell left with no
+  usable backup key.
 
 ## 5. Acceptance criteria
 
@@ -152,6 +172,11 @@ rauthy environment.
   by a classic key.
 - **AC-4.** `cargo clippy --workspace --all-targets --locked -- -D warnings`
   passes.
+- **AC-5.** The interruption test (FR-005) passes: a re-key interrupted
+  between the move-aside and the verified backup either completes on re-run
+  (a working post-quantum `backup.key` with a verified backup) or, if the
+  switch had not completed, restores the classic key at `backup.key`; the cell
+  is never left with no usable backup key.
 
 ## 6. Out of scope
 
