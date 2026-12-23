@@ -6,7 +6,7 @@ kind: kernel
 domain: ops
 created: "2026-12-11"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: critical
 wave: 3
 depends_on:
@@ -197,6 +197,17 @@ hold for age 0.12. It establishes one test file.
   did. Alternative rejected: one pull request bundling the bump and the
   code behind an owner `statecraft-review-exception`, which the guard
   exists to prevent and which no build session may self-approve.
+- **D-4 (2026-12-22, build decision).** B-7 is discharged: `deny.toml`
+  drops both the RUSTSEC-2026-0387 ignore (010 D-8) and the
+  RUSTSEC-2026-0620 ignore (010 D-9). age 0.13's post-quantum hybrid pulls
+  x25519-dalek 3, which carries curve25519-dalek 5.1.0, and crypto-bigint
+  0.7.12, so neither advisory matches a crate in the tree; `cargo deny
+  check` passes with the ignores removed (AC-4). B-7's conditional "keep
+  with a note if the advisory still matches" did not fire, since neither
+  matches. This part (step 4 of D-3's split) also drops the `legacy` and
+  `legacy-decrypt` features, leaving age built with neither (D-1), which
+  changes no crate in `Cargo.lock` because the features gate age's own code,
+  not its dependencies. 056 flips to implementation: complete here.
 
 ## Verification
 
