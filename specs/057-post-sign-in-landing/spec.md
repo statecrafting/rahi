@@ -233,17 +233,19 @@ only as a path on this origin, and it rides inside the sealed login cookie
   the bare `<origin>` before; a browser resolves both to the same page,
   which is what B-1 and AC-5 mean by "as before".
 - **D-8 (2026-12-23, test added; no behaviour change).** B-2 and B-4 are
-  the open-redirect guard, so `same_origin_path` gained a property test
-  alongside the fixed vectors in `tests/landing.rs`: a hand-rolled
-  xorshift64 generator (the tree pins no proptest dependency) draws short
-  strings from the dangerous alphabet (slashes, backslashes, percent
-  escapes one and two levels deep, control bytes, dots, a colon, query and
-  fragment marks) and asserts that every value the function accepts, joined
-  onto a concrete origin by the `url` crate, resolves to the same origin.
-  The `url` crate, not this spec's own reasoning, is the oracle. The test
-  lives in the inline `mod tests` of `login.rs` because `url` is a library
-  dependency, not a dev-dependency the integration test could name. Nothing
-  the spec requires changes.
+  the open-redirect guard, so `same_origin_path` gained a property test: a
+  hand-rolled xorshift64 generator (the tree pins no proptest dependency)
+  draws short strings from the dangerous alphabet (slashes, backslashes,
+  percent escapes one and two levels deep, control bytes, dots, a colon,
+  query and fragment marks), together with a curated list of known redirect
+  vectors, and asserts that every value the function accepts, joined onto a
+  concrete origin by the `url` crate, resolves to the same origin. The `url`
+  crate, not this spec's own reasoning, is the oracle. The test sits in
+  `login.rs`'s inline `mod tests`, beside the function. It could equally
+  live in `tests/landing.rs`: `same_origin_path` is `pub` and an integration
+  test can name the `url` dependency (both verified by compiling a probe),
+  so placing it inline is locality, not necessity. Nothing the spec requires
+  changes.
 
 ## Verification
 
