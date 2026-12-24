@@ -31,7 +31,7 @@
       "wave": 3
     },
     "id": "068-release-refuses-split-rauthy-pin",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "kind": "tooling",
     "risk": "low",
     "sectionDigests": {
@@ -59,6 +59,6 @@
     "summary": "A cell is one deployment unit (spec 000): the single container built from docker/Dockerfile and docker/runtime.Dockerfile, and the split N=3 overlay in deploy/n3-split/rauthy.yaml, must start the same rauthy. Spec 053 (B-11, D-13) says builds that pin different rauthy versions cannot read each other's stores. Nothing stops a bump from moving one pin and leaving the others behind: #271 was that drift caught by a reader, in a doc. This spec adds scripts/rauthy-pin-is-consistent.sh, which refuses a release whose three live deployment files pin different rauthy image digests, and a tag-only step in the release path that runs it.\n",
     "title": "A release refuses a split rauthy pin"
   },
-  "shardHash": "1f7b5a0e0585e0a286aa2b07c666b1bb71f23edaf1624c361dbb3af8a97ef00c",
+  "shardHash": "b92ce3d311bfa1d98dff9952c900961b14cdf2a6af89917101ec2981f0eb42d6",
   "specVersion": "1.11.0"
 }
