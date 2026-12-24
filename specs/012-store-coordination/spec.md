@@ -298,15 +298,18 @@ which uses `txn` plus a unique index and no primitive from here (013).
   before this form never wrote: that build reads and writes the bare key, this
   build the reserved key, and the two never hand each other a value for the
   same caller key. Neither direction of a version change reads the other's
-  bytes; each finds its own key absent and rebuilds. `kv_del` removes both the
-  reserved and the bare key (the reserved first, both attempted, the first
+  bytes; each finds its own key absent and rebuilds. For a key the guard admits, `kv_del` removes both the
+  reserved and the bare key (the reserved first, both then attempted, the first
   error returned), so a value deleted after the change cannot reappear under
-  the other name. A caller key that already begins with the reserved prefix is
+  the other name; a key that carries the reserved prefix is refused before
+  either delete, and no value can have been stored under such a key. A caller key that already begins with the reserved prefix is
   refused with `Error::Integrity`; the only in-tree KV keys are the session
   cache's `session:<id>` (spec 022), which this crate owns, and the guard keeps
   an out-of-tree caller from constructing a colliding name. Tests cover the
-  round trip under the reserved key, the delete, the prefix guard on every
-  operation, and that the stored key differs from the bare key. Remaining limit
+  round trip under the reserved key, the prefix guard on every operation, that
+  the stored key differs from the bare key, that a value written under the bare
+  key is never returned for its caller key, and that the delete removes both
+  the reserved and the bare key. Remaining limit
   (stated in compatibility terms): a value a build before this form wrote
   persists under its bare key until its own TTL, and such a build reads its own
   bare values after a downgrade; a downgrade across this change is therefore

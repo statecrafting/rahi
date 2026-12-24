@@ -98,12 +98,15 @@ impl StoreHandle {
     /// Delete a value from the KV cache. Deleting an absent key is not an
     /// error.
     ///
-    /// Both the reserved key this build writes and the bare key a build before
-    /// the self-describing form used are deleted, so a value deleted now
-    /// cannot reappear under the other name after a version change (spec 012
-    /// D-12). Both deletes are attempted; the reserved key goes first and the
-    /// first error, if any, is returned, so a failure on one key never leaves
-    /// the other unattempted.
+    /// For a key the guard admits, both the reserved key this build writes and
+    /// the bare key a build before the self-describing form used are deleted,
+    /// so a value deleted now cannot reappear under the other name after a
+    /// version change (spec 012 D-12). The reserved key goes first, both
+    /// deletes are then attempted, and the first error, if any, is returned,
+    /// so a failure on one of the two keys never leaves the other unattempted.
+    /// A key that begins with the reserved prefix is refused before either
+    /// delete; no value can have been stored under such a key, since `kv_put`
+    /// refuses it too.
     ///
     /// # Errors
     ///
