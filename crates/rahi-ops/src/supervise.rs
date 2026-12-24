@@ -414,6 +414,40 @@ pub async fn reapply_rendered_key_access(api: &RauthyApi, keys: &KeySet) -> Resu
     Ok(())
 }
 
+/// Ensure the operator's own API key after the custody step (spec 058 B-3),
+/// and say what happened: `Ok` is a clause for the supervisor's line, empty
+/// when there was nothing to do, and `Err` is one warning line.
+///
+/// Never a boot failure: the key serves no request, and the verbs that
+/// present it name `operator_token` when it is missing (058 D-8).
+///
+/// # Errors
+///
+/// The warning, when the key set holds no backup passkey or the key could
+/// not be ensured.
+pub async fn ensure_operator_key(
+    config: &Config,
+    keys: &KeySet,
+    api: &RauthyApi,
+) -> std::result::Result<&'static str, String> {
+    use crate::operator_key::{Ensured, ensure};
+    match ensure(api.base(), keys, &crate::rauthy_dir(config)).await {
+        Ok(Ensured::Current) => Ok(""),
+        Ok(Ensured::Created) => Ok("operator key created"),
+        Ok(Ensured::Renewed) => Ok("operator key secret renewed"),
+        Ok(Ensured::AccessReset) => Ok("operator key access reset"),
+        Ok(Ensured::NoPasskey) => Err(format!(
+            "no {}: the operator key is not provisioned, and `rahi idp blocks`, `unblock` and \
+             `delete-user` cannot run",
+            crate::BACKUP_PASSKEY_FILE
+        )),
+        Err(err) => Err(format!(
+            "the operator key is not ensured, and `rahi idp blocks`, `unblock` and `delete-user` \
+             may be refused until a start ensures it: {err}"
+        )),
+    }
+}
+
 /// Give rauthy the refresh token lifetime the manifest names (038 B-4,
 /// D-11).
 ///

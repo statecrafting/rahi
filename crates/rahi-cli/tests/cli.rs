@@ -1382,6 +1382,13 @@ fn argv_of(verb: &str, volume: &Path) -> Vec<String> {
         ],
         "upgrade-cache" => vec!["upgrade-cache".to_owned(), "--backup".to_owned(), archive],
         "idp registration-token" => vec!["idp".to_owned(), "registration-token".to_owned()],
+        "idp blocks" => vec!["idp".to_owned(), "blocks".to_owned()],
+        "idp unblock" => vec![
+            "idp".to_owned(),
+            "unblock".to_owned(),
+            "203.0.113.7".to_owned(),
+        ],
+        "idp delete-user" => vec!["idp".to_owned(), "delete-user".to_owned(), "u1".to_owned()],
         other => panic!("spec 043 FR-008: {other:?} has no argv here; add it"),
     };
     words
@@ -1431,7 +1438,13 @@ fn every_verb_locks_before_it_reads_opens_or_spawns() {
         // Spec 060 D-4: the registration token verb opens no store, attaches
         // to none and spawns nothing, so it is not an entry point of B-4a and
         // takes no lock; what follows the lock assertions still holds for it.
-        let gated = verb != "idp registration-token";
+        // Spec 058 D-9: the same is true of the operator verbs, which only
+        // call a running rauthy. Named one by one, so a later `idp` verb is
+        // gated until its spec says otherwise.
+        let gated = !matches!(
+            verb,
+            "idp registration-token" | "idp blocks" | "idp unblock" | "idp delete-user"
+        );
         assert!(
             !gated || run.code != 0,
             "{verb}: refused\n{}{}",
