@@ -1,7 +1,7 @@
 ---
 id: "063-operator-backup-key-rekey"
 title: "Operator-initiated backup key re-key: a verb that moves a cell from its classic age backup key to a post-quantum one in place, with a fresh verified backup, so a live cell need not be rebuilt on a new volume to adopt spec 056"
-status: draft
+status: approved
 kind: feature
 domain: ops
 created: "2026-12-22"
@@ -28,14 +28,10 @@ summary: >
   stay restorable only by a pre-056 release holding that classic key. The verb
   neither seals to nor opens with a classic key, so it does not contradict 056
   D-1; whether D-1's text needs a word added is called out for the owner.
-# --- typed edges ---
-# extends (territory), restored on approval; held here as a comment while
-# draft so the ratification check freezes no approved file (Constitution III,
-# the 056 D-2 precedent):
-# extends:
-#   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/lib.rs", nature: additive }
-#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/lib.rs", nature: additive }
-#   - { spec: "056-age-post-quantum-backup-key", unit: "crates/rahi-ops/src/lib.rs", nature: additive }
+extends:
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/lib.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/lib.rs", nature: additive }
+  - { spec: "056-age-post-quantum-backup-key", unit: "crates/rahi-ops/src/lib.rs", nature: additive }
 establishes:
   - "crates/rahi-ops/src/rekey.rs"
   - "crates/rahi-ops/tests/rekey.rs"

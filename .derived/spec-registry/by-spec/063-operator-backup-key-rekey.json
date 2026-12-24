@@ -21,6 +21,32 @@
         "path": "crates/rahi-ops/tests/rekey.rs"
       }
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/src/lib.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/lib.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "056-age-post-quantum-backup-key",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/lib.rs"
+        }
+      }
+    ],
     "extraFrontmatter": {
       "wave": 3
     },
@@ -51,10 +77,10 @@
       "Verification"
     ],
     "specPath": "specs/063-operator-backup-key-rekey/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Spec 056 moves backups to a post-quantum age backup key and refuses a classic X25519 key or archive by name (056 B-6, D-1). A cell first-booted before 056 holds a classic `backup.key`; because keys are minted once at first boot (031 B-2) and never over an existing file, the only path 056 offers such a cell is a fresh volume, which recreates the IdP's users, clients and passkeys a second time on a live platform. This spec adds an explicit operator verb that re-keys a cell in place: it mints a post-quantum identity beside the classic key, switches sealing to it, and proves the new key by taking and opening a fresh backup before it reports success. It never runs at boot and never automatically. The classic key is removed from the key set and left to the operator to keep offline for old archives, which stay restorable only by a pre-056 release holding that classic key. The verb neither seals to nor opens with a classic key, so it does not contradict 056 D-1; whether D-1's text needs a word added is called out for the owner.\n",
     "title": "Operator-initiated backup key re-key: a verb that moves a cell from its classic age backup key to a post-quantum one in place, with a fresh verified backup, so a live cell need not be rebuilt on a new volume to adopt spec 056"
   },
-  "shardHash": "a5b70cf757e27c0b958f9772c2a5151d7e887ebe67bd5bad4f189a8296ab16db",
+  "shardHash": "3b7c3234c471debe5afce26762100983eb79ddc85cbe2c536a7d60cc7b3bbf30",
   "specVersion": "1.11.0"
 }
