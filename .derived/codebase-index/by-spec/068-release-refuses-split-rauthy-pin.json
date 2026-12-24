@@ -1,0 +1,51 @@
+{
+  "mapping": {
+    "dependsOn": [
+      "031-single-container-packaging",
+      "039-release-and-out-of-tree-packaging",
+      "053-upstream-dependency-return"
+    ],
+    "implementingPaths": [
+      {
+        "path": ".github/workflows/release.yml",
+        "source": "spec-edge"
+      },
+      {
+        "path": "scripts/rauthy-pin-is-consistent.sh",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "scripts/rauthy-pin-is-consistent.sh"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "establishes",
+        "unit": {
+          "kind": "file",
+          "path": "scripts/rauthy-pin-is-consistent.sh"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": ".github/workflows/release.yml"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": ".github/workflows/release.yml"
+        }
+      }
+    ],
+    "specId": "068-release-refuses-split-rauthy-pin",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "1f7b5a0e0585e0a286aa2b07c666b1bb71f23edaf1624c361dbb3af8a97ef00c"
+}
