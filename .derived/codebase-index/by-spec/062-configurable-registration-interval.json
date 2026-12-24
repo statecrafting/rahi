@@ -15,7 +15,16 @@
       "031-single-container-packaging",
       "052-self-registered-client-tokens"
     ],
-    "implementingPaths": [],
+    "implementingPaths": [
+      {
+        "path": "crates/rahi-idp/src/registration.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-ops/src/preflight.rs",
+        "source": "spec-edge"
+      }
+    ],
     "resolvedUnits": [
       {
         "locations": [],
@@ -25,11 +34,37 @@
           "kind": "file",
           "path": "crates/rahi-idp/tests/registration_interval.rs"
         }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-idp/src/registration.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/src/registration.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-ops/src/preflight.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/preflight.rs"
+        }
       }
     ],
     "specId": "062-configurable-registration-interval",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "76acc04488119579da41b9c3c0a16771eebc2125e3c7abd2c593967e9de28909"
+  "shardHash": "364bdf33e564eeb61b7da58fb33e6dad27f184b7444dacb94e5bea93bcec9262"
 }

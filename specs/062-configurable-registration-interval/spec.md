@@ -1,7 +1,7 @@
 ---
 id: "062-configurable-registration-interval"
 title: "Configurable dynamic-client registration interval: the rate limit rauthy applies to the open registration endpoint becomes a cell setting with a one-hour default, instead of a value pinned in the chassis"
-status: draft
+status: approved
 kind: feature
 domain: identity
 created: "2026-12-22"
@@ -27,11 +27,9 @@ summary: >
   an operator weakening the limit on a public origin sees it named. The
   interval still binds only to the open endpoint, which is the only place
   rauthy applies it (052 D-13).
-# extends (territory), held as a comment while draft so the ratification check
-# freezes no approved file (the 056 D-2 precedent); restored on approval:
-# extends:
-#   - { spec: "052-self-registered-client-tokens", unit: "crates/rahi-idp/src/registration.rs", nature: amending }
-#   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/preflight.rs", nature: additive }
+extends:
+  - { spec: "052-self-registered-client-tokens", unit: "crates/rahi-idp/src/registration.rs", nature: amending }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/preflight.rs", nature: additive }
 establishes:
   - "crates/rahi-idp/tests/registration_interval.rs"
 ---

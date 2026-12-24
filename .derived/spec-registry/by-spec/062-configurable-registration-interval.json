@@ -17,6 +17,24 @@
         "path": "crates/rahi-idp/tests/registration_interval.rs"
       }
     ],
+    "extends": [
+      {
+        "nature": "amending",
+        "spec": "052-self-registered-client-tokens",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/src/registration.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/preflight.rs"
+        }
+      }
+    ],
     "extraFrontmatter": {
       "wave": 3
     },
@@ -47,10 +65,10 @@
       "Verification"
     ],
     "specPath": "specs/062-configurable-registration-interval/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "Spec 052 pins the dynamic-client registration rate limit rauthy applies to the open endpoint (`dynamic_clients.rate_limit_reg`, the variable `DYN_CLIENT_RATE_LIMIT_REG`) to one registration per address per hour, in the chassis constant `RAUTHY_RATE_LIMIT_REG = \"1h\"`, so neither the rendered environment nor rauthy's file can change it (052 D-8, D-13). The owner asked (2026-12-22) that this interval be configurable as its own rahi change. This spec makes the interval a cell setting carried on the same `DynamicClients` settings 052 already validates, defaulting to `1h` so an unset cell renders exactly what 0.12.0 does. The value is validated to a duration rauthy renders exactly; an interval below one hour is allowed, and `preflight` reports it so an operator weakening the limit on a public origin sees it named. The interval still binds only to the open endpoint, which is the only place rauthy applies it (052 D-13).\n",
     "title": "Configurable dynamic-client registration interval: the rate limit rauthy applies to the open registration endpoint becomes a cell setting with a one-hour default, instead of a value pinned in the chassis"
   },
-  "shardHash": "76acc04488119579da41b9c3c0a16771eebc2125e3c7abd2c593967e9de28909",
+  "shardHash": "364bdf33e564eeb61b7da58fb33e6dad27f184b7444dacb94e5bea93bcec9262",
   "specVersion": "1.11.0"
 }
