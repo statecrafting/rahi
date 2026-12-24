@@ -1,0 +1,70 @@
+{
+  "diagnostics": {
+    "errors": [],
+    "warnings": [
+      {
+        "code": "W-001",
+        "message": "spec '062-configurable-registration-interval' file unit 'crates/rahi-idp/tests/registration_interval.rs' does not exist",
+        "path": "crates/rahi-idp/tests/registration_interval.rs"
+      }
+    ]
+  },
+  "mapping": {
+    "dependsOn": [
+      "030-operational-verbs",
+      "031-single-container-packaging",
+      "052-self-registered-client-tokens"
+    ],
+    "implementingPaths": [
+      {
+        "path": "crates/rahi-idp/src/registration.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-ops/src/preflight.rs",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [],
+        "ownership": true,
+        "sourceField": "establishes",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/tests/registration_interval.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-idp/src/registration.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/src/registration.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-ops/src/preflight.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/preflight.rs"
+        }
+      }
+    ],
+    "specId": "062-configurable-registration-interval",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "364bdf33e564eeb61b7da58fb33e6dad27f184b7444dacb94e5bea93bcec9262"
+}
