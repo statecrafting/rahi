@@ -94,6 +94,9 @@ jobs:
           [ "$tag" = "$version" ] \
             || { echo "tag ${GITHUB_REF_NAME} does not name version ${version}" >&2; exit 1; }
 
+      - name: One rauthy image, pinned identically across the deployment files
+        run: sh scripts/rauthy-pin-is-consistent.sh
+
   consumer:
     name: the consumer stanza
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
