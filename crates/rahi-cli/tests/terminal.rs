@@ -202,12 +202,18 @@ fn a_terminal_store_failure_fails_readiness_records_storage_terminal_and_exits_t
         .iter()
         .position(|(_, _, stopping)| *stopping)
         .unwrap_or_else(|| panic!("`/readyz` never answered `stopping`\n{}", stopped.logs()));
-    let before = begun.checked_sub(1).expect("a probe before the stop");
+    // The watcher starts on a ready cell, so its first probe cannot meet the
+    // stop; without an earlier probe there is nothing to measure from.
+    assert!(
+        begun > 0,
+        "the first `/readyz` probe already answered `stopping`: the cell was stopping before the fault was made"
+    );
+    let before = begun - 1;
     let closed = begun
         + probes[begun..]
             .iter()
             .position(|(_, _, stopping)| !stopping)
-            .expect("the probe asked after the exit is not answered `stopping`");
+            .expect("the last probe, asked after the process exited, still answered `stopping`");
     // A connect the kernel dropped is retried after a second, which could
     // hide a short window or shorten a full one: it fails by name instead.
     let stalled = probes[before..=closed]
