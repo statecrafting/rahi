@@ -65,10 +65,10 @@
       "Verification"
     ],
     "specPath": "specs/069-store-apply-latency-budget/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "A consumer that writes through the chassis store controls how long one committed statement takes to apply to the embedded SQLite state machine. This spec records, from the pinned hiqlite and openraft source, why a slow single apply does not by itself delay Raft heartbeats or trigger an election, names the one overload path that could, and states a latency and liveness budget consumers design against. It owns one consumer-facing design note, claims no crate source, and the chassis enforces no apply wall-time: the budget is guidance a consumer designs to, not a limit the store checks.\n",
     "title": "Store apply-latency budget: a consumer-facing liveness guidance for one state-machine apply, not a limit the chassis enforces"
   },
-  "shardHash": "1da22dc22033db6fff2ab5a8632c7f58e3d92d04d68683751067b40921615ec4",
+  "shardHash": "272ae77ce763dd257543b8321cdb5e54126069efe3c1ca1dd77e6e3081c75daf",
   "specVersion": "1.11.0"
 }

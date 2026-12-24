@@ -52,8 +52,8 @@
       }
     ],
     "specId": "069-store-apply-latency-budget",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "1da22dc22033db6fff2ab5a8632c7f58e3d92d04d68683751067b40921615ec4"
+  "shardHash": "272ae77ce763dd257543b8321cdb5e54126069efe3c1ca1dd77e6e3081c75daf"
 }

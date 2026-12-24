@@ -1,7 +1,7 @@
 ---
 id: "069-store-apply-latency-budget"
 title: "Store apply-latency budget: a consumer-facing liveness guidance for one state-machine apply, not a limit the chassis enforces"
-status: draft
+status: approved
 kind: "thesis"
 domain: "store"
 created: "2026-12-23"
