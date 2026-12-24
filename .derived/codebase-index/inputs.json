@@ -255,6 +255,9 @@
     "docs/design/10-hiqlite-unclean-stop-upstream-issue.md": {
       "contentHash": "8738b5093f678db15907cd7d4e9604992fd03088bf23989ab007d13d0cead7af"
     },
+    "docs/design/11-store-apply-latency-budget.md": {
+      "contentHash": "9a9e547b2996289d9dfc9f0e2a7b034e41e66fcca674e1c5bd9fa2cd94931a12"
+    },
     "docs/design/evidence/043-probes/README.md": {
       "contentHash": "c3a1607eb56fd093ca39a758258e6c9abf2d02a2b4b520813202ea347b238ddd"
     },
