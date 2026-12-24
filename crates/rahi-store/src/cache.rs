@@ -155,15 +155,16 @@ impl StoreHandle {
             .map_err(map)
     }
 
-    /// Test-only: write raw bytes under the bare cache key, the way a build
-    /// before the self-describing form wrote its values (spec 012 D-12), so a
-    /// test can prove this build never reads them and `kv_del` removes them.
+    /// Test-only, not part of the supported API: write raw bytes under the
+    /// bare cache key, the way a build before the self-describing form wrote
+    /// its values (spec 012 D-12). This build itself never reads the bare key;
+    /// the accessor exists only so a test can prove that, and that `kv_del`
+    /// removes the bare key.
     ///
-    /// `#[doc(hidden)]` rather than feature-gated for the reason
-    /// the ledger's `ReadInterleave` records (spec 036 D-15):
-    /// a feature that would hide it can be turned on for this crate's own
-    /// tests only by a dependency on itself, which `cargo package` cannot
-    /// resolve.
+    /// `#[doc(hidden)]` rather than feature-gated for the reason the ledger's
+    /// `ReadInterleave` records (spec 036 D-15): a feature that would hide it
+    /// can be turned on for this crate's own tests only by a dependency on
+    /// itself, which `cargo package` cannot resolve.
     #[doc(hidden)]
     pub async fn kv_put_bare_bytes_for_test(&self, key: &str, bytes: Vec<u8>) -> Result<(), Error> {
         self.client()
@@ -172,8 +173,9 @@ impl StoreHandle {
             .map_err(map)
     }
 
-    /// Test-only counterpart of [`StoreHandle::kv_put_bare_bytes_for_test`]:
-    /// the raw bytes under the bare cache key, or `None`.
+    /// Test-only counterpart of [`StoreHandle::kv_put_bare_bytes_for_test`],
+    /// not part of the supported API: the raw bytes under the bare cache key,
+    /// or `None`. This build never reads the bare key in normal operation.
     #[doc(hidden)]
     pub async fn kv_get_bare_bytes_for_test(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
         self.client()
