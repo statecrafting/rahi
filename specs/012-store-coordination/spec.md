@@ -286,10 +286,42 @@ which uses `txn` plus a unique index and no primitive from here (013).
   and change those types' form everywhere else they serialise; the fix belongs
   in the cache codec, once, for the class.
 
+- **D-12 (2026-12-24, correctness fix; the cache survives a version change in
+  both directions).** D-11 stores each KV value in a self-describing form and
+  said a value an older build wrote reads as absent. That holds for the values
+  the chassis caches, but is not true for every possible value: some byte
+  sequences from one codec decode into a plausible but wrong value of a numeric
+  type under the other, rather than failing to decode, the ordinary
+  consequence of one codec reading another's bytes. A build before the
+  self-describing form cannot read these values safely. So each self-describing
+  value is now stored under a reserved key prefix (`kv.json1:`), a name a build
+  before this form never wrote: that build reads and writes the bare key, this
+  build the reserved key, and the two never hand each other a value for the
+  same caller key. Neither direction of a version change reads the other's
+  bytes; each finds its own key absent and rebuilds. For a key the guard admits, `kv_del` removes both the
+  reserved and the bare key (the reserved first, both then attempted, the first
+  error returned), so a value deleted after the change cannot reappear under
+  the other name; a key that carries the reserved prefix is refused before
+  either delete, and no value can have been stored under such a key. A caller key that already begins with the reserved prefix is
+  refused with `Error::Integrity`; the only in-tree KV keys are the session
+  cache's `session:<id>` (spec 022), which this crate owns, and the guard keeps
+  an out-of-tree caller from constructing a colliding name. Tests cover the
+  round trip under the reserved key, the prefix guard on every operation, that
+  the stored key differs from the bare key, that a value written under the bare
+  key is never returned for its caller key, and that the delete removes both
+  the reserved and the bare key. Remaining limit
+  (stated in compatibility terms): a value a build before this form wrote
+  persists under its bare key until its own TTL, and such a build reads its own
+  bare values after a downgrade; a downgrade across this change is therefore
+  not supported, and the supported recovery is to restore from a backup taken
+  before the upgrade. This refines D-11's compatibility claim and does not
+  change D-11's account of a single build reading its own cache.
+
 ## Verification
 
 ```verify:cli
 cargo test -p rahi-store --locked --test lock
 cargo test -p rahi-store --locked --test outbox
 cargo test -p rahi-store --locked --test cache
+cargo test -p rahi-store --locked --lib cache
 ```
