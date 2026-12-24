@@ -38,20 +38,24 @@ impl StoreHandle {
     ///
     /// The value is stored in this module's self-describing form, not
     /// hiqlite's positional one, so an optional field a serde attribute omits
-    /// survives the round-trip (spec 012 D-11).
+    /// survives the round-trip (spec 012 D-11). It is stored under a reserved
+    /// key prefix, so a build with this form and one before it never read each
+    /// other's bytes for the same key (spec 012 D-12).
     ///
     /// # Errors
     ///
     /// [`Error::Upstream`] when the cache group refuses the write;
-    /// [`Error::Integrity`] when the value cannot be serialised.
+    /// [`Error::Integrity`] when the value cannot be serialised or `key`
+    /// begins with the reserved prefix.
     pub async fn kv_put<V>(&self, key: &str, value: &V, ttl_secs: Option<u32>) -> Result<(), Error>
     where
         V: Serialize,
     {
+        let stored = stored_key(key)?;
         let bytes = serde_json::to_vec(value)
             .map_err(|err| Error::Integrity(format!("cache value does not serialise: {err}")))?;
         self.client()
-            .put_bytes(Cache::Kv, key.to_owned(), bytes, ttl_secs.map(i64::from))
+            .put_bytes(Cache::Kv, stored, bytes, ttl_secs.map(i64::from))
             .await
             .map_err(map)
     }
@@ -59,12 +63,14 @@ impl StoreHandle {
     /// Read a value from the KV cache. `None` means absent or expired, which
     /// a caller treats as "rebuild it", never as "it does not exist".
     ///
-    /// A stored value that does not decode into `V` also reads as `None`,
-    /// never an error and never a panic (spec 012 D-11): the cache is derived
-    /// state, so a value an older build wrote in a different form, or one
-    /// written only in part, is rebuilt rather than faulting the request. The
-    /// raw bytes are pulled through `get_bytes` so hiqlite never decodes them
-    /// positionally on the way out.
+    /// The value is read from the reserved key `kv_put` wrote, so this build
+    /// reads only values stored in its own form (spec 012 D-12); a build
+    /// before this form stored under the bare key and the two never meet. A
+    /// stored value that still does not decode into `V` reads as `None`, never
+    /// an error (spec 012 D-11): the cache is derived state, so a partial or
+    /// unexpected value is rebuilt rather than failing the request. The raw
+    /// bytes are pulled through `get_bytes` so hiqlite does not decode them on
+    /// the way out.
     ///
     /// This read is fail-open on an undecodable value: `None` must be the
     /// cautious answer for the caller. A value that caches a restricting fact
@@ -75,14 +81,15 @@ impl StoreHandle {
     ///
     /// # Errors
     ///
-    /// [`Error::Upstream`] when the cache group cannot be reached.
+    /// [`Error::Upstream`] when the cache group cannot be reached;
+    /// [`Error::Integrity`] when `key` begins with the reserved prefix.
     pub async fn kv_get<V>(&self, key: &str) -> Result<Option<V>, Error>
     where
         V: DeserializeOwned,
     {
         let raw = self
             .client()
-            .get_bytes(Cache::Kv, key.to_owned())
+            .get_bytes(Cache::Kv, stored_key(key)?)
             .await
             .map_err(map)?;
         Ok(raw.as_deref().and_then(decode_cached::<V>))
@@ -91,14 +98,29 @@ impl StoreHandle {
     /// Delete a value from the KV cache. Deleting an absent key is not an
     /// error.
     ///
+    /// Both the reserved key this build writes and the bare key a build before
+    /// the self-describing form used are deleted, so a value deleted now
+    /// cannot reappear under the other name after a version change (spec 012
+    /// D-12). Both deletes are attempted; the reserved key goes first and the
+    /// first error, if any, is returned, so a failure on one key never leaves
+    /// the other unattempted.
+    ///
     /// # Errors
     ///
-    /// [`Error::Upstream`] when the cache group refuses the write.
+    /// [`Error::Upstream`] when the cache group refuses a delete;
+    /// [`Error::Integrity`] when `key` begins with the reserved prefix.
     pub async fn kv_del(&self, key: &str) -> Result<(), Error> {
-        self.client()
+        let reserved = self
+            .client()
+            .delete(Cache::Kv, stored_key(key)?)
+            .await
+            .map_err(map);
+        let bare = self
+            .client()
             .delete(Cache::Kv, key.to_owned())
             .await
-            .map_err(map)
+            .map_err(map);
+        reserved.and(bare)
     }
 
     /// Add to a counter and return its new value. Atomic in the cache group,
@@ -129,6 +151,32 @@ impl StoreHandle {
             .await
             .map_err(map)
     }
+}
+
+/// The prefix the self-describing form reserves on a cache key (spec 012
+/// D-12). A build before this form cannot read these values safely, so they
+/// are stored under a name no such build ever wrote: the caller's key behind
+/// this prefix. A build before this form reads and writes the bare key, so the
+/// two never collide, and a value of one is never handed to the other.
+const RESERVED_PREFIX: &str = "kv.json1:";
+
+/// The key a self-describing value is stored and read under: the caller's key
+/// behind [`RESERVED_PREFIX`].
+///
+/// # Errors
+///
+/// [`Error::Integrity`] when the caller's own key already begins with the
+/// reserved prefix. No in-tree caller does: the only KV keys are the session
+/// cache's `session:<id>` (spec 022), and this crate owns them. The guard
+/// keeps an out-of-tree caller from constructing a key that could share a name
+/// with a bare key a build before this form wrote.
+fn stored_key(key: &str) -> Result<String, Error> {
+    if key.starts_with(RESERVED_PREFIX) {
+        return Err(Error::Integrity(format!(
+            "cache key may not begin with the reserved prefix {RESERVED_PREFIX:?}"
+        )));
+    }
+    Ok(format!("{RESERVED_PREFIX}{key}"))
 }
 
 /// Decode a cached value from its self-describing bytes, or `None`.
@@ -194,5 +242,19 @@ mod tests {
     fn a_value_of_the_wrong_shape_reads_as_absent() {
         let bytes = serde_json::to_vec("a bare string").unwrap();
         assert_eq!(decode_cached::<Skipper>(&bytes), None);
+    }
+
+    #[test]
+    fn the_stored_key_prefixes_an_ordinary_key_and_refuses_the_reserved_one() {
+        use super::{RESERVED_PREFIX, stored_key};
+        assert_eq!(
+            stored_key("session:abc").unwrap(),
+            format!("{RESERVED_PREFIX}session:abc")
+        );
+        // A bare key a build before this form wrote (`session:abc`) is never
+        // the key this form reads (`kv.json1:session:abc`), so the two forms
+        // cannot hand each other a value for the same caller key.
+        assert_ne!(stored_key("session:abc").unwrap(), "session:abc");
+        assert!(stored_key(&format!("{RESERVED_PREFIX}x")).is_err());
     }
 }

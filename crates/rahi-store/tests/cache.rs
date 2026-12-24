@@ -177,3 +177,41 @@ async fn a_principal_with_no_email_round_trips_through_the_cache() {
         "a principal with an email claim round-trips too"
     );
 }
+
+/// spec 012 D-12: a value is stored under a reserved key, deleting removes it,
+/// and a caller key that already carries the reserved prefix is refused.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_reserved_key_round_trips_deletes_and_refuses_its_own_prefix() {
+    let f = common::open().await;
+    let store = f.store.handle();
+
+    store
+        .kv_put("session:z", &session("z"), None)
+        .await
+        .unwrap();
+    assert_eq!(
+        store.kv_get::<Session>("session:z").await.unwrap(),
+        Some(session("z"))
+    );
+    store.kv_del("session:z").await.unwrap();
+    assert_eq!(store.kv_get::<Session>("session:z").await.unwrap(), None);
+    // Deleting an absent value is still not an error: both the reserved and
+    // the bare key are attempted.
+    store.kv_del("session:z").await.unwrap();
+
+    // A caller key that already begins with the reserved prefix is refused on
+    // every operation, so it can never share a name with a value a build
+    // before this form stored under a bare key.
+    for op in ["put", "get", "del"] {
+        let err = match op {
+            "put" => store.kv_put("kv.json1:x", &session("x"), None).await,
+            "get" => store.kv_get::<Session>("kv.json1:x").await.map(|_| ()),
+            _ => store.kv_del("kv.json1:x").await,
+        }
+        .expect_err("a reserved-prefix key is refused");
+        assert!(
+            matches!(err, rahi_types::Error::Integrity(_)),
+            "{op}: {err:?}"
+        );
+    }
+}
