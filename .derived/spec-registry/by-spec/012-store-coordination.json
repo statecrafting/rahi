@@ -82,7 +82,7 @@
       "wave": 1
     },
     "id": "012-store-coordination",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "kind": "kernel",
     "risk": "critical",
     "sectionDigests": {
@@ -112,6 +112,6 @@
     "summary": "The coordination plane over the cache Raft group: distributed leases with the Raft log id as a mandatory fencing token and an explicit release, key-only local notify whose envelope is the routing key, the outbox row that commits in the same txn as the resource it describes, and the monotonic revision watermark every consumer polls so that notify is only ever a latency hint. Carries enrahitu://032 §3.2, §3.4, §3.5, §3.10.\n",
     "title": "Store coordination: fenced leases, local notify, the outbox, and the revision watermark"
   },
-  "shardHash": "df71366c7a034897112beee33e2a15bf5c9dadf3a7e7f0b5efdfede7a4609123",
+  "shardHash": "6cd5f49f3cf49cd1f641f66fa3f0be5979eb5f69a48323906140d3154b79bedb",
   "specVersion": "1.11.0"
 }
