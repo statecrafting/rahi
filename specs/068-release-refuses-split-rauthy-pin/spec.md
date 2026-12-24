@@ -1,7 +1,7 @@
 ---
 id: "068-release-refuses-split-rauthy-pin"
 title: "A release refuses a split rauthy pin"
-status: draft
+status: approved
 kind: tooling
 domain: ops
 created: "2026-12-23"
