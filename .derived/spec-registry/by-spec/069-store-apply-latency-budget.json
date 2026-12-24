@@ -1,0 +1,74 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2026-12-23",
+    "dependsOn": [
+      "011-store-hiqlite",
+      "012-store-coordination"
+    ],
+    "domain": "store",
+    "establishes": [
+      {
+        "kind": "file",
+        "path": "docs/design/11-store-apply-latency-budget.md"
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "069-store-apply-latency-budget",
+    "implementation": "n-a",
+    "kind": "thesis",
+    "references": [
+      {
+        "role": "context",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/txn.rs"
+        }
+      },
+      {
+        "role": "context",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/store.rs"
+        }
+      }
+    ],
+    "risk": "low",
+    "sectionDigests": {
+      "069-store-apply-latency-budget": "aa972bb1b1dde1f4d10348c386a9a3a96928e0e653c23eda35b41d10f69b276e",
+      "1-purpose": "12ef349a94ace616f817966499ba704f7ef0169e2e6aab4b8f6fd64c93018519",
+      "2-territory": "b6c017f14d04724ef48e823ab0bfdbabe843c114dd1803cddc5ff18ba515972a",
+      "3-behavior": "a01f431e9ab870353e8217dd193662f525508928085d3cb7e898b55168e2b56e",
+      "4-functional-requirements": "7ef06ca7f088ac61f9681a53fc59920e8f685ebbeb5e0e0eaf9ba40d4036285b",
+      "5-verified-source-facts-openraft-0-10-2-hiqlite-0-17-0": "35c6fdbeddd0236e3947f760685fbf72c131b56e3152f394ee6bc5ccf85b05ac",
+      "6-the-one-coupling-path": "1e9dff1cc9b62f27268e0ab14ad2dea41dee9ecd4946291c3401349aec329d73",
+      "7-acceptance-criteria": "c9c767053288e1c7ca98a569ef3b507909a4165b4f805ae59ea74e97d721c66b",
+      "8-out-of-scope": "2eaba3f79dbbe6fdd5f908db9a794c657bf5dd3f8d4b2ab67168acf44aba0931",
+      "9-resolved-decisions": "d727272d642e1fc905966cb8bcd1f3693556ab0daea1cc5c62d0ebf80b24b128",
+      "verification": "1c2344f94271f134665104a0e40bfa3b08cc7a68c3f2a63bbf9527c514352769"
+    },
+    "sectionHeadings": [
+      "069: Store apply-latency budget",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "4. Functional requirements",
+      "5. Verified source facts (openraft 0.10.2, hiqlite 0.17.0)",
+      "6. The one coupling path",
+      "7. Acceptance criteria",
+      "8. Out of scope",
+      "9. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/069-store-apply-latency-budget/spec.md",
+    "status": "approved",
+    "summary": "A consumer that writes through the chassis store controls how long one committed statement takes to apply to the embedded SQLite state machine. This spec records, from the pinned hiqlite and openraft source, why a slow single apply does not by itself delay Raft heartbeats or trigger an election, names the one overload path that could, and states a latency and liveness budget consumers design against. It owns one consumer-facing design note, claims no crate source, and the chassis enforces no apply wall-time: the budget is guidance a consumer designs to, not a limit the store checks.\n",
+    "title": "Store apply-latency budget: a consumer-facing liveness guidance for one state-machine apply, not a limit the chassis enforces"
+  },
+  "shardHash": "272ae77ce763dd257543b8321cdb5e54126069efe3c1ca1dd77e6e3081c75daf",
+  "specVersion": "1.11.0"
+}
