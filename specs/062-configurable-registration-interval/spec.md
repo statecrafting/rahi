@@ -137,27 +137,25 @@ establishes one test file. It renders no new variable (it changes the value of
 
 ## 7. Resolved decisions
 
-- **D-1 (2026-12-22, draft; the setting rides the existing DynamicClients
-  surface).** The interval is carried on `DynamicClients`, the settings 052
-  already validates and renders, rather than a new standalone variable, so one
-  type owns every rendered dynamic-client value and one validation path
-  covers them. Whether the operator sets it through a new manifest field (a
-  036 schema minor bump, the 059 precedent) or an environment variable is left
-  to the build, because it does not change this spec's behavior or defaults;
-  the recommendation is a manifest field for parity with the other
-  registration settings. This entry records the choice of surface; the exact
-  operator-facing name is settled in the build.
-- **D-2 (2026-12-22, draft; a sub-hour interval is reported, not refused).**
-  The owner's direction left open whether an interval below one hour should be
-  allowed on a public origin; the recommendation, recorded here for the
-  owner's confirmation, is to allow it and have preflight name it (B-4),
-  because a deployment behind its own authenticated front door may legitimately
-  want a looser or tighter limit, and a refusal would make the setting useless
-  for the case it exists to serve. If the owner prefers a floor, B-4 becomes a
-  refusal below that floor; that is an owner decision, not taken here.
-  Owner, in one line: reply `062: allow sub-hour` to keep the recommendation
-  (any interval; preflight names a sub-hour one), or `062: floor <duration>`
-  (for example `062: floor 1h`) to make B-4 refuse anything below that floor.
+- **D-1 (drafted 2026-12-22; approved with this spec on 2026-12-24; the
+  setting rides the existing DynamicClients surface).** The interval is carried on `DynamicClients`, the
+  settings 052 already validates and renders, rather than a new standalone
+  variable, so one type owns every rendered dynamic-client value and one
+  validation path covers them. Whether the operator sets it through a new
+  manifest field (a 036 schema minor bump, the 059 precedent) or an
+  environment variable is left to the build, because it does not change this
+  spec's behavior or defaults; the recommendation is a manifest field for
+  parity with the other registration settings. This entry records the choice
+  of surface; the exact operator-facing name is settled in the build.
+- **D-2 (2026-12-23, owner decision, confirmed 2026-12-24; a sub-hour interval
+  is reported, not refused).** The owner's direction left open whether an
+  interval below one hour should be allowed on a public origin. The owner
+  decided "allow sub-hour": any interval is accepted, and preflight names one
+  below an hour (B-4). The reason is that a deployment behind its own
+  authenticated front door may legitimately want a looser or tighter limit,
+  and a refusal would make the setting useless for the case it exists to
+  serve. Alternative rejected: a floor, with B-4 refusing any interval below
+  it.
 
 ## Verification
 
