@@ -7,7 +7,10 @@ use std::path::PathBuf;
 use rahi_types::{Error, Result};
 
 /// The verbs, in the order `--help` lists them.
-pub const VERBS: [&str; 15] = [
+///
+/// A slice, so how many there are is not part of the type: a new verb is
+/// not a breaking change (spec 030 D-12).
+pub const VERBS: &[&str] = &[
     "serve",
     "preflight",
     "migrate",
@@ -26,7 +29,10 @@ pub const VERBS: [&str; 15] = [
 ];
 
 /// What argv asked for.
+///
+/// Non-exhaustive: a spec that adds a verb adds a variant (spec 030 D-12).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Verb {
     /// Print the usage and exit 0.
     Help,
