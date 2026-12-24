@@ -919,6 +919,8 @@ D-1 records the answers; D-10 set P-3 to (a); D-13 withdraws P-2 and P-3.
 - **P-6 (order with 052).** Build 052 after this spec, on Rauthy 0.38.0's
   facts, or before it on the patched build's. Recommended: after.
 
+### 7.2 Maintenance decisions after the proposals
+
 - **D-28 (2026-12-08, maintenance; the terminal test's fill time).** B-13's
   `LogSync::Immediate` syncs every write, and 043 AC-8's test
   (`terminal.rs`) reaches its fault by appending denials until hiqlite's
