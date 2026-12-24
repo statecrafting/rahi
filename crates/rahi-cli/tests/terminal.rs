@@ -19,6 +19,7 @@ use rahi_ops::stop::{Outcome, READINESS_WINDOW, Reason};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use rahi_edge::middleware::rate_limit::{DEFAULT_LIMIT, WINDOW_SECONDS};
 use stop_fixture::{DENY_PATH, MAX_PAD, Node, READY_BUDGET, deny_batch_at, http_get};
 
 fixture_entry!();
@@ -30,6 +31,34 @@ const TERMINAL_BOUND: Duration = Duration::from_secs(45);
 /// How long the readiness watcher waits between two asks: far below B-9's
 /// readiness window, so the window cannot fall between two asks.
 const READINESS_ASK: Duration = Duration::from_millis(50);
+/// Denials sent at once. The listener queues 128 connections; past that Linux
+/// drops a connect, which its client retries only after a second.
+const DENY_BATCH: u32 = 90;
+/// Batches sent per rate-limit window while the log fills. They leave part
+/// of this client's ceiling for the denials sent during the stop, which
+/// would otherwise be answered `429` and never denied.
+const FILL_BATCHES: u32 = 3;
+/// Denials sent at once during the stop, one batch per probe interval: few
+/// enough not to crowd out the probe.
+const STOP_DENY_BATCH: u32 = 8;
+const _: () = assert!(DENY_BATCH * FILL_BATCHES + STOP_DENY_BATCH <= DEFAULT_LIMIT);
+/// The longest a readiness probe may take: below that one-second retry.
+const PROBE_STALL: Duration = Duration::from_millis(900);
+
+/// The decision ids of `count` denials released together at `addr`.
+fn denied(addr: &str, count: u32, path: &str) -> Vec<String> {
+    deny_batch_at(addr, count as usize, path)
+        .into_iter()
+        .filter_map(|(status, id)| (status == Some(403)).then_some(id).flatten())
+        .collect()
+}
+
+fn unix_seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
 
 #[test]
 fn a_terminal_store_failure_fails_readiness_records_storage_terminal_and_exits_three() {
@@ -43,29 +72,40 @@ fn a_terminal_store_failure_fails_readiness_records_storage_terminal_and_exits_t
     // seen at an ordinary polling rate (043 D-36).
     let listen = node.listen.clone();
     let watching = Arc::new(AtomicBool::new(true));
+    let failing = Arc::new(AtomicBool::new(false));
+    let leaving = Arc::new(AtomicBool::new(false));
     let readiness = {
         let watching = watching.clone();
+        let failing = failing.clone();
+        let leaving = leaving.clone();
         std::thread::spawn(move || {
             let mut first_failure = None;
-            // Each `stopping` answer as (asked, answered): an answer that is
-            // slow to arrive shortens the span this thread can see, so the
-            // check below allows for the slowest one (053 D-29).
-            let mut stopping: Vec<(Instant, Instant)> = Vec::new();
-            while watching.load(Ordering::SeqCst) {
+            // Every probe as (asked, answered, whether it said `stopping`).
+            let mut probes: Vec<(Instant, Instant, bool)> = Vec::new();
+            loop {
+                // Read before the probe: the last one is asked after the
+                // process exited, so the closed listener is always seen.
+                let last = !watching.load(Ordering::SeqCst);
                 let asked = Instant::now();
-                if let Ok((status, body)) = http_get(&listen, READYZ_PATH)
-                    && status != 200
-                {
-                    if body.contains("\"stopping\"") {
-                        stopping.push((asked, Instant::now()));
+                let answer = http_get(&listen, READYZ_PATH);
+                let answered = Instant::now();
+                let stopping = matches!(&answer, Ok((503, body)) if body.contains("\"stopping\""));
+                probes.push((asked, answered, stopping));
+                if stopping {
+                    leaving.store(true, Ordering::SeqCst);
+                }
+                if let Ok((status, body)) = answer {
+                    failing.store(status != 200, Ordering::SeqCst);
+                    if status != 200 && first_failure.is_none() {
+                        first_failure = Some((status, body, answered));
                     }
-                    if first_failure.is_none() {
-                        first_failure = Some((status, body, Instant::now()));
-                    }
+                }
+                if last {
+                    break;
                 }
                 std::thread::sleep(READINESS_ASK);
             }
-            (first_failure, stopping)
+            (first_failure, probes)
         })
     };
 
@@ -82,6 +122,8 @@ fn a_terminal_store_failure_fails_readiness_records_storage_terminal_and_exits_t
     let padded = format!("{DENY_PATH}?pad={MAX_PAD}");
     let started = Instant::now();
     let mut recent: Vec<Vec<String>> = Vec::new();
+    let mut filled = (0, 0);
+    let mut during_stop: Vec<String> = Vec::new();
     let exited = loop {
         if let Some(status) = serve.child.try_wait().unwrap() {
             break (status, Instant::now());
@@ -91,10 +133,29 @@ fn a_terminal_store_failure_fails_readiness_records_storage_terminal_and_exits_t
             "no terminal failure\n{}",
             serve.logs()
         );
-        let ids = deny_batch_at(&node.listen, 200, &padded)
-            .into_iter()
-            .filter_map(|(status, id)| (status == Some(403)).then_some(id).flatten())
-            .collect();
+        // Once readiness fails the fault is in and the log needs no more
+        // filling. A few denials still arrive during the stop, which must
+        // ledger or count what it answers while it is under way.
+        if failing.load(Ordering::SeqCst) {
+            if leaving.load(Ordering::SeqCst) {
+                during_stop.extend(denied(&node.listen, STOP_DENY_BATCH, DENY_PATH));
+            }
+            std::thread::sleep(READINESS_ASK);
+            continue;
+        }
+        // Clear of the window's last seconds, so a batch is counted in the
+        // window it was budgeted for.
+        let now = unix_seconds();
+        let window = now / WINDOW_SECONDS;
+        if window != filled.0 {
+            filled = (window, 0);
+        }
+        if filled.1 == FILL_BATCHES || now % WINDOW_SECONDS >= WINDOW_SECONDS - 5 {
+            std::thread::sleep(READINESS_ASK);
+            continue;
+        }
+        filled.1 += 1;
+        let ids = denied(&node.listen, DENY_BATCH, &padded);
         recent.push(ids);
         if recent.len() > 3 {
             recent.remove(0);
@@ -102,7 +163,7 @@ fn a_terminal_store_failure_fails_readiness_records_storage_terminal_and_exits_t
     };
     std::fs::set_permissions(&logs, std::fs::Permissions::from_mode(0o700)).unwrap();
     watching.store(false, Ordering::SeqCst);
-    let (first_failure, stopping) = readiness.join().unwrap();
+    let (first_failure, probes) = readiness.join().unwrap();
     let stopped = serve.wait(Duration::from_secs(5));
 
     assert_eq!(exited.0.code(), Some(3), "{}", stopped.logs());
@@ -119,28 +180,10 @@ fn a_terminal_store_failure_fails_readiness_records_storage_terminal_and_exits_t
     );
     let (status, body, failed_at) = first_failure.expect("/readyz failed while serve was stopping");
     assert_eq!(status, 503, "{body}");
-    let (Some(first), Some(last)) = (stopping.first(), stopping.last()) else {
-        panic!("`/readyz` never answered `stopping`\n{}", stopped.logs());
-    };
-    // Seen from outside: the span between the first and the last `stopping`
-    // answer, give or take the polling interval and the slowest answer at
-    // either end.
-    let slowest = stopping
-        .iter()
-        .map(|(asked, answered)| answered.duration_since(*asked))
-        .max()
-        .unwrap_or_default();
-    let seen = last.1.duration_since(first.1);
-    assert!(
-        seen + READINESS_ASK * 4 + slowest * 2 >= READINESS_WINDOW,
-        "`stopping` was answered for {seen:?} (slowest answer {slowest:?}), below B-9's window {READINESS_WINDOW:?}"
-    );
-    assert!(
-        exited.1.duration_since(failed_at) < TERMINAL_BOUND,
-        "serve exited within B-9's bound of failing readiness"
-    );
+    // Seen from inside, and checked first: the stop measured its own
+    // readiness window, so a failure here is the product's and one below is
+    // about what a client saw.
     let record = node.stop_record().unwrap();
-    // Seen from inside: the stop measured its own readiness window.
     let window = stop_fixture::phases(&record)
         .get("readiness_window")
         .copied()
@@ -148,6 +191,42 @@ fn a_terminal_store_failure_fails_readiness_records_storage_terminal_and_exits_t
     assert!(
         u128::from(window) >= READINESS_WINDOW.as_millis(),
         "the stop held readiness `stopping` for {window} ms, below B-9's window {READINESS_WINDOW:?}"
+    );
+    // Seen from outside: an upper bound on the window, not a measure of it.
+    // It runs from asking the last probe before the stop to the answer of the
+    // first probe after it, so it never fails a stop that held the window; it
+    // can pass one short by a probe interval and the probes' own latency.
+    // The recorded window above is the exact check, and the stall cap below
+    // is what keeps this bound meaningful.
+    let begun = probes
+        .iter()
+        .position(|(_, _, stopping)| *stopping)
+        .unwrap_or_else(|| panic!("`/readyz` never answered `stopping`\n{}", stopped.logs()));
+    let before = begun.checked_sub(1).expect("a probe before the stop");
+    let closed = begun
+        + probes[begun..]
+            .iter()
+            .position(|(_, _, stopping)| !stopping)
+            .expect("the probe asked after the exit is not answered `stopping`");
+    // A connect the kernel dropped is retried after a second, which could
+    // hide a short window or shorten a full one: it fails by name instead.
+    let stalled = probes[before..=closed]
+        .iter()
+        .map(|(asked, answered, _)| answered.duration_since(*asked))
+        .max()
+        .unwrap_or_default();
+    assert!(
+        stalled < PROBE_STALL,
+        "a readiness probe stalled for {stalled:?} during the window; the stop recorded {window} ms"
+    );
+    let held = probes[closed].1.duration_since(probes[before].0);
+    assert!(
+        held >= READINESS_WINDOW,
+        "`stopping` was answered for at most {held:?}, below B-9's window {READINESS_WINDOW:?}; the stop recorded {window} ms"
+    );
+    assert!(
+        exited.1.duration_since(failed_at) < TERMINAL_BOUND,
+        "serve exited within B-9's bound of failing readiness"
     );
     let Some(Outcome::Unconfirmed { reasons }) = &record.outcome else {
         panic!("an unconfirmed outcome: {record:?}");
@@ -175,9 +254,14 @@ fn a_terminal_store_failure_fails_readiness_records_storage_terminal_and_exits_t
     let exported = node.run(&format!("ledger export {}", export.display()));
     assert_eq!(exported.code, Some(0), "{}", exported.logs());
     let chain = std::fs::read_to_string(&export).unwrap();
+    assert!(
+        !during_stop.is_empty(),
+        "no denial was answered while the process was stopping"
+    );
     let unexplained: Vec<&String> = recent
         .iter()
         .flatten()
+        .chain(&during_stop)
         .filter(|id| !chain.contains(&format!("\"{id}\"")))
         .filter(|id| {
             !stopped

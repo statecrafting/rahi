@@ -1005,6 +1005,36 @@ D-1 records the answers; D-10 set P-3 to (a); D-13 withdraws P-2 and P-3.
   changes; this entry records the correction so the touched unit has an
   authoring edit to its owning spec.
 
+- **D-32 (2026-12-24, maintenance; the terminal test's readiness check,
+  replacing D-29's allowance).** `terminal.rs` kept failing in CI with
+  `stopping` seen for 1.3 to 1.6 s. In a failure reproduced on Linux the
+  product was not at fault: the test saw 1.18 s while the stop recorded
+  2,002 ms. The test released 200 connections at once, more than the
+  listener queues, and Linux drops the excess. A dropped connect is retried
+  after about a second, so a readiness probe dropped late in the window was
+  answered only after the listener had closed. D-29's allowance hid this in
+  some runs and, growing with the slowest answer, could have passed a window
+  far too short. The test now works as follows. (a) The stop's own recorded
+  `readiness_window` is asserted first and is the exact check. (b) The check
+  from outside is an upper bound: it runs from asking the last probe before
+  the stop to the answer of the first probe after it. It cannot fail a stop
+  that held the window, and it can pass one short by a probe interval plus
+  the latency of the probes. With the product's window cut to 1.5 s and (a)
+  disabled, it read 1.59 s and failed, so the slack measured there was about
+  0.1 s. (c) A probe that takes 900 ms or longer fails the test by name;
+  that cap is what keeps (b) meaningful. (d) Batches are smaller than the
+  listener's queue. (e) Denials during the stop are now real ones. The
+  filling traffic used to spend this client's whole rate-limit ceiling, and
+  in the runs inspected no request sent during the stop was denied. The
+  filler now leaves part of each window's ceiling, a small batch per probe
+  interval arrives during the stop, and the test requires at least one to be
+  denied and every one to be ledgered or counted. Evidence: over six Linux
+  runs beside six of the old test under the same load, the new test passed
+  all six with no dropped connects, and the old one dropped 451 to 1,754 per
+  run and failed once with this symptom. Six runs do not prove the failure
+  is gone; the evidence is that the drops which cause it are. No product
+  code, and no bound of B-9 or of spec 035, changes.
+
 ## Verification
 
 These commands are the acceptance gate. AC-4 is the live workflow
