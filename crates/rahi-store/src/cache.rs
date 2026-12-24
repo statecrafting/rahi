@@ -154,35 +154,6 @@ impl StoreHandle {
             .await
             .map_err(map)
     }
-
-    /// Test-only, not part of the supported API: write raw bytes under the
-    /// bare cache key, the way a build before the self-describing form wrote
-    /// its values (spec 012 D-12). This build itself never reads the bare key;
-    /// the accessor exists only so a test can prove that, and that `kv_del`
-    /// removes the bare key.
-    ///
-    /// `#[doc(hidden)]` rather than feature-gated for the reason the ledger's
-    /// `ReadInterleave` records (spec 036 D-15): a feature that would hide it
-    /// can be turned on for this crate's own tests only by a dependency on
-    /// itself, which `cargo package` cannot resolve.
-    #[doc(hidden)]
-    pub async fn kv_put_bare_bytes_for_test(&self, key: &str, bytes: Vec<u8>) -> Result<(), Error> {
-        self.client()
-            .put_bytes(Cache::Kv, key.to_owned(), bytes, None)
-            .await
-            .map_err(map)
-    }
-
-    /// Test-only counterpart of [`StoreHandle::kv_put_bare_bytes_for_test`],
-    /// not part of the supported API: the raw bytes under the bare cache key,
-    /// or `None`. This build never reads the bare key in normal operation.
-    #[doc(hidden)]
-    pub async fn kv_get_bare_bytes_for_test(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
-        self.client()
-            .get_bytes(Cache::Kv, key.to_owned())
-            .await
-            .map_err(map)
-    }
 }
 
 /// The prefix the self-describing form reserves on a cache key (spec 012
@@ -229,9 +200,10 @@ where
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 mod tests {
     use super::decode_cached;
+    use crate::store::Cache;
     use serde::{Deserialize, Serialize};
 
     /// A value whose optional field is omitted on the wire when absent: the
@@ -288,5 +260,143 @@ mod tests {
         // cannot hand each other a value for the same caller key.
         assert_ne!(stored_key("session:abc").unwrap(), "session:abc");
         assert!(stored_key(&format!("{RESERVED_PREFIX}x")).is_err());
+    }
+
+    /// spec 012 D-12, proven where the cache client is reachable: bytes a build
+    /// before the self-describing form wrote under the bare key are never what
+    /// `kv_get` returns for that caller key, and `kv_del` removes the bare key
+    /// as well. A unit test rather than an integration test so the bare key is
+    /// written through the crate-internal client, with no public test-only
+    /// surface shipped in the library.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_bare_key_value_is_never_returned_and_del_removes_it() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let store = crate::Store::open(&test_config(&dir.path().join("hiqlite")))
+            .await
+            .expect("single-voter node opens");
+        let handle = store.handle();
+        let client = handle.client();
+
+        // A build before this form stored under the bare key. The bytes are
+        // arbitrary and would not decode as the value below.
+        client
+            .put_bytes(Cache::Kv, "session:z".to_owned(), vec![0xff; 16], None)
+            .await
+            .expect("the bare write");
+        assert!(
+            client
+                .get_bytes(Cache::Kv, "session:z".to_owned())
+                .await
+                .expect("the bare read")
+                .is_some(),
+            "the bare value is present to begin with"
+        );
+
+        // This build reads the reserved key, so it never returns the bare value.
+        assert_eq!(
+            handle
+                .kv_get::<serde_json::Value>("session:z")
+                .await
+                .expect("a read"),
+            None,
+            "a value under the bare key is not returned for the caller key"
+        );
+
+        // This build's own value coexists under the reserved key.
+        let value = serde_json::json!({ "sid": "z" });
+        handle
+            .kv_put("session:z", &value, None)
+            .await
+            .expect("a write");
+        assert_eq!(
+            handle
+                .kv_get::<serde_json::Value>("session:z")
+                .await
+                .expect("a read"),
+            Some(value)
+        );
+
+        // Deleting removes both names: the reserved value and the bare value.
+        handle.kv_del("session:z").await.expect("a delete");
+        assert_eq!(
+            handle
+                .kv_get::<serde_json::Value>("session:z")
+                .await
+                .expect("a read"),
+            None
+        );
+        assert_eq!(
+            client
+                .get_bytes(Cache::Kv, "session:z".to_owned())
+                .await
+                .expect("the bare read"),
+            None,
+            "kv_del removed the bare key as well"
+        );
+    }
+
+    /// A single-voter node in a temp directory on free ports, the shape
+    /// `tests/common` uses, kept here so this unit test can reach the
+    /// crate-internal cache client. The port allocator matches the workspace
+    /// fixture (spec 011 D-13): a port from 20000..32000, process-id offset,
+    /// claimed by an exclusive lock held until the process exits.
+    fn test_config(data_dir: &std::path::Path) -> crate::StoreConfig {
+        crate::StoreConfig {
+            node_id: 1,
+            nodes: Vec::new(),
+            data_dir: data_dir.to_path_buf(),
+            raft_addr: free_addr(),
+            api_addr: free_addr(),
+            secrets: crate::StoreSecrets {
+                secret_raft: "raft-secret-for-tests-0000".to_owned(),
+                secret_api: "api-secret-for-tests-00000".to_owned(),
+                enc_keys: crate::EncKeys {
+                    active: "test".to_owned(),
+                    keys: vec![crate::EncKey {
+                        id: "test".to_owned(),
+                        key: vec![7u8; 32],
+                    }],
+                },
+            },
+            backup_keep_days: 1,
+            s3: None,
+        }
+    }
+
+    fn free_addr() -> std::net::SocketAddr {
+        use std::fs::OpenOptions;
+        use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+        use std::sync::atomic::{AtomicU32, Ordering};
+        use std::sync::{Mutex, PoisonError};
+
+        const FLOOR: u32 = 20_000;
+        const SPAN: u32 = 12_000;
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        static HELD: Mutex<Vec<std::fs::File>> = Mutex::new(Vec::new());
+
+        let dir = std::env::temp_dir().join("rahi-test-ports");
+        std::fs::create_dir_all(&dir).expect("the port lock directory");
+        let offset = std::process::id().wrapping_mul(7919) % SPAN;
+        loop {
+            let n = NEXT.fetch_add(1, Ordering::Relaxed);
+            assert!(
+                n < SPAN,
+                "every test port in {FLOOR}..{} is taken",
+                FLOOR + SPAN
+            );
+            let port = u16::try_from(FLOOR + (offset + n) % SPAN).expect("a u16 port");
+            let lock = OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(dir.join(format!("{port}.lock")))
+                .expect("a port lock file");
+            if lock.try_lock().is_ok() && TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok() {
+                HELD.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(lock);
+                return SocketAddr::from(([127, 0, 0, 1], port));
+            }
+        }
     }
 }

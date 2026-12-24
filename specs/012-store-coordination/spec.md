@@ -323,4 +323,5 @@ which uses `txn` plus a unique index and no primitive from here (013).
 cargo test -p rahi-store --locked --test lock
 cargo test -p rahi-store --locked --test outbox
 cargo test -p rahi-store --locked --test cache
+cargo test -p rahi-store --locked --lib cache
 ```
