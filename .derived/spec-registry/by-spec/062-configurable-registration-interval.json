@@ -43,14 +43,14 @@
     "kind": "feature",
     "risk": "medium",
     "sectionDigests": {
-      "062-configurable-dynamic-client-registration-interval": "01c967242288e68c582c0d2f4b78846816c0fdd48d0b770a3d180e36f77667a7",
+      "062-configurable-dynamic-client-registration-interval": "a9942d1a9325e1300659d7b23304e96bad63311bfb5f56d9ef638b50db238b90",
       "1-purpose": "8a5a3cdf2072f9e7f92862e80c25f9857352f95be20bd492d29b4b48a002d531",
       "2-territory": "73766cdf48e8a333901976cceed5f226c41271654e3ae591f4b3918c10adf039",
       "3-behavior": "0d5cdb31a46b099499260659821fb22f467a145b0a31b7f8c82cf1f4a5d8b2b2",
       "4-functional-requirements": "2ce843028fe08c2bb64dff26b19a908afe58b2e02b2a524ffd4c7d81290e1780",
       "5-acceptance-criteria": "35ba967671d8dd1af71a8daf0e0987141cceaeb14713f68cf2cfba36bc48490c",
       "6-out-of-scope": "b09c2da1819ebd89291347d6b643da405eaf551838edbdef187b10af64128251",
-      "7-resolved-decisions": "0d278c919c9ee005612d0e57d443dfadbd0481158095c6c96e56d4719a74eecf",
+      "7-resolved-decisions": "8b25aaf166cc70df7aa73a6389a880f72e2f3cfa0c536346be0cd0b4133e5742",
       "verification": "78f2779e7fbae1086e7f93f3c4165a905af2fe9bcdee902558698a1ec1d512db"
     },
     "sectionHeadings": [
@@ -69,6 +69,6 @@
     "summary": "Spec 052 pins the dynamic-client registration rate limit rauthy applies to the open endpoint (`dynamic_clients.rate_limit_reg`, the variable `DYN_CLIENT_RATE_LIMIT_REG`) to one registration per address per hour, in the chassis constant `RAUTHY_RATE_LIMIT_REG = \"1h\"`, so neither the rendered environment nor rauthy's file can change it (052 D-8, D-13). The owner asked (2026-12-22) that this interval be configurable as its own rahi change. This spec makes the interval a cell setting carried on the same `DynamicClients` settings 052 already validates, defaulting to `1h` so an unset cell renders exactly what 0.12.0 does. The value is validated to a duration rauthy renders exactly; an interval below one hour is allowed, and `preflight` reports it so an operator weakening the limit on a public origin sees it named. The interval still binds only to the open endpoint, which is the only place rauthy applies it (052 D-13).\n",
     "title": "Configurable dynamic-client registration interval: the rate limit rauthy applies to the open registration endpoint becomes a cell setting with a one-hour default, instead of a value pinned in the chassis"
   },
-  "shardHash": "364bdf33e564eeb61b7da58fb33e6dad27f184b7444dacb94e5bea93bcec9262",
+  "shardHash": "06f6c92033497c052473b6be871a787cc50fcb73f193cabbd06a8877b6cc3162",
   "specVersion": "1.11.0"
 }

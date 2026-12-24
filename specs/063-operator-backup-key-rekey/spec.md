@@ -27,7 +27,7 @@ summary: >
   key set and left to the operator to keep offline for old archives, which
   stay restorable only by a pre-056 release holding that classic key. The verb
   neither seals to nor opens with a classic key, so it does not contradict 056
-  D-1; whether D-1's text needs a word added is called out for the owner.
+  D-1, whose text stays as it is by the owner's decision (section 7, D-1).
 extends:
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/lib.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/lib.rs", nature: additive }
@@ -188,35 +188,32 @@ rauthy environment.
 
 ## 7. Resolved decisions
 
-- **D-1 (2026-12-22, draft; this verb is consistent with 056 D-1, which needs
-  no amendment).** 056 D-1 refuses a classic age key "for sealing and
+- **D-1 (2026-12-23, owner decision; this verb is consistent with 056 D-1,
+  which is not amended).** 056 D-1 refuses a classic age key "for sealing and
   opening": B-6 forbids sealing a backup to a classic key and opening an
   archive with one. This verb does neither. It never seals to the classic key
   and never opens an archive with it; it detects that `backup.key` is classic
   by its prefix (056 `is_classic_backup_key`, no `legacy-decrypt` feature),
   moves that file aside untouched, and installs a fresh post-quantum key. So
   056 D-1's rule holds unchanged after this spec, and 056 B-6 still refuses a
-  classic key presented as `backup.key`. Recommendation to the owner: D-1
-  needs no textual change; if the owner prefers the record be explicit, the
-  single sentence to add to 056 D-1 is that an operator re-key (spec 063) may
-  move a classic `backup.key` aside without reading it as an identity. That
-  addition is an owner decision, not this spec's to make; this entry records
-  the reading and the one-line option. Owner, in one line: reply
-  `063: 056 D-1 as is` to keep 056 D-1 unchanged (the recommendation), or
-  `063: 056 D-1 add the sentence` to add the sentence above to 056 D-1.
-- **D-2 (2026-12-22, draft; the classic key is retained, not destroyed).** The
-  verb moves the classic key aside rather than deleting it, because it is the
-  only key that can open archives taken before the re-key, and destroying it
-  would make those archives permanently unrecoverable. Keeping it in the key
-  directory under a named file lets the operator copy it offline and then
-  remove it at their discretion. Alternative rejected: deleting the classic
-  key on re-key, which trades an operator step for irreversible data loss of
-  older archives.
-- **D-3 (2026-12-22, draft; proving backup before success).** The verb proves
-  the new key by taking and opening a backup before reporting success (B-3),
-  so an operator never learns at disaster-recovery time that the new key was
-  never exercised. Alternative rejected: switching the key and reporting
-  success without a round trip, which leaves the first real backup unverified.
+  classic key presented as `backup.key`. The owner decided "056 D-1 as is":
+  its text does not change. Alternative rejected: adding a sentence to 056 D-1
+  saying that an operator re-key (spec 063) may move a classic `backup.key`
+  aside without reading it as an identity.
+- **D-2 (2026-12-22, approved with this spec; the classic key is retained, not
+  destroyed).** The verb moves the classic key aside rather than deleting it,
+  because it is the only key that can open archives taken before the re-key,
+  and destroying it would make those archives permanently unrecoverable.
+  Keeping it in the key directory under a named file lets the operator copy it
+  offline and then remove it at their discretion. Alternative rejected:
+  deleting the classic key on re-key, which trades an operator step for
+  irreversible data loss of older archives.
+- **D-3 (2026-12-22, approved with this spec; proving backup before
+  success).** The verb proves the new key by taking and opening a backup
+  before reporting success (B-3), so an operator never learns at
+  disaster-recovery time that the new key was never exercised. Alternative
+  rejected: switching the key and reporting success without a round trip,
+  which leaves the first real backup unverified.
 
 ## Verification
 
