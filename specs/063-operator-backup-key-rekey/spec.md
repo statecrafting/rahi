@@ -200,16 +200,16 @@ rauthy environment.
   its text does not change. Alternative rejected: adding a sentence to 056 D-1
   saying that an operator re-key (spec 063) may move a classic `backup.key`
   aside without reading it as an identity.
-- **D-2 (2026-12-22, approved with this spec; the classic key is retained, not
-  destroyed).** The verb moves the classic key aside rather than deleting it,
+- **D-2 (drafted 2026-12-22; approved with this spec on 2026-12-24; the
+  classic key is retained, not destroyed).** The verb moves the classic key aside rather than deleting it,
   because it is the only key that can open archives taken before the re-key,
   and destroying it would make those archives permanently unrecoverable.
   Keeping it in the key directory under a named file lets the operator copy it
   offline and then remove it at their discretion. Alternative rejected:
   deleting the classic key on re-key, which trades an operator step for
   irreversible data loss of older archives.
-- **D-3 (2026-12-22, approved with this spec; proving backup before
-  success).** The verb proves the new key by taking and opening a backup
+- **D-3 (drafted 2026-12-22; approved with this spec on 2026-12-24; proving
+  backup before success).** The verb proves the new key by taking and opening a backup
   before reporting success (B-3), so an operator never learns at
   disaster-recovery time that the new key was never exercised. Alternative
   rejected: switching the key and reporting success without a round trip,

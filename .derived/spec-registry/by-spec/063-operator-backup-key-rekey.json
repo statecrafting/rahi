@@ -55,14 +55,14 @@
     "kind": "feature",
     "risk": "critical",
     "sectionDigests": {
-      "063-operator-initiated-backup-key-re-key": "e3313408d08d714e9930994871f7b9eec587afe0709dd89865ac019743daa54b",
+      "063-operator-initiated-backup-key-re-key": "b8938eda7ebbe02f87262d138e1c56706f97cdf6fa515eeef74bbe6e71f1deb9",
       "1-purpose": "dc495ef44638d570f516ad06717cfceb4f979a5acbab5bfa1a236234b2e2689f",
       "2-territory": "3e78bc06b751d4637f2ec41d3e7f9d15aeddc6597d1a7c94f742b1eb3f32b918",
       "3-behavior": "55b432893762a82b3827548180d15667b5dec76fc7e1b41c58c009443225b11b",
       "4-functional-requirements": "5c194cab20a725e903a22ac289bf8391ffd16020d6ba2756cf86efd55e798ce0",
       "5-acceptance-criteria": "6957406bf56a9aba84867d9573e1cf6def405fa6622338ea916641e07a33b045",
       "6-out-of-scope": "09e004e54f11f969fd5b2697c9b9e8298df57ecd7578f5e5f950001c55578421",
-      "7-resolved-decisions": "2c02fb5d562cd7c520c6bc9ad811f64695bec054d327d34641259e0a40670168",
+      "7-resolved-decisions": "85a057b0d211b36a4c314ad9c549b6eb49505ce6d96b2b92720ac599617c92dd",
       "verification": "024f311b87eae813570dc476749834beca8a76f8418954f4729ff8502d4f0a54"
     },
     "sectionHeadings": [
@@ -81,6 +81,6 @@
     "summary": "Spec 056 moves backups to a post-quantum age backup key and refuses a classic X25519 key or archive by name (056 B-6, D-1). A cell first-booted before 056 holds a classic `backup.key`; because keys are minted once at first boot (031 B-2) and never over an existing file, the only path 056 offers such a cell is a fresh volume, which recreates the IdP's users, clients and passkeys a second time on a live platform. This spec adds an explicit operator verb that re-keys a cell in place: it mints a post-quantum identity beside the classic key, switches sealing to it, and proves the new key by taking and opening a fresh backup before it reports success. It never runs at boot and never automatically. The classic key is removed from the key set and left to the operator to keep offline for old archives, which stay restorable only by a pre-056 release holding that classic key. The verb neither seals to nor opens with a classic key, so it does not contradict 056 D-1, whose text stays as it is by the owner's decision (section 7, D-1).\n",
     "title": "Operator-initiated backup key re-key: a verb that moves a cell from its classic age backup key to a post-quantum one in place, with a fresh verified backup, so a live cell need not be rebuilt on a new volume to adopt spec 056"
   },
-  "shardHash": "b0432a09d85f315309fd4ef2e0dddebdaf2e9c7d318efd10d16fa14c6b2234e8",
+  "shardHash": "217dc754d5ae6ffe3c75779811918813b2f43cae50b392fac335fe218cd0cb45",
   "specVersion": "1.11.0"
 }

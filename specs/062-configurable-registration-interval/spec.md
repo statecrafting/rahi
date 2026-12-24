@@ -137,8 +137,8 @@ establishes one test file. It renders no new variable (it changes the value of
 
 ## 7. Resolved decisions
 
-- **D-1 (2026-12-22, approved with this spec; the setting rides the existing
-  DynamicClients surface).** The interval is carried on `DynamicClients`, the
+- **D-1 (drafted 2026-12-22; approved with this spec on 2026-12-24; the
+  setting rides the existing DynamicClients surface).** The interval is carried on `DynamicClients`, the
   settings 052 already validates and renders, rather than a new standalone
   variable, so one type owns every rendered dynamic-client value and one
   validation path covers them. Whether the operator sets it through a new
