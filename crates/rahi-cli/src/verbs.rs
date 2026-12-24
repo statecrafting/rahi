@@ -1,12 +1,13 @@
 //! argv, parsed (B-1): the verbs and their few flags, and the help text
 //! `--help` prints, which lists exactly the verbs of B-1 (AC-2).
 
+use std::net::IpAddr;
 use std::path::PathBuf;
 
 use rahi_types::{Error, Result};
 
 /// The verbs, in the order `--help` lists them.
-pub const VERBS: [&str; 12] = [
+pub const VERBS: [&str; 15] = [
     "serve",
     "preflight",
     "migrate",
@@ -19,6 +20,9 @@ pub const VERBS: [&str; 12] = [
     "first-boot",
     "upgrade-cache",
     "idp registration-token",
+    "idp blocks",
+    "idp unblock",
+    "idp delete-user",
 ];
 
 /// What argv asked for.
@@ -105,6 +109,21 @@ pub enum Verb {
     /// that key's secret (052 D-6); after a rotation a client must be given
     /// the new one (B-4).
     IdpRegistrationToken,
+    /// Spec 058 B-4: list the addresses rauthy blocks.
+    IdpBlocks,
+    /// Spec 058 B-4: lift one block. A value that is not an address does not
+    /// parse, so it never reaches a request.
+    IdpUnblock {
+        /// The blocked address.
+        ip: IpAddr,
+    },
+    /// Spec 058 B-4: show one user, and delete it with `--yes`.
+    IdpDeleteUser {
+        /// rauthy's user id.
+        id: String,
+        /// `--yes`; without it the user is shown and kept.
+        yes: bool,
+    },
 }
 
 /// The usage text.
@@ -162,6 +181,18 @@ pub fn usage() -> String {
         (
             "idp registration-token",
             "print the client registration token; valid until the rauthy API key rotates (spec 060)",
+        ),
+        (
+            "idp blocks",
+            "list the addresses rauthy blocks, with their expiry (spec 058)",
+        ),
+        (
+            "idp unblock <ip>",
+            "MUTATES: lift rauthy's block on one address (spec 058)",
+        ),
+        (
+            "idp delete-user <id> [--yes]",
+            "MUTATES with --yes: show one rauthy user, then delete it (spec 058)",
         ),
     ];
     for (verb, what) in lines {
@@ -250,8 +281,16 @@ where
         },
         "idp" => match rest.as_slice() {
             ["registration-token"] => Ok(Verb::IdpRegistrationToken),
+            ["blocks"] => Ok(Verb::IdpBlocks),
+            ["unblock", ip] => ip
+                .parse()
+                .map(|ip| Verb::IdpUnblock { ip })
+                .map_err(|_| Error::Validation(format!("{ip:?} is not an IPv4 or IPv6 address"))),
+            ["unblock"] => Err(Error::Validation("idp unblock needs an address".to_owned())),
+            ["delete-user", flags @ ..] => delete_user_flags(flags),
             [] => Err(Error::Validation(
-                "idp needs a subverb: registration-token".to_owned(),
+                "idp needs a subverb: registration-token, blocks, unblock or delete-user"
+                    .to_owned(),
             )),
             _ => Err(unexpected("idp", &rest)),
         },
@@ -314,6 +353,26 @@ fn restore_flags(rest: &[&str]) -> Result<Verb> {
         archive: PathBuf::from(*archive),
         key,
         adopt,
+    })
+}
+
+/// `idp delete-user <id> [--yes]`, in either order (spec 058 B-4).
+fn delete_user_flags(rest: &[&str]) -> Result<Verb> {
+    let (id, yes) = match rest {
+        [id] => (*id, false),
+        [id, "--yes"] | ["--yes", id] => (*id, true),
+        [] => ("", false),
+        _ => return Err(unexpected("idp delete-user", rest)),
+    };
+    if id.is_empty() || id.starts_with("--") {
+        return Err(Error::Validation(
+            "idp delete-user needs a rauthy user id".to_owned(),
+        ));
+    }
+    rahi_ops::operator_key::check_user_id(id)?;
+    Ok(Verb::IdpDeleteUser {
+        id: id.to_owned(),
+        yes,
     })
 }
 
