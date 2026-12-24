@@ -6,7 +6,7 @@ kind: "kernel"
 domain: "store"
 created: "2026-09-03"
 authors: ["Bartek Kus"]
-implementation: complete
+implementation: in-progress
 risk: critical
 wave: 1
 depends_on:
@@ -247,10 +247,39 @@ which uses `txn` plus a unique index and no primitive from here (013).
   section 6.5 recommends. Rejected alternative: a renew call on `Lease`,
   which hiqlite 0.14's lock does not offer, and which would make the TTL
   a chassis promise the lock cannot keep.
+- **D-11 (2026-12-24, correctness fix; amends a complete spec in place).**
+  The KV helpers of B-6 now serialise each value to a self-describing form
+  (`serde_json`) stored through hiqlite's `put_bytes`, and on read pull the
+  raw bytes through `get_bytes` and decode them in `cache.rs`, rather than
+  using hiqlite's typed `put`/`get`, whose codec is positional. A positional
+  codec cannot survive a field a serde attribute omits: a
+  `skip_serializing_if` field that is absent shifts every following byte, so
+  the next read mis-decodes and, reading a length prefix, panics with a
+  capacity overflow. A session caching a `rahi_types::Principal` with no
+  `email` claim did exactly that: the write succeeded and the next request
+  that read the assertion back panicked, bricking that one session for its
+  lifetime while the process and every other session continued (the defect
+  spec 051 D-8 reported and left for its owner). The self-describing form
+  round-trips an absent optional field, and a stored value that does not
+  decode now reads as absent rather than faulting: hiqlite replays the cache
+  log at startup (D-6), so a value an older build wrote in the positional
+  form can still be present after an upgrade, and `get_bytes` hands it over
+  without decoding so the only decode is `cache.rs`'s own, which fails to
+  `None` and lets the node re-mint. Three unit tests pin the decode (an
+  absent skipping optional round-trips; an old-form or garbage value reads as
+  absent and never panics; a wrong-shape value reads as absent) and an
+  integration test round-trips a `Principal` with and without an email claim
+  through a booted cache. Per the owner's item 191 (2026-12-24), amending a
+  complete spec to add work flips `implementation` to `in-progress` until the
+  build lands. Rejected alternative: removing `skip_serializing_if` from the
+  cached types, which would fix `Principal` but leave the positional codec a
+  trap for the next cached type and change those types' form everywhere else
+  they serialise; the fix belongs in the cache codec, once, for the class.
 
 ## Verification
 
 ```verify:cli
 cargo test -p rahi-store --locked --test lock
 cargo test -p rahi-store --locked --test outbox
+cargo test -p rahi-store --locked --test cache
 ```
