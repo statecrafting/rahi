@@ -247,10 +247,81 @@ which uses `txn` plus a unique index and no primitive from here (013).
   section 6.5 recommends. Rejected alternative: a renew call on `Lease`,
   which hiqlite 0.14's lock does not offer, and which would make the TTL
   a chassis promise the lock cannot keep.
+- **D-11 (2026-12-24, correctness fix; amends a complete spec in place).**
+  The KV helpers of B-6 now serialise each value to a self-describing form
+  (`serde_json`) stored through hiqlite's `put_bytes`, and on read pull the
+  raw bytes through `get_bytes` and decode them in `cache.rs`, rather than
+  using hiqlite's typed `put`/`get`, whose codec is positional. A positional
+  codec cannot survive a field a serde attribute omits: a
+  `skip_serializing_if` field that is absent shifts every following byte, so
+  the next read mis-decodes and, reading a length prefix, panics with a
+  capacity overflow. A session caching a `rahi_types::Principal` with no
+  `email` claim did exactly that: the write succeeded and the next request
+  that read the assertion back panicked, bricking that one session for its
+  lifetime while the process and every other session continued (the defect
+  spec 051 D-8 reported and left for its owner). The self-describing form
+  round-trips an absent optional field, and a stored value that does not
+  decode now reads as absent rather than faulting: hiqlite replays the cache
+  log at startup (D-6), so a value an older build wrote in the positional
+  form can still be present after an upgrade, and `get_bytes` hands it over
+  without decoding so the only decode is `cache.rs`'s own, which fails to
+  `None` and lets the node re-mint. Three unit tests pin the decode (an
+  absent skipping optional round-trips; an old-form or garbage value reads as
+  absent and never panics; a wrong-shape value reads as absent) and an
+  integration test round-trips a `Principal` with and without an email claim
+  through a booted cache. By the owner's decision of 2026-12-24, amending a
+  complete spec to add work flips `implementation` to `in-progress` until the
+  build lands. The safety of `None` on an undecodable value depends on the
+  caller reading absent as the cautious answer: the only KV reader,
+  `rahi_idp::Sessions::load_assertion`, re-mints by re-verifying with the IdP
+  on `None`, and no reader caches a denial, lockout, rate count or
+  replay marker, which would be fail-open on absence (rate counts use the
+  counter helpers, whose codec is unchanged). This covers a single
+  deployment unit and an upgrade that stops the old process before the new one
+  serves; a mixed-version rolling upgrade where an older binary reads a value
+  this form wrote is out of scope, because the chassis is one container over
+  one volume and does not run two versions at once. Rejected alternative:
+  removing `skip_serializing_if` from the cached types, which would fix
+  `Principal` but leave the positional codec a trap for the next cached type
+  and change those types' form everywhere else they serialise; the fix belongs
+  in the cache codec, once, for the class.
+
+- **D-12 (2026-12-24, correctness fix; the cache survives a version change in
+  both directions).** D-11 stores each KV value in a self-describing form and
+  said a value an older build wrote reads as absent. That holds for the values
+  the chassis caches, but is not true for every possible value: some byte
+  sequences from one codec decode into a plausible but wrong value of a numeric
+  type under the other, rather than failing to decode, the ordinary
+  consequence of one codec reading another's bytes. A build before the
+  self-describing form cannot read these values safely. So each self-describing
+  value is now stored under a reserved key prefix (`kv.json1:`), a name a build
+  before this form never wrote: that build reads and writes the bare key, this
+  build the reserved key, and the two never hand each other a value for the
+  same caller key. Neither direction of a version change reads the other's
+  bytes; each finds its own key absent and rebuilds. For a key the guard admits, `kv_del` removes both the
+  reserved and the bare key (the reserved first, both then attempted, the first
+  error returned), so a value deleted after the change cannot reappear under
+  the other name; a key that carries the reserved prefix is refused before
+  either delete, and no value can have been stored under such a key. A caller key that already begins with the reserved prefix is
+  refused with `Error::Integrity`; the only in-tree KV keys are the session
+  cache's `session:<id>` (spec 022), which this crate owns, and the guard keeps
+  an out-of-tree caller from constructing a colliding name. Tests cover the
+  round trip under the reserved key, the prefix guard on every operation, that
+  the stored key differs from the bare key, that a value written under the bare
+  key is never returned for its caller key, and that the delete removes both
+  the reserved and the bare key. Remaining limit
+  (stated in compatibility terms): a value a build before this form wrote
+  persists under its bare key until its own TTL, and such a build reads its own
+  bare values after a downgrade; a downgrade across this change is therefore
+  not supported, and the supported recovery is to restore from a backup taken
+  before the upgrade. This refines D-11's compatibility claim and does not
+  change D-11's account of a single build reading its own cache.
 
 ## Verification
 
 ```verify:cli
 cargo test -p rahi-store --locked --test lock
 cargo test -p rahi-store --locked --test outbox
+cargo test -p rahi-store --locked --test cache
+cargo test -p rahi-store --locked --lib cache
 ```
