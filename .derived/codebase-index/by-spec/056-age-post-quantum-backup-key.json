@@ -1,14 +1,4 @@
 {
-  "diagnostics": {
-    "errors": [],
-    "warnings": [
-      {
-        "code": "W-001",
-        "message": "spec '056-age-post-quantum-backup-key' file unit 'crates/rahi-ops/tests/backup_key_pq.rs' does not exist",
-        "path": "crates/rahi-ops/tests/backup_key_pq.rs"
-      }
-    ]
-  },
   "mapping": {
     "dependsOn": [
       "010-workspace-and-core-types",
@@ -49,6 +39,10 @@
         "source": "spec-edge"
       },
       {
+        "path": "crates/rahi-ops/tests/backup_key_pq.rs",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/rahi-ops/tests/restore.rs",
         "source": "spec-edge"
       },
@@ -59,7 +53,11 @@
     ],
     "resolvedUnits": [
       {
-        "locations": [],
+        "locations": [
+          {
+            "file": "crates/rahi-ops/tests/backup_key_pq.rs"
+          }
+        ],
         "ownership": true,
         "sourceField": "establishes",
         "unit": {
