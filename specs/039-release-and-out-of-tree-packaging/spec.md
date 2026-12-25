@@ -965,6 +965,24 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   exact-merge CI (D-18), and the tag stays the owner's act (D-11). No
   GitHub Release object is created.
 
+- **D-40 (2026-12-25, release coordination under B-1 and B-2; 0.13.0
+  opens).** This pull request opens the 0.13.0 cycle: all nine chassis
+  versions, their internal requirements, and `hello-cell`, which inherits the
+  workspace version, move to 0.13.0 in `Cargo.toml` and `Cargo.lock`, and
+  nothing else changes. What the release carries is already on `main`. 0.13.0
+  is a minor bump under B-1 because the consumer contract changes: the
+  operational verb surface grew (the verbs spec 058 added), and `rahi_cli::Verb`
+  is now `#[non_exhaustive]` with `rahi_cli::VERBS` a slice rather than a
+  fixed-length array (030 D-12), so a consumer that matches `Verb` exhaustively
+  needs a wildcard arm; and the KV cache stores its self-describing values under
+  a reserved key prefix, so a build with this form and one before it do not read
+  each other's bytes for a key (012 D-12). It is a minor, not a patch, because
+  these change the public surface rather than only fixing it. The CHANGELOG,
+  README, consumer contract and both overlays' `newTag` follow in one
+  release-notes pull request, and the tag names that pull request's merge after
+  CI (D-18). The tag and the publication it starts stay the owner's act (D-11).
+  No GitHub Release object is created.
+
 ## Verification
 
 ```verify:cli
