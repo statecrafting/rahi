@@ -42,8 +42,8 @@
       }
     ],
     "specId": "065-rauthy-picture-storage-disabled",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "79d9ba3fb58e35c579545816569768d7bb7acdd2d9cece35abf38f84963ef253"
+  "shardHash": "ba843139f476bc2409343a42d46c1c2ef473df684288d2e1a4d56fa710a584c5"
 }

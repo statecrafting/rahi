@@ -1,7 +1,7 @@
 ---
 id: "065-rauthy-picture-storage-disabled"
 title: "Disable rauthy's self-service profile pictures by default in the rendered environment"
-status: draft
+status: approved
 kind: feature
 domain: identity
 created: "2026-12-22"
