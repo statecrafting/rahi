@@ -348,6 +348,16 @@ where archives land in a cluster (032).
   before its first placeholder, optional group or flag, so the entry is
   `upgrade-cache`.
 
+- **D-12 (2026-12-24, maintenance; adding a verb stops being a breaking
+  change).** Specs 058 and 060 each added a variant to the public enum
+  `Verb`, which breaks any consumer that matches it exhaustively, and
+  changed the type of `VERBS`, whose length was part of it. `Verb` is now
+  `#[non_exhaustive]`, and `VERBS` is a slice, `&[&str]`. What `VERBS`
+  contains stays under contract: it is B-1's list, in the order `--help`
+  prints, and AC-2 still tests it. How many entries it has is not. Both
+  changes are themselves breaking, so they belong in a release that already
+  breaks `Verb`. No verb, argument or exit code changes.
+
 ## 8. Status
 
 - **2026-09-09.** B-1 to B-7, FR-001 to FR-005, AC-1, and AC-2 hold:
