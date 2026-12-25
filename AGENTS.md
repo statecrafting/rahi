@@ -222,8 +222,8 @@ add it here.
 
 ## Continuous integration
 
-CI is the Statecraft setup profile `github-actions-rust`, revision 31
-(spec 001 D-29). The one required check is `ci-gate` in
+CI is the Statecraft setup profile `github-actions-rust`, revision 49
+(spec 001 D-30). The one required check is `ci-gate` in
 `.github/workflows/statecraft-ci.yml`: governance, the cargo gate, an AI
 review of every pull request, `supply-chain` (cargo-deny against
 `deny.toml`), `workflow-lint` (zizmor, and every action pinned by commit
