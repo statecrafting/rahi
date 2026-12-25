@@ -257,18 +257,51 @@ pub fn seal(
     Ok(sealed)
 }
 
+/// The age recipient stanza tag for a classic X25519 recipient, per
+/// c2sp.org/age. age does not export this constant, and it is stable by the
+/// format spec, so it is named here to tell a classic-sealed archive apart
+/// from a post-quantum one without decrypting it (spec 056 B-6, archive
+/// half). [`age::x25519`] is not used, so no legacy feature is needed.
+pub const CLASSIC_STANZA_TAG: &str = "X25519";
+
+/// The age recipient stanza tag for the post-quantum (`mlkem768x25519`)
+/// recipient this release seals to, per c2sp.org/age.
+pub const POST_QUANTUM_STANZA_TAG: &str = "mlkem768x25519";
+
+/// The error (spec 056 B-6, archive half) for an archive whose age header
+/// carries only a classic X25519 recipient stanza: it names the cause, says
+/// this release does not accept it, and is neither a key mismatch nor
+/// damage, so a reader is not sent chasing a wrong or corrupt key.
+pub const CLASSIC_ARCHIVE_REFUSED: &str = "this archive is sealed only to a \
+    classic age X25519 recipient, which this release does not accept; it was \
+    written by a pre-056 release, before backups moved to a post-quantum age \
+    key. This is not a key mismatch or a damaged archive. Restore it with a \
+    pre-056 release and that release's classic backup key";
+
 /// Open a sealed archive with `identity`, verifying every part against the
 /// manifest before anything is returned.
 ///
 /// # Errors
 ///
-/// [`Error::Unauthorized`] when the identity does not open the archive;
-/// [`Error::Integrity`] when a part is missing, extra, or does not hash to
-/// what the manifest names; [`Error::Validation`] when the manifest is not
-/// [`FORMAT`] or is incomplete; [`Error::Io`] on a malformed stream.
+/// [`Error::Config`] when the archive is sealed only to a classic X25519
+/// recipient (spec 056 B-6); [`Error::Unauthorized`] when the identity does
+/// not open the archive; [`Error::Integrity`] when a part is missing, extra,
+/// or does not hash to what the manifest names; [`Error::Validation`] when
+/// the manifest is not [`FORMAT`] or is incomplete; [`Error::Io`] on a
+/// malformed stream.
 pub fn open(sealed: &[u8], identity: &dyn age::Identity) -> Result<(ArchiveManifest, Vec<Part>)> {
     let decryptor = age::Decryptor::new(sealed)
         .map_err(|err| Error::Io(format!("not an age archive: {err}")))?;
+    // Spec 056 B-6 (archive half): an archive sealed only to a classic
+    // X25519 recipient is refused by name before anything is written, not
+    // reported as a key mismatch (the post-quantum identity simply would not
+    // match) or as damage. An archive that also carries the post-quantum
+    // stanza opens normally below.
+    if decryptor.has_recipient_stanza_tag(CLASSIC_STANZA_TAG) == Some(true)
+        && decryptor.has_recipient_stanza_tag(POST_QUANTUM_STANZA_TAG) != Some(true)
+    {
+        return Err(Error::Config(CLASSIC_ARCHIVE_REFUSED.to_owned()));
+    }
     let mut reader = decryptor
         .decrypt(std::iter::once(identity))
         .map_err(|err| match err {

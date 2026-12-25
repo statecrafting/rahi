@@ -1,11 +1,14 @@
 //! Spec 056: the backup key is an age post-quantum identity, a classic
 //! X25519 key is refused by name, and a backup round-trips under the
-//! post-quantum key. The archive-only-X25519-stanza refusal (056 B-6, the
-//! archive half) and the preflight key check are covered in their own change.
+//! post-quantum key. This file also covers the archive half of B-6: an
+//! archive sealed only to a classic X25519 recipient is refused by name,
+//! with its header built from bytes here so no `legacy` feature is needed to
+//! produce a classic stanza. The preflight key check is unit-tested in the
+//! `preflight` module.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
-use rahi_ops::archive::{self, APP_DIR, KEYS_DIR, RAUTHY_DIR};
+use rahi_ops::archive::{self, APP_DIR, CLASSIC_ARCHIVE_REFUSED, KEYS_DIR, RAUTHY_DIR};
 use rahi_ops::{
     BACKUP_KEY_FILE, CLASSIC_KEY_REFUSED, KeySet, generate_backup_identity, is_classic_backup_key,
     parse_backup_identity,
@@ -102,6 +105,43 @@ fn a_classic_x25519_backup_key_is_refused_by_name() {
             }
             other => panic!("a classic key is a Config refusal, not: {other}"),
         }
+    }
+}
+
+#[test]
+fn an_archive_sealed_only_to_a_classic_x25519_recipient_is_refused_by_name() {
+    // An age v1 header carrying a single `X25519` recipient stanza, built
+    // from bytes so no `legacy` feature is linked to produce it. Each
+    // base64 field is 43 characters (base64 of 32 zero bytes, unpadded),
+    // which is what age's `--- ` MAC line and a one-line stanza body expect;
+    // the refusal fires on the stanza tag before any decryption, so the
+    // bytes need not be a cryptographically valid archive.
+    let field = "A".repeat(43);
+    let mut bytes =
+        format!("age-encryption.org/v1\n-> X25519 {field}\n{field}\n--- {field}\n").into_bytes();
+    bytes.extend_from_slice(&[0u8; 16]); // the AEAD nonce age reads after the header
+
+    // A real post-quantum identity, the kind this release restores with.
+    let identity = parse_backup_identity(&generate_backup_identity()).unwrap();
+    let err = archive::open(&bytes, &identity).unwrap_err();
+    match err {
+        Error::Config(message) => {
+            assert_eq!(
+                message, CLASSIC_ARCHIVE_REFUSED,
+                "the archive refusal is the by-name classic message"
+            );
+            assert!(
+                message.contains("classic age X25519 recipient"),
+                "the message names the cause: {message}"
+            );
+            assert!(
+                message.contains("not a key mismatch or a damaged archive"),
+                "the message says what it is not, so a reader is not sent \
+                 chasing a wrong or corrupt key: {message}"
+            );
+        }
+        // Not Unauthorized (a key mismatch) and not Integrity (damage): B-6.
+        other => panic!("a classic-only archive is a Config refusal, not: {other}"),
     }
 }
 
