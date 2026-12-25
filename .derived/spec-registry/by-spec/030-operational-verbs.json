@@ -111,14 +111,14 @@
     "kind": "kernel",
     "risk": "critical",
     "sectionDigests": {
-      "030-the-verbs-and-the-binary-composer": "f9edf827cede8842d4aefa607af794b63d762cc5580ff6dae33fbfc5a59d4d0d",
+      "030-the-verbs-and-the-binary-composer": "074d6fbbee79d10eb876c1de7f547f37647c9fca2a7746aff8ac655468e7d870",
       "1-purpose": "11d3acb09717b9ba2da4b0f9e749d70506d829fa39d8a5b792cf566f4e88cb3e",
       "2-territory": "b6cca4208b8ecc3a03e740d565bc1b62be24b5780a2a212389928be23b4c2214",
       "3-behavior": "ffa5cc34fdc3bc445ebe187da6a8c8ccfb6fc2955ed254b7530448b9f707e00e",
       "4-functional-requirements": "f61a0bbaae6196f4a39b11afdc1101b60938b943809fa635df47f445ed9ae20f",
       "5-acceptance-criteria": "99f070f87a7cefe8a0a58f039be6c7b9dc8b6cdc3d47368b5d1235a6d3f28678",
       "6-out-of-scope": "9137b00a3fbe47268792ad5351df2394ae231ec8abe79639f6834cc32beb1dfa",
-      "7-resolved-decisions": "716eb17d407d4c3ef03662a5541bb91ef5de9b248496358bf238dc23c3156e36",
+      "7-resolved-decisions": "9da3ca9b75bb889adf8531bdc5d26b80916ba36c508d1625806a0eb2a260e6f5",
       "8-status": "c800af1511938a2c9d104d127b552c09d786a9c7ba08189d1df1a06d07367691",
       "verification": "cc88f57bb0d81cd9f1f0dceeec57a2c381b158d322d72baf8a20b099b2347585"
     },
@@ -139,6 +139,6 @@
     "summary": "Operations that exist. rahi-ops implements preflight (config, keys, both stores' health, disk), migrate (spec 011's migrations as a deploy step, leader-only), backup (one encrypted archive holding the app's hiqlite snapshot taken through the addon, rauthy's snapshot taken through rauthy's own API, and the key material that decrypts both), restore (a cluster reset that refuses partial input and is single-shot by a marker), and ledger verify (spec 013 over an exported chain). rahi-cli is the binary composer: an app implements the Cell trait and its main is rahi_cli::run(cell), which yields serve plus every verb with the four exit codes. Carries enrahitu://027.\n",
     "title": "The verbs and the binary composer: preflight, migrate, backup, restore, ledger verify"
   },
-  "shardHash": "9cfb2a5aebe13e4c14ed0d565b66e7f9f7e6e10fc8cf1125559ce3608f8e339a",
+  "shardHash": "37606f6a60a06f11dff32ef49d4b86bb87cc72a1715d16e881756a48f1393737",
   "specVersion": "1.11.0"
 }
