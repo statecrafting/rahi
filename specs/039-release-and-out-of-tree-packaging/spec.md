@@ -983,6 +983,28 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   CI (D-18). The tag and the publication it starts stay the owner's act (D-11).
   No GitHub Release object is created.
 
+- **D-41 (2026-12-25, release coordination under B-1 and B-2; 0.13.0).** This
+  is the release-notes pull request for the cycle D-40 opened. The versions
+  moved to 0.13.0 then and do not move here. The `CHANGELOG.md` gains "0.13.0",
+  naming each change to the consumer contract since `v0.12.0`: the operator
+  verbs `rahi idp blocks`, `rahi idp unblock` and `rahi idp delete-user`, run
+  with a second, narrowly scoped Rauthy key (058); `rahi_cli::Verb` as
+  `#[non_exhaustive]` and `rahi_cli::VERBS` as a slice, so a later spec adds a
+  verb without a breaking change (030 D-12); and the KV cache storing its
+  self-describing values under a reserved key prefix, so a build with this form
+  and one before it do not read each other's bytes for a key (012 D-12). The
+  README status follows, the consumer contract's section 2.0 becomes 0.13.0
+  with 0.12.0 demoted to 2.0-0.12.0, and `deploy/k8s` and `deploy/n3-split`
+  move to `newTag: 0.13.0`. The release is not breaking for an operator of a
+  packaged cell: no store, archive or chain record format changes and the
+  Rauthy pin stays 0.38.4. 0.13.0 is not reported verified until all nine
+  crates carry `trustpub_data.repository` `statecrafting/rahi` at 0.13.0 and,
+  for `rahi`, `rahi-runtime` and `rahi-hello-cell`, `gh attestation verify`
+  passes for the index's provenance and for a CycloneDX SBOM on each platform
+  digest (D-35's condition). The tag names this pull request's merge after CI
+  (D-18), and the tag stays the owner's act (D-11). No GitHub Release object is
+  created.
+
 ## Verification
 
 ```verify:cli

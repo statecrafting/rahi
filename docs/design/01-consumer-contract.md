@@ -80,7 +80,55 @@ nothing in the chassis distributes jobs to workers.
 
 ## 2. Consuming today
 
-### 2.0 The 0.12.0 release and its compatibility boundary
+### 2.0 The 0.13.0 release and its compatibility boundary
+
+All nine inherited chassis versions and internal requirements are 0.13.0.
+It is a minor bump under 039 B-1 because the contract changes:
+
+- **Verb set:** the operator verbs `rahi idp blocks`, `rahi idp unblock` and
+  `rahi idp delete-user` list blacklisted addresses with their expiry, lift one
+  block, and remove a user; they run inside the container against Rauthy with a
+  second, narrowly scoped operator API key `serve` provisions (058).
+  `rahi_cli::VERBS` gains these three.
+- **`rahi_cli::Verb` and `rahi_cli::VERBS`:** `Verb` is now `#[non_exhaustive]`
+  and `VERBS` is a `&[&str]` slice, not a fixed-length array (030 D-12). A
+  consumer that matches `Verb` exhaustively needs a wildcard arm, and one that
+  bound `VERBS` as `[&str; N]` now binds `&[&str]`. The verb names are
+  unchanged.
+- **KV cache:** each self-describing cache value is stored under a reserved key
+  prefix, so a build with this form and one before it never read each other's
+  bytes for the same caller key, and a caller key that itself carries the
+  prefix is refused (012 D-12). A downgrade across this change is not supported;
+  restore from a backup taken before the upgrade.
+
+Nothing in the app store, the archive format or the chain record format
+changes, and the Rauthy pin stays 0.38.4. Crates and images carry the same
+provenance as 0.12.0 (039 D-29, D-32) and verify the same way, with `0.13.0`
+and `refs/tags/v0.13.0`. The full list is in
+[CHANGELOG.md](../../CHANGELOG.md#0130-release-candidate-2026-12-25).
+
+Once `consumer-registry` passes for the tag, the registry stanza is:
+
+```toml
+[dependencies]
+rahi-cli    = "=0.13.0"
+rahi-edge   = "=0.13.0"
+rahi-idp    = "=0.13.0"
+rahi-kernel = "=0.13.0"
+rahi-ledger = "=0.13.0"
+rahi-ops    = "=0.13.0"
+rahi-store  = "=0.13.0"
+rahi-types  = "=0.13.0"
+
+[dev-dependencies]
+rahi-harness = "=0.13.0"
+```
+
+The limits that sections 2.0-0.12.0, 2.0-0.11.0, 2.0-0.10.2 and 2.0-0.10.0
+further down this document name hold unchanged, apart from what this section
+names.
+
+### 2.0-0.12.0 The 0.12.0 release and its compatibility boundary (historical)
 
 All nine inherited chassis versions and internal requirements are 0.12.0.
 It is a minor bump under 039 B-1 because the contract changes:
