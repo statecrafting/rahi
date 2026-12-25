@@ -929,4 +929,15 @@ version = "1.0.0"
         assert!(lines.contains(&"HQL_LOG_SYNC=immediate"), "{TEMPLATE}");
         assert!(lines.contains(&"HEALTH_CHECK_DELAY=0s"), "{TEMPLATE}");
     }
+
+    /// Spec 065: profile pictures are disabled by default. The line is in the
+    /// template, which `supervise` renders to the environment rauthy reads.
+    #[test]
+    fn user_pictures_are_disabled_in_the_template() {
+        let lines: Vec<&str> = TEMPLATE.lines().map(str::trim).collect();
+        assert!(
+            lines.contains(&"PICTURE_STORAGE_TYPE=disabled"),
+            "{TEMPLATE}"
+        );
+    }
 }
