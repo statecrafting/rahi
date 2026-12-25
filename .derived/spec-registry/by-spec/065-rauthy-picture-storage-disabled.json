@@ -1,0 +1,64 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2026-12-22",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "031-single-container-packaging"
+    ],
+    "domain": "identity",
+    "extends": [
+      {
+        "nature": "amending",
+        "spec": "031-single-container-packaging",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/rauthy.env.template"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "031-single-container-packaging",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/rauthy_env.rs"
+        }
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "065-rauthy-picture-storage-disabled",
+    "implementation": "in-progress",
+    "kind": "feature",
+    "risk": "medium",
+    "sectionDigests": {
+      "acceptance-criteria": "afc6fd9aaf9e8deb58292f986635bd84ec4d40ec7bea9c4b3c58433d7e7fcf02",
+      "behavior": "03df5a2a185dc190986c21c2e314dd643b6817ee679247b2856d2113715ed55f",
+      "functional-requirements": "37cb5be8bfe760a26cded9fe187197ad97baaa906f7458396002809c2df35aab",
+      "out-of-scope": "707266be4bf0c84c1da3a02a39c40c85fe8ae4029b6576e4f953a7ad9b501de9",
+      "purpose": "8860f6696efd243dfab9936885fa1eec4805d9fb09b1eea3b34f638dee278b97",
+      "resolved-decisions": "d8d97c4ddeddd208a673729b4ae2d38aed55e893bbf8e31d8eaa208394b8868b",
+      "territory": "9ab969412927348954e533ba61119b295073d1fe2db73ea342271b58847c6bdd",
+      "verification": "cca1a6f8bee1774d5eb64125572eeefaf3ab0a1fd4a18e36de42e48675515181"
+    },
+    "sectionHeadings": [
+      "Purpose",
+      "Territory",
+      "Behavior",
+      "Functional requirements",
+      "Acceptance criteria",
+      "Out of scope",
+      "Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/065-rauthy-picture-storage-disabled/spec.md",
+    "status": "approved",
+    "summary": "rauthy offers self-service profile pictures and stores them in the identity database by default. A cell renders rauthy's whole environment (spec 031 B-2) from one template and an adopter cannot reach rauthy's own configuration, so a default the cell does not set is the default the cell ships. This spec sets `PICTURE_STORAGE_TYPE=disabled` in that template, so profile pictures are an explicit choice and the identity store holds identity data only. An operator setting that stores pictures outside the database is an open decision (D-2), not built here.\n",
+    "title": "Disable rauthy's self-service profile pictures by default in the rendered environment"
+  },
+  "shardHash": "ba843139f476bc2409343a42d46c1c2ef473df684288d2e1a4d56fa710a584c5",
+  "specVersion": "1.11.0"
+}
