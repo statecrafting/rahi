@@ -6,7 +6,7 @@ kind: feature
 domain: identity
 created: "2026-12-22"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: medium
 wave: 3
 depends_on:
