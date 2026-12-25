@@ -115,16 +115,16 @@
       "contentHash": "0909548959fa570b7b14bcd309b0d566fcc94ba68837c128ed1d9c7c129f8235"
     },
     ".github/workflows/statecraft-ai-review.yml": {
-      "contentHash": "f47b22fd54ddac616ceef064b8a424030da5e259d1e6f6242f96876df71d75de"
+      "contentHash": "13f68a6d5480cb98f96895f361507638ca6a6fbd0abf8289ae4d51f1ea399bbb"
     },
     ".github/workflows/statecraft-ci.yml": {
-      "contentHash": "4de68d68991d8415f166960b32aa68ac0c51e0b75a348bcb91eb63ea99a30f21"
+      "contentHash": "88db1f2a084e59b5d3ce1938cd45f6c5b93b0f3e4769726d051a3abc03c439d2"
     },
     ".mcp.json": {
       "contentHash": "267962ad307e5707f2a025ce1fa40b80d52cd0cf3f8c8bdb25d03a6459366a1a"
     },
     "AGENTS.md": {
-      "contentHash": "aa9bf39edec5192fc7a9a5877207992a4c82ce6128b9bb01cb4afce43fa003b1"
+      "contentHash": "38b26b19f0d522b06c211a3b8dfd2178477755b8af58b08d4658ce9e334a5776"
     },
     "CLAUDE.md": {
       "contentHash": "997855291507fa72d12eae573e5347266ce34be2d1e2bf7fad39b47067f46f77"
