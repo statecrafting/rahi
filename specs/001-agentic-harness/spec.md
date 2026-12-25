@@ -1139,6 +1139,21 @@ owner bypass. No recorded setup parameter changes, and the change touches
 no policy path. This upgrade changes no spec approval or implementation
 state.
 
+D-30 (2026-12-25, owner-directed rollout; profile upgrade). Adopt Statecraft
+profile revision 49 (renderer identity
+`041f78eff1cd5794d5bdc76c38729de217c49cee2599f75d19d9070392a6c7bb`, plan
+`setup-upgrade:c8db483ebc13b5f23060144d0cf014a2471395605ee253f3071116d45ae599a5`)
+rendered by the released statecraft-cli 0.3.0, over the unchanged 0.32.0 pin.
+The judging jobs take their tools and the tools' configuration from the base
+commit or from a verified release, install the pinned spec-spine from its
+attested release without a cache, and give their verdicts before anything of
+the change runs. A waiver that covers more than dependency manifests and lock
+files asks for the owner. `governance.owner_signers` is recorded, which every
+revision since 37 requires: a reserved act is then the owner's signature over
+the pull request's head, beside the environment approval. No other recorded
+setup parameter changes. `AGENTS.md` and the acceptance below name the
+revision. This upgrade changes no spec approval or implementation state.
+
 ## Verification
 
 ```verify:cli
@@ -1204,7 +1219,7 @@ sh -c '! grep -rq -- "--include-uncommitted" .github/workflows/'
 # D-21: the exact released pin and profile revision are recorded once.
 grep -qx 'required_version = "=0.32.0"' spec-spine.toml
 sh -c "printf '%s\n' 'print-spine-version:;@echo \$(SPEC_SPINE_VERSION)' | make -s -f Makefile -f - print-spine-version | grep -qx '0.32.0'"
-grep -q 'statecraft-setup:github-actions-rust@31' .statecraft/environment.json
+grep -q 'statecraft-setup:github-actions-rust@49' .statecraft/environment.json
 grep -q '"require_ratified": true' .statecraft/setup/github-actions-rust.json
 python3 -c 'import json; a = json.load(open(".claude/settings.json"))["attribution"]; assert a == {"commit": "", "pr": "", "sessionUrl": False}, a'
 grep -q -- '--identity BASE HEAD' scripts/check-authored-content.sh

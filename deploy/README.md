@@ -334,9 +334,9 @@ a three-replica cell.
 ## Upgrading to 0.9.0: a fresh volume (spec 053)
 
 0.9.0 runs upstream hiqlite 0.17.0 and upstream Rauthy
-`ghcr.io/sebadob/rauthy:0.38.2` (pinned by digest in both Dockerfiles and in
-`n3-split/rauthy.yaml`), in place of the patched builds 0.4.0 to 0.8.x
-carried. hiqlite 0.17.0 and Rauthy 0.38 cannot read the stores those
+`ghcr.io/sebadob/rauthy:0.38.2`, in place of the patched builds 0.4.0 to
+0.8.x carried; 0.11.0 moved the pin to `0.38.4` (053 D-30), pinned by digest
+in both Dockerfiles and in `n3-split/rauthy.yaml`. hiqlite 0.17.0 and Rauthy 0.38 cannot read the stores those
 releases wrote, and no crossing exists (spec 053 B-11, D-13). So:
 
 - **0.9.0 starts only on a fresh volume.** Every entry point (`supervise`,

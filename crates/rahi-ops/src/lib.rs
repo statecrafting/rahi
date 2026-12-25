@@ -37,6 +37,7 @@ pub mod cell_lock;
 pub mod first_boot;
 pub mod keys;
 pub mod migrate;
+pub mod operator_key;
 pub mod preflight;
 pub mod preflight_app;
 pub mod rauthy_api;
@@ -96,6 +97,13 @@ pub const BACKUP_PASSKEY_FILE: &str = "backup_passkey.json";
 /// Kept under `keys/` so a backup carries what decrypts rauthy's store; not
 /// in [`KeySet::REQUIRED`], because nothing before `supervise` reads it.
 pub const RAUTHY_SECRETS_FILE: &str = "rauthy.json";
+
+/// The operator's own rauthy API key token, `rahi-operator$<secret>` (spec
+/// 058 B-2), which only the `rahi idp` operator verbs present.
+///
+/// Not in [`KeySet::REQUIRED`]: rauthy mints it, so `supervise` writes it
+/// after rauthy is ready ([`operator_key::ensure`]).
+pub const OPERATOR_TOKEN_FILE: &str = "operator_token";
 
 /// The dynamic client registration token for the deployment `env`
 /// describes, for `rahi idp registration-token` (spec 060).

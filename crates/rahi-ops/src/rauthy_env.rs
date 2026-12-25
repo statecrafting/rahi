@@ -162,6 +162,12 @@ pub fn render_nodes(nodes: &[NodeLine]) -> String {
 /// as the access tokens or the revocation buys nothing (038 D-8).
 pub const API_KEY_ACCESS: &str = r#"[{"group":"Clients","access_rights":["read","create","update"]},{"group":"Secrets","access_rights":["read"]},{"group":"Users","access_rights":["read","create","update"]},{"group":"Roles","access_rights":["read","create"]},{"group":"Scopes","access_rights":["read","create"]},{"group":"Sessions","access_rights":["delete"]}]"#;
 
+/// What the operator's own API key, `rahi-operator`, may do (spec 058 B-1):
+/// see and lift an IP block, see and delete a user. No `create` or `update`,
+/// and no other group. [`API_KEY_ACCESS`] stays free of all of it, because
+/// the long-running processes present that key.
+pub const OPERATOR_KEY_ACCESS: &str = r#"[{"group":"Blacklist","access_rights":["read","delete"]},{"group":"Users","access_rights":["read","delete"]}]"#;
+
 /// rauthy's device-grant refresh token lifetime, in **hours** (spec 038
 /// B-4, D-11).
 ///

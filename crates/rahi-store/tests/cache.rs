@@ -131,3 +131,87 @@ async fn a_restart_keeps_the_sql_group_and_replays_the_cache() {
 
     store.shutdown().await.unwrap();
 }
+
+/// spec 012 D-11 / spec 051 D-8: a principal with no `email` claim is cached
+/// and read back. `rahi_types::Principal.email` is omitted on the wire when
+/// absent (`skip_serializing_if`), which a positional codec cannot survive:
+/// the read used to panic `capacity overflow`. The self-describing cache form
+/// round-trips it, present or absent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_principal_with_no_email_round_trips_through_the_cache() {
+    use std::collections::BTreeSet;
+
+    use rahi_types::{Email, Principal, Sub, UnixSeconds};
+
+    let f = common::open().await;
+    let store = f.store.handle();
+
+    let no_email = Principal {
+        sub: Sub::new("s-no-email"),
+        email: None,
+        email_verified: false,
+        roles: BTreeSet::new(),
+        issued_at: UnixSeconds::new(0),
+    };
+    store.kv_put("session:none", &no_email, None).await.unwrap();
+    assert_eq!(
+        store.kv_get::<Principal>("session:none").await.unwrap(),
+        Some(no_email),
+        "a principal with no email claim reads back instead of panicking"
+    );
+
+    let with_email = Principal {
+        sub: Sub::new("s-email"),
+        email: Some(Email::new("a@example.com")),
+        email_verified: true,
+        roles: BTreeSet::new(),
+        issued_at: UnixSeconds::new(1),
+    };
+    store
+        .kv_put("session:some", &with_email, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        store.kv_get::<Principal>("session:some").await.unwrap(),
+        Some(with_email),
+        "a principal with an email claim round-trips too"
+    );
+}
+
+/// spec 012 D-12: a value is stored under a reserved key, deleting removes it,
+/// and a caller key that already carries the reserved prefix is refused.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_reserved_key_round_trips_deletes_and_refuses_its_own_prefix() {
+    let f = common::open().await;
+    let store = f.store.handle();
+
+    store
+        .kv_put("session:z", &session("z"), None)
+        .await
+        .unwrap();
+    assert_eq!(
+        store.kv_get::<Session>("session:z").await.unwrap(),
+        Some(session("z"))
+    );
+    store.kv_del("session:z").await.unwrap();
+    assert_eq!(store.kv_get::<Session>("session:z").await.unwrap(), None);
+    // Deleting an absent value is still not an error: both the reserved and
+    // the bare key are attempted.
+    store.kv_del("session:z").await.unwrap();
+
+    // A caller key that already begins with the reserved prefix is refused on
+    // every operation, so it can never share a name with a value a build
+    // before this form stored under a bare key.
+    for op in ["put", "get", "del"] {
+        let err = match op {
+            "put" => store.kv_put("kv.json1:x", &session("x"), None).await,
+            "get" => store.kv_get::<Session>("kv.json1:x").await.map(|_| ()),
+            _ => store.kv_del("kv.json1:x").await,
+        }
+        .expect_err("a reserved-prefix key is refused");
+        assert!(
+            matches!(err, rahi_types::Error::Integrity(_)),
+            "{op}: {err:?}"
+        );
+    }
+}
