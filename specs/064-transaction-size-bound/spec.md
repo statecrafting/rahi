@@ -1,7 +1,7 @@
 ---
 id: "064-transaction-size-bound"
 title: "Bound a transaction's encoded size so one write cannot exceed the replication log file"
-status: draft
+status: approved
 kind: kernel
 domain: store
 created: "2026-12-22"
