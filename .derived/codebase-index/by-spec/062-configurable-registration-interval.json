@@ -1,14 +1,4 @@
 {
-  "diagnostics": {
-    "errors": [],
-    "warnings": [
-      {
-        "code": "W-001",
-        "message": "spec '062-configurable-registration-interval' file unit 'crates/rahi-idp/tests/registration_interval.rs' does not exist",
-        "path": "crates/rahi-idp/tests/registration_interval.rs"
-      }
-    ]
-  },
   "mapping": {
     "dependsOn": [
       "030-operational-verbs",
@@ -21,13 +11,29 @@
         "source": "spec-edge"
       },
       {
+        "path": "crates/rahi-idp/tests/registration_interval.rs",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/rahi-ops/src/preflight.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-ops/src/rauthy_env.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-ops/tests/preflight_registration.rs",
         "source": "spec-edge"
       }
     ],
     "resolvedUnits": [
       {
-        "locations": [],
+        "locations": [
+          {
+            "file": "crates/rahi-idp/tests/registration_interval.rs"
+          }
+        ],
         "ownership": true,
         "sourceField": "establishes",
         "unit": {
@@ -60,11 +66,37 @@
           "kind": "file",
           "path": "crates/rahi-ops/src/preflight.rs"
         }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-ops/src/rauthy_env.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/rauthy_env.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-ops/tests/preflight_registration.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/tests/preflight_registration.rs"
+        }
       }
     ],
     "specId": "062-configurable-registration-interval",
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "628d0203507508f5d68bf85a87a0479e7f4050f927b427a9afecf86b642db6ce"
+  "shardHash": "acf8827c0ce219cff0dd61124cb20117420e3bd2474b028909d11cb5f91b3a21"
 }

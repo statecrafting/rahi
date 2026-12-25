@@ -403,8 +403,9 @@ pub fn values(
 /// # Errors
 ///
 /// [`Error::Config`] when the registration setting does not parse, when no
-/// resource derives from the public URL, or when a declared scope or the
-/// lifetime cannot be rendered exactly.
+/// resource derives from the public URL, when a declared scope or the
+/// lifetime cannot be rendered exactly, or when `RAHI_IDP_REGISTRATION_INTERVAL`
+/// is set and is not a duration rauthy reads exactly (spec 062 B-2, D-3).
 pub fn dynamic_clients(
     config: &Config,
     env: &dyn rahi_types::EnvReader,
@@ -418,7 +419,8 @@ pub fn dynamic_clients(
         &resource,
         declared_scopes(manifest),
         manifest.access_token_lifetime_secs(),
-    )?;
+    )?
+    .with_reg_interval_from_env(env)?;
     let mut pairs = registration.rauthy_env(&settings);
     if registration.needs_token() {
         pairs.push((
@@ -792,6 +794,47 @@ version = "1.0.0"
         assert_eq!(
             token.get(RAUTHY_TOKEN_VAR),
             Some(&secrets("e").registration_token())
+        );
+    }
+
+    /// Spec 062: the registration interval is the cell's
+    /// `RAHI_IDP_REGISTRATION_INTERVAL`, rendered into `DYN_CLIENT_RATE_LIMIT_REG`,
+    /// defaulting to `1h` byte for byte (B-1), and a value rauthy cannot read
+    /// is refused at boot naming the variable (B-2, D-3, AC-3).
+    #[test]
+    fn the_registration_interval_is_a_cell_setting_defaulting_to_one_hour() {
+        let var = rahi_idp::registration::RAUTHY_RATE_LIMIT_REG_VAR;
+        let interval_var = rahi_idp::registration::ENV_REGISTRATION_INTERVAL;
+        let render = |extra: &[(&'static str, &'static str)]| {
+            let mut env =
+                BTreeMap::from([("RAHI_PUBLIC_URL", PUBLIC_URL), (ENV_REGISTRATION, "open")]);
+            for (key, value) in extra {
+                env.insert(*key, *value);
+            }
+            let config = Config::from_env(&env).expect("the fixture environment is well formed");
+            dynamic_clients(&config, &env, &manifest(MANIFEST), &secrets("e")).map(|pairs| {
+                pairs
+                    .into_iter()
+                    .find(|(name, _)| *name == var)
+                    .map(|(_, value)| value)
+            })
+        };
+        assert_eq!(
+            render(&[]).expect("an unset interval derives").as_deref(),
+            Some("1h"),
+            "an unset cell renders the one-hour default"
+        );
+        assert_eq!(
+            render(&[(interval_var, "10m")])
+                .expect("a set interval derives")
+                .as_deref(),
+            Some("10m"),
+            "a cell that sets 10m renders it verbatim"
+        );
+        let err = render(&[(interval_var, "nope")]).expect_err("a bad interval is refused at boot");
+        assert!(
+            err.to_string().contains(interval_var),
+            "the boot refusal names the variable: {err}"
         );
     }
 

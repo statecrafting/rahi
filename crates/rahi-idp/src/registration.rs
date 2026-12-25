@@ -36,6 +36,10 @@ pub const REGISTRATION_PATH: &str = "/auth/v1/clients_dyn";
 pub const DEVICE_AUTHORIZATION_PATH: &str = "/auth/v1/oidc/device";
 /// The variable an operator sets to move off the default.
 pub const ENV_REGISTRATION: &str = "RAHI_IDP_REGISTRATION";
+/// The environment variable a cell sets the dynamic-client registration
+/// interval through (spec 062 D-3), beside [`ENV_REGISTRATION`] and read the
+/// same way. Unset or empty keeps the [`RAUTHY_RATE_LIMIT_REG`] default.
+pub const ENV_REGISTRATION_INTERVAL: &str = "RAHI_IDP_REGISTRATION_INTERVAL";
 /// rauthy's own switch for the endpoint.
 pub const RAUTHY_ENABLE_VAR: &str = "ENABLE_DYN_CLIENT_REG";
 /// rauthy's own variable for the registration token.
@@ -59,11 +63,13 @@ pub const RAUTHY_TOKEN_LIFETIME_VAR: &str = "DYN_CLIENT_DEFAULT_TOKEN_LIFETIME";
 /// is required (`dynamic_clients.rate_limit_reg`, spec 052 D-13): rauthy
 /// applies it only to an open endpoint.
 pub const RAUTHY_RATE_LIMIT_REG_VAR: &str = "DYN_CLIENT_RATE_LIMIT_REG";
-/// The value [`RAUTHY_RATE_LIMIT_REG_VAR`] is pinned to: rauthy `v0.38.2`'s
-/// own default, one registration per address per hour, which 052 D-8 keeps.
-/// Pinned rather than left unset, because rauthy takes an environment value
-/// over its configuration file, so neither the rendered environment nor the
-/// file can lower it.
+/// The default [`RAUTHY_RATE_LIMIT_REG_VAR`] value: rauthy `v0.38.2`'s own
+/// default, one registration per address per hour, which 052 D-8 kept. Spec
+/// 062 made the interval a cell setting on [`DynamicClients`]; this constant
+/// is now that setting's default, the one place the one-hour value lives, so
+/// a cell that sets no interval renders exactly what it did before (062 B-1,
+/// FR-001). An interval is still rendered only when registration is enabled,
+/// and rauthy applies it only to the open endpoint (052 D-13).
 pub const RAUTHY_RATE_LIMIT_REG: &str = "1h";
 /// The algorithm a dynamic client's access and id tokens are signed with
 /// when its registration requests none
@@ -119,6 +125,7 @@ pub struct DynamicClients {
     resource: String,
     scopes: BTreeSet<String>,
     token_lifetime_secs: u64,
+    reg_interval: String,
 }
 
 impl DynamicClients {
@@ -166,7 +173,53 @@ impl DynamicClients {
             resource: resource.to_owned(),
             scopes: granted,
             token_lifetime_secs,
+            reg_interval: RAUTHY_RATE_LIMIT_REG.to_owned(),
         })
+    }
+
+    /// The same settings with the dynamic-client registration interval set to
+    /// `raw` (spec 062 B-1, B-2). An unset cell never calls this and keeps the
+    /// [`RAUTHY_RATE_LIMIT_REG`] default, so [`Registration::rauthy_env`]
+    /// renders exactly what it renders without this spec.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`], naming the value, unless `raw` is a duration rauthy
+    /// reads exactly: a positive integer followed by one of rauthy's duration
+    /// units (B-2). A zero, an empty value, a bare number, a value rauthy
+    /// cannot parse, or an unknown unit is refused.
+    pub fn with_reg_interval(mut self, raw: &str) -> Result<Self> {
+        self.reg_interval = validated_reg_interval(raw)?;
+        Ok(self)
+    }
+
+    /// The same settings with the interval read from [`ENV_REGISTRATION_INTERVAL`]
+    /// when a cell sets it (spec 062 D-3); unset or empty keeps the default.
+    ///
+    /// Trims surrounding whitespace, like [`Registration::from_env`], then
+    /// validates as [`DynamicClients::with_reg_interval`] does.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`] naming [`ENV_REGISTRATION_INTERVAL`] and the value,
+    /// when the value is set and not a duration rauthy reads exactly (B-2), so
+    /// a cell that would hand rauthy a duration it panics on is refused at boot
+    /// instead.
+    pub fn with_reg_interval_from_env(self, env: &dyn EnvReader) -> Result<Self> {
+        match env
+            .get(ENV_REGISTRATION_INTERVAL)
+            .map(|raw| raw.trim().to_owned())
+            .filter(|raw| !raw.is_empty())
+        {
+            None => Ok(self),
+            Some(raw) => self.with_reg_interval(&raw).map_err(|_| {
+                Error::Config(format!(
+                    "{ENV_REGISTRATION_INTERVAL}={raw:?} is not a duration rauthy can read: it \
+                     must be a positive integer (within 1..=4294967295) followed by one of s, m, \
+                     h, d, w, y"
+                ))
+            }),
+        }
     }
 
     /// The one resource a dynamic client may name (B-2).
@@ -186,6 +239,124 @@ impl DynamicClients {
     pub const fn token_lifetime_secs(&self) -> u64 {
         self.token_lifetime_secs
     }
+
+    /// The dynamic-client registration interval as rauthy reads it (spec 062
+    /// B-1): the configured value, or [`RAUTHY_RATE_LIMIT_REG`] for a cell
+    /// that set none.
+    #[must_use]
+    pub fn reg_interval(&self) -> &str {
+        &self.reg_interval
+    }
+}
+
+/// rauthy's duration units (`parse_duration`, rauthy `v0.38.4`
+/// `src/data/src/rauthy_config.rs`): it reads a duration by its last
+/// character, one of these, then a `u32` the unit scales to seconds. Any
+/// other trailing character, or a bare number, panics rauthy at start, so a
+/// value rendered into [`RAUTHY_RATE_LIMIT_REG_VAR`] must end in one of them.
+const RAUTHY_DURATION_UNITS: &[char] =
+    &['s', 'm', 'h', 'd', 'w', 'y', 'S', 'M', 'H', 'D', 'W', 'Y'];
+
+/// The seconds one of [`RAUTHY_DURATION_UNITS`] scales its number by, matching
+/// rauthy's own multipliers.
+fn rauthy_unit_secs(unit: char) -> Option<u64> {
+    match unit.to_ascii_lowercase() {
+        's' => Some(1),
+        'm' => Some(60),
+        'h' => Some(3_600),
+        'd' => Some(86_400),
+        'w' => Some(604_800),
+        'y' => Some(31_536_000),
+        _ => None,
+    }
+}
+
+/// Validate a registration interval to a duration rauthy renders exactly (spec
+/// 062 B-2): a positive integer within rauthy's `u32`, with no sign, leading
+/// zero, or whitespace, followed by one of [`RAUTHY_DURATION_UNITS`]. Returns
+/// the value unchanged so it renders byte for byte. A zero, an empty value, a
+/// bare number, an out-of-range number, or an unknown unit is refused.
+fn validated_reg_interval(raw: &str) -> Result<String> {
+    let refuse = || {
+        Error::Config(format!(
+            "the dynamic-client registration interval {raw:?} is not a duration rauthy can read: \
+             it must be a positive integer (within 1..=4294967295) followed by one of s, m, h, \
+             d, w, y"
+        ))
+    };
+    // rauthy splits the unit off as the last byte, so the value must be ASCII
+    // and at least one digit plus a unit.
+    if !raw.is_ascii() || raw.len() < 2 {
+        return Err(refuse());
+    }
+    let (number, unit) = raw.split_at(raw.len() - 1);
+    let unit = unit.chars().next().ok_or_else(refuse)?;
+    if !RAUTHY_DURATION_UNITS.contains(&unit) {
+        return Err(refuse());
+    }
+    // A positive integer: all digits, no leading zero, and within rauthy's u32.
+    if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(refuse());
+    }
+    if number.len() > 1 && number.starts_with('0') {
+        return Err(refuse());
+    }
+    match number.parse::<u32>() {
+        Ok(n) if n >= 1 => Ok(raw.to_owned()),
+        _ => Err(refuse()),
+    }
+}
+
+/// A rauthy-shaped duration string in seconds, computed the way rauthy
+/// computes it, or `None` when it is not a shape rauthy reads. Saturates
+/// rather than overflow, matching rauthy's `i64` saturation.
+fn duration_secs(raw: &str) -> Option<u64> {
+    if !raw.is_ascii() || raw.len() < 2 {
+        return None;
+    }
+    let (number, unit) = raw.split_at(raw.len() - 1);
+    let mul = rauthy_unit_secs(unit.chars().next()?)?;
+    number
+        .parse::<u32>()
+        .ok()
+        .map(|n| u64::from(n).saturating_mul(mul))
+}
+
+/// One hour, the interval below which [`sub_hour_open_registration_notice`]
+/// reports (spec 062 B-4).
+const ONE_HOUR_SECS: u64 = 3_600;
+
+/// An operator-facing observation (spec 062 B-4), not a failure: when
+/// registration is `open` and the configured interval is below one hour, name
+/// the interval and the origin so an operator who weakened the limit sees it.
+/// `None` (reports nothing) for an interval of one hour or more, or
+/// registration that is not `open`. Whether the origin is public does not gate
+/// the observation; it only words how the origin is named (D-4).
+///
+/// Pure in its four inputs (the settings carrying the interval, the mode, the
+/// origin, and whether it is public), so a test drives it without a container
+/// (FR-003).
+#[must_use]
+pub fn sub_hour_open_registration_notice(
+    mode: Registration,
+    interval: &str,
+    origin: &str,
+    origin_is_public: bool,
+) -> Option<String> {
+    if mode != Registration::Open {
+        return None;
+    }
+    let named = if origin_is_public {
+        "public origin"
+    } else {
+        "origin"
+    };
+    (duration_secs(interval)? < ONE_HOUR_SECS).then(|| {
+        format!(
+            "dynamic-client registration is open on the {named} {origin} with a {interval} \
+             interval, below the one-hour default: one address may register a client that often"
+        )
+    })
 }
 
 /// Whether `value` is exactly one entry of a list rauthy reads line by line:
@@ -310,7 +481,7 @@ impl Registration {
                     RAUTHY_TOKEN_LIFETIME_VAR,
                     format!("{}s", settings.token_lifetime_secs),
                 ),
-                (RAUTHY_RATE_LIMIT_REG_VAR, RAUTHY_RATE_LIMIT_REG.to_owned()),
+                (RAUTHY_RATE_LIMIT_REG_VAR, settings.reg_interval.clone()),
                 (
                     RAUTHY_DEFAULT_TOKEN_ALG_VAR,
                     RAUTHY_DEFAULT_TOKEN_ALG.to_owned(),
