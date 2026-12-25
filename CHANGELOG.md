@@ -58,6 +58,8 @@ wildcard arm (below).
   **An operator behind one or more proxies should set `RAHI_TRUSTED_PROXY_HOPS`
   to the number of trusted proxies so the forwarded address is the real
   client's;** the proxy in front must pass `X-Forwarded-For` to the cell.
+  This takes effect on an `https` origin; on an `http` origin Rauthy does not
+  read a forwarded address.
 - **Rauthy self-service profile pictures are disabled by default (spec 065).**
   The rendered Rauthy environment sets `PICTURE_STORAGE_TYPE=disabled`. For an
   adopter who uses them this is a behavior change: the upload control is no
