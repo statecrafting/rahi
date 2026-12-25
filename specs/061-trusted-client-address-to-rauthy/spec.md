@@ -1,7 +1,7 @@
 ---
 id: "061-trusted-client-address-to-rauthy"
 title: "Send rauthy a trusted client address: the proxy drops the client's own address headers and forwards the one address rahi observed under the declared proxy hops"
-status: draft
+status: approved
 kind: feature
 domain: identity
 created: "2026-12-22"
