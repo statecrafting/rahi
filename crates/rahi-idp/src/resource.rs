@@ -294,6 +294,7 @@ mod tests {
             post_logout_redirect_uri: "https://cell.example.com".to_owned(),
             client_secret_path: std::path::PathBuf::from("/data/keys/rauthy_client_secret"),
             https: true,
+            trusted_proxy_hops: 0,
         };
         let err = Resource::derive(&idp).expect_err("the issuer path is fixed by spec 021");
         assert_eq!(err.kind(), "config");
