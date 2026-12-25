@@ -990,9 +990,13 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   verbs `rahi idp blocks`, `rahi idp unblock` and `rahi idp delete-user`, run
   with a second, narrowly scoped Rauthy key (058); `rahi_cli::Verb` as
   `#[non_exhaustive]` and `rahi_cli::VERBS` as a slice, so a later spec adds a
-  verb without a breaking change (030 D-12); and the KV cache storing its
+  verb without a breaking change (030 D-12); the KV cache storing its
   self-describing values under a reserved key prefix, so a build with this form
-  and one before it do not read each other's bytes for a key (012 D-12). The
+  and one before it do not read each other's bytes for a key (012 D-12);
+  `rahi_idp::IdpConfig` gaining `trusted_proxy_hops`, with one observed client
+  address forwarded to Rauthy (061); the bound on a transaction's encoded size
+  (064); and Rauthy's self-service profile pictures disabled by default (065).
+  The same change corrects 012 D-11's account of an older build. The
   README status follows, the consumer contract's section 2.0 becomes 0.13.0
   with 0.12.0 demoted to 2.0-0.12.0, and `deploy/k8s` and `deploy/n3-split`
   move to `newTag: 0.13.0`. The release is not breaking for an operator of a

@@ -14,9 +14,10 @@ change the consumer contract and a patch bump may not.
 
 Every change since `v0.12.0`. All nine chassis crates move together. It is a
 minor bump under 039 B-1 because the consumer contract changes: the operational
-verb surface grows, `rahi_cli::Verb` becomes `#[non_exhaustive]`, and the KV
-cache stores its values under a reserved key prefix. It is not breaking for an
-operator of a packaged cell: nothing in the app store, the archive format or
+verb surface grows, `rahi_cli::Verb` becomes `#[non_exhaustive]`,
+`rahi_idp::IdpConfig` gains a public field, and the KV cache stores its values
+under a reserved key prefix. It is not breaking for an operator of a packaged
+cell: nothing in the app store, the archive format or
 the chain record format changes, the Rauthy pin stays 0.38.4, and a manifest
 hashes as before. A cell that calls only `rahi_cli::run` needs no code change,
 though a consumer that matches `rahi_cli::Verb` exhaustively now needs a
@@ -43,6 +44,24 @@ wildcard arm (below).
   one build nothing changes, and the cache group holds nothing durable (the
   chassis invariants). **A downgrade across this change is not supported;
   restore from a backup taken before the upgrade.**
+- **A transaction over the store's size bound is refused (spec 064).** A
+  transaction whose encoded size exceeds `rahi_store::MAX_TRANSACTION_BYTES` is
+  refused with `Error::Validation` naming the size and the limit. Split a larger
+  batch into smaller transactions.
+- **The cell forwards one observed client address to Rauthy (spec 061).** The
+  `/auth/*` proxy now sends Rauthy a single `X-Real-IP`, the address rahi
+  observed under `RAHI_TRUSTED_PROXY_HOPS` (the n-th `X-Forwarded-For` entry
+  from the right behind n trusted proxies, or the TCP peer when none is
+  declared), and drops the client's own `X-Real-IP` and `X-Forwarded-For`.
+  Previously the proxy forwarded the client's address headers unchanged.
+  **`rahi_idp::IdpConfig` gains a public field for the trusted-proxy hop count.**
+  **An operator behind one or more proxies should set `RAHI_TRUSTED_PROXY_HOPS`
+  to the number of trusted proxies so the forwarded address is the real
+  client's;** the proxy in front must pass `X-Forwarded-For` to the cell.
+- **Rauthy self-service profile pictures are disabled by default (spec 065).**
+  The rendered Rauthy environment sets `PICTURE_STORAGE_TYPE=disabled`. For an
+  adopter who uses them this is a behavior change: the upload control is no
+  longer available.
 
 ## 0.12.0, release candidate 2026-12-19
 

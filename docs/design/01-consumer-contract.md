@@ -100,6 +100,16 @@ It is a minor bump under 039 B-1 because the contract changes:
   bytes for the same caller key, and a caller key that itself carries the
   prefix is refused (012 D-12). A downgrade across this change is not supported;
   restore from a backup taken before the upgrade.
+- **`rahi_idp::IdpConfig`:** it gains the public field `trusted_proxy_hops`, so
+  a consumer that builds the struct literally names it (061). The `/auth/*`
+  proxy sends Rauthy the one client address the cell observed under
+  `RAHI_TRUSTED_PROXY_HOPS` and drops the client's own `X-Real-IP` and
+  `X-Forwarded-For`.
+- **Store writes:** a transaction whose encoded size exceeds
+  `rahi_store::MAX_TRANSACTION_BYTES` is refused with `Error::Validation`
+  naming the size and the limit (064).
+- **Profile pictures:** Rauthy's self-service profile pictures are disabled by
+  default (065).
 
 Nothing in the app store, the archive format or the chain record format
 changes, and the Rauthy pin stays 0.38.4. Crates and images carry the same
