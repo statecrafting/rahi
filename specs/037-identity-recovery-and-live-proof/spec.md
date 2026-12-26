@@ -563,6 +563,21 @@ D-7 stands.
   reproduces identically at 30,000,000 rows and has not been seen on CI. No
   requirement text changed.
 
+- **D-13 (2026-12-25, test fix; the settle wait tolerates the pre-backup
+  window).** The 3 s settle wait polled `backup_list_local().await.unwrap()`,
+  but in the window before the in-flight backup creates the directory a listing
+  through the hiqlite client path is a transient `Error::Io` (ENOENT), not the
+  `Ok(empty)` the attached-directory path returns for a missing directory; the
+  unwrap then panicked under load. That is the failure the #297 live suite hit
+  on the GitHub runner. The wait now polls until `Ok(non-empty)` and treats any
+  other result, an error or an empty list, as not-yet. D-12's separate
+  local-only case (under extreme oversubscription the first caller's budget can
+  expire before its trigger is sent, so no orphaned backup is created and the
+  3 s wait times out) is unchanged and has not been seen on CI. No requirement
+  text changed. The client/attached path inconsistency (a missing directory is
+  `Ok(empty)` on the attached path but an error on the client path) is noted for
+  a possible product-hardening change, left to the owner.
+
 ### Evidence and proposals (2026-09-12)
 
 Recorded by the operational-prerequisites session against the pinned

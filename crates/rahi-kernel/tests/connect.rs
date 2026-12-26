@@ -646,11 +646,10 @@ async fn a_failed_dial_is_upstream_and_not_a_decision() {
     let _ = observed();
     let cell = boot().await;
     let pki = mint("imap.example.com");
-    // A listener that is gone by the time the dialer reaches it.
-    let closed = {
-        let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
-        socket.local_addr().unwrap()
-    };
+    // A port the workspace allocator reserves for this process (its lock is
+    // held until exit) but nothing listens on, so the dial is refused without
+    // the bind-and-drop race that let a parallel listener reuse the port.
+    let closed = SocketAddr::from((Ipv4Addr::LOCALHOST, loopback_port()));
     let (connector, seen) = connector(vec![PUBLIC], closed, pki.root.clone());
     let actor = Sub::new("dial-failure-actor");
 

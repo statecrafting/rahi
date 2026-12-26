@@ -97,6 +97,7 @@ pub mod query;
 pub mod receipt;
 pub mod store;
 pub mod txn;
+pub mod txn_size;
 pub mod watermark;
 pub mod work;
 
@@ -129,6 +130,7 @@ pub use store::{
     UPGRADE_TRANSITION_TABLE_SQL, ensure_chassis_tables,
 };
 pub use txn::{ExecuteResult, Statement};
+pub use txn_size::{MAX_TRANSACTION_BYTES, WAL_SIZE, encoded_size};
 pub use watermark::Watermark;
 pub use work::{
     AttemptRecord, Claim, DeadFilter, DeadItem, FailureDetail, ProcessingKey, QueueCounts,

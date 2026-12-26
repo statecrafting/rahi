@@ -680,7 +680,9 @@ impl StoreHandle {
         sql: impl Into<Cow<'static, str>>,
         values: Vec<Value>,
     ) -> Result<ExecuteResult, Error> {
+        let sql = sql.into();
         blob::check_values(&values, self.max_value_bytes)?;
+        crate::txn_size::check_statement(&sql, &values)?;
         self.client
             .execute(sql, params(values))
             .await
@@ -706,6 +708,7 @@ impl StoreHandle {
             ));
         }
         blob::check_statements(&statements, self.max_value_bytes)?;
+        crate::txn_size::check_transaction(&statements)?;
         let queries: Vec<(String, hiqlite::Params)> = statements
             .into_iter()
             .map(Statement::into_hiqlite)
@@ -843,6 +846,7 @@ async fn node_config(cfg: &StoreConfig) -> Result<NodeConfig, Error> {
             u64::from(cfg.backup_keep_days) * 86_400,
         ),
         wal_sync: wal_sync(cfg),
+        wal_size: crate::txn_size::WAL_SIZE,
         ..NodeConfig::default()
     };
     node_config.enc_keys.enc_key_active = secrets.enc_keys.active.clone();
