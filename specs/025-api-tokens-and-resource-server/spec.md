@@ -332,6 +332,19 @@ consumer needs yet.
   life. Rejected alternative: a second field for the validation instant,
   which no reader needs and which would amend 010 B-5.
 
+- **D-14 (2026-12-26, maintenance; an exact-path service declaration).** B-4
+  admits a client credentials token "only on routes a spec has explicitly
+  marked service-callable" and leaves the form of the mark open.
+  `BearerRoutes` marks by path prefix: a declaration covers the paths below
+  it and the longest match decides, which suits a consumer that opens a whole
+  subtree. `BearerRoutes::service_route_exact` adds the form for a consumer
+  that opens one route: it covers its own path, decides there ahead of any
+  prefix, and leaves every other path to the remaining declarations. A prefix
+  and an exact declaration on the same path both stand. `route` and
+  `service_route` are unchanged, so no existing declaration changes meaning.
+  Rejected alternative: making `service_route` itself exact, which would
+  change what every existing consumer has declared.
+
 ## 8. Status
 
 - **2026-09-07 (build session).** B-1 to B-12, FR-001 to FR-006, and AC-1
