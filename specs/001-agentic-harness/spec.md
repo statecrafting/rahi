@@ -1177,6 +1177,22 @@ true, as it is here. On a copy of this change holding only the pin and the
 index, `couple` under 0.33.0 exits 0 and reports the violation as auto-waived. This upgrade changes no spec approval or
 implementation state, and no crate version or lockfile entry.
 
+D-32 (2026-12-26, owner-directed rollout; profile upgrade). Adopt Statecraft
+profile revision 51 (renderer identity
+`832b33119b0193d584c5188042b8fa203e8303e9aee2353ce95b60fe66b5b723`, plan
+`setup-upgrade:e602e3a2787582dd3d3bd22d0c674b206deaf016188fcce669e90d261ff5a205`)
+rendered by the released statecraft-cli 0.4.0, over the 0.33.0 pin D-31 landed.
+Revision 50 also admits an owner's signature over the content of a change
+(statecraft-cli spec 169), so a rebase that keeps the change keeps the
+signature; a signature over one head stays valid. Revision 51 adds
+`review.bump_labels` (statecraft-cli spec 196), which this repository does not
+declare. No recorded setup parameter changes, so no required check is added.
+`AGENTS.md` and the acceptance below name the revision. `AGENTS.md`,
+`CLAUDE.md`, `README.md` and the pre-commit comment no longer repeat the engine's
+version and point to `spec-spine.toml`: the policy-isolation guard refuses that
+file beside them, so each pin move left them naming the old one. This upgrade changes no spec approval
+or implementation state.
+
 ## Verification
 
 ```verify:cli
@@ -1242,7 +1258,7 @@ sh -c '! grep -rq -- "--include-uncommitted" .github/workflows/'
 # D-21: the exact released pin and profile revision are recorded once.
 grep -qx 'required_version = "=0.33.0"' spec-spine.toml
 sh -c "printf '%s\n' 'print-spine-version:;@echo \$(SPEC_SPINE_VERSION)' | make -s -f Makefile -f - print-spine-version | grep -qx '0.33.0'"
-grep -q 'statecraft-setup:github-actions-rust@49' .statecraft/environment.json
+grep -q 'statecraft-setup:github-actions-rust@51' .statecraft/environment.json
 grep -q '"require_ratified": true' .statecraft/setup/github-actions-rust.json
 python3 -c 'import json; a = json.load(open(".claude/settings.json"))["attribution"]; assert a == {"commit": "", "pr": "", "sessionUrl": False}, a'
 grep -q -- '--identity BASE HEAD' scripts/check-authored-content.sh

@@ -31,7 +31,7 @@
       "wave": 3
     },
     "id": "065-rauthy-picture-storage-disabled",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "kind": "feature",
     "risk": "medium",
     "sectionDigests": {
@@ -59,6 +59,6 @@
     "summary": "rauthy offers self-service profile pictures and stores them in the identity database by default. A cell renders rauthy's whole environment (spec 031 B-2) from one template and an adopter cannot reach rauthy's own configuration, so a default the cell does not set is the default the cell ships. This spec sets `PICTURE_STORAGE_TYPE=disabled` in that template, so profile pictures are an explicit choice and the identity store holds identity data only. An operator setting that stores pictures outside the database is an open decision (D-2), not built here.\n",
     "title": "Disable rauthy's self-service profile pictures by default in the rendered environment"
   },
-  "shardHash": "ba843139f476bc2409343a42d46c1c2ef473df684288d2e1a4d56fa710a584c5",
+  "shardHash": "0f536d6d030a82a9a15ec55168578b3eda6a175828328168cf9bed0ff0ae0c3c",
   "specVersion": "1.11.0"
 }
