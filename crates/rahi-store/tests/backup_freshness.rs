@@ -206,8 +206,14 @@ fn slow_hiqlite_and_queued_callers_are_bounded() {
             slow.await.unwrap().unwrap();
             // The in-flight backup can finish after its caller timed out.
             // Let it settle, then prove the store and worker remain usable.
+            // Wait for the in-flight backup to land. The directory may not
+            // exist yet in this window, so a listing can be a transient error
+            // (ENOENT through the hiqlite client path), not Ok(empty); treat
+            // anything but Ok(non-empty) as "not yet" and keep waiting.
             tokio::time::timeout(Duration::from_secs(3), async {
-                while store.backup_list_local().await.unwrap().is_empty() { tokio::time::sleep(Duration::from_millis(20)).await; }
+                while !matches!(store.backup_list_local().await, Ok(ref list) if !list.is_empty()) {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
             }).await.unwrap();
             store.execute("INSERT INTO slow VALUES (7)", vec![]).await.unwrap();
             store.shutdown().await.unwrap();

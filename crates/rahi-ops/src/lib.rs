@@ -37,6 +37,7 @@ pub mod cell_lock;
 pub mod first_boot;
 pub mod keys;
 pub mod migrate;
+pub mod operator_key;
 pub mod preflight;
 pub mod preflight_app;
 pub mod rauthy_api;
@@ -96,6 +97,13 @@ pub const BACKUP_PASSKEY_FILE: &str = "backup_passkey.json";
 /// Kept under `keys/` so a backup carries what decrypts rauthy's store; not
 /// in [`KeySet::REQUIRED`], because nothing before `supervise` reads it.
 pub const RAUTHY_SECRETS_FILE: &str = "rauthy.json";
+
+/// The operator's own rauthy API key token, `rahi-operator$<secret>` (spec
+/// 058 B-2), which only the `rahi idp` operator verbs present.
+///
+/// Not in [`KeySet::REQUIRED`]: rauthy mints it, so `supervise` writes it
+/// after rauthy is ready ([`operator_key::ensure`]).
+pub const OPERATOR_TOKEN_FILE: &str = "operator_token";
 
 /// The dynamic client registration token for the deployment `env`
 /// describes, for `rahi idp registration-token` (spec 060).
@@ -326,6 +334,9 @@ impl KeySet {
     ///
     /// [`Error::Io`] when the file cannot be read; [`Error::Config`] when it
     /// is not an age X25519 identity.
+    // Spec 056: the classic x25519 API age 0.13 deprecates; removed when the
+    // code moves to age::pq. Inert on age 0.12, where nothing is deprecated.
+    #[allow(deprecated)]
     pub fn backup_identity(&self) -> Result<age::x25519::Identity> {
         let text = self.read_text(BACKUP_KEY_FILE)?;
         parse_backup_identity(&text).map_err(|err| {
@@ -342,6 +353,9 @@ impl KeySet {
     /// # Errors
     ///
     /// As [`KeySet::backup_identity`].
+    // Spec 056: the classic x25519 API age 0.13 deprecates; removed when the
+    // code moves to age::pq. Inert on age 0.12, where nothing is deprecated.
+    #[allow(deprecated)]
     pub fn backup_recipient(&self) -> Result<age::x25519::Recipient> {
         Ok(self.backup_identity()?.to_public())
     }
@@ -406,6 +420,9 @@ impl KeySet {
 /// # Errors
 ///
 /// The parser's own message when the text is not a bech32 identity.
+// Spec 056: the classic x25519 API age 0.13 deprecates; removed when the code
+// moves to age::pq. Inert on age 0.12, where nothing is deprecated.
+#[allow(deprecated)]
 pub fn parse_backup_identity(
     text: &str,
 ) -> std::result::Result<age::x25519::Identity, &'static str> {
@@ -413,7 +430,10 @@ pub fn parse_backup_identity(
 }
 
 /// Mint a backup identity, serialised as [`BACKUP_KEY_FILE`] holds it.
+// Spec 056: the classic x25519 API age 0.13 deprecates; removed when the code
+// moves to age::pq. Inert on age 0.12, where nothing is deprecated.
 #[must_use]
+#[allow(deprecated)]
 pub fn generate_backup_identity() -> String {
     age::x25519::Identity::generate()
         .to_string()

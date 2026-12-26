@@ -29,10 +29,12 @@ age_dependency() {
       line = $0
       sub(/#.*/, "", line)          # drop a trailing comment
       acc = acc " " line
-      # A single-line form ends on its own line; an inline table ends at its
-      # closing brace. A bare `age = "0.13"` has no brace and ends at once.
-      if (acc ~ /}/ || line !~ /\{/) { print acc; exit }
+      # An inline table ends where its braces balance, however many lines that
+      # takes. A bare `age = "0.13"` opens none and ends at once.
+      depth += gsub(/\{/, "{", line) - gsub(/\}/, "}", line)
+      if (depth <= 0) { print acc; done = 1; exit }
     }
+    END { if (collecting && !done) print acc }   # unclosed: check what is there
   ' "$1"
 }
 
@@ -87,7 +89,15 @@ self_test() {
     echo "ok: a multi-line legacy age dependency is refused"
   fi
 
-  # 4. The word "legacy" in a comment above a clean line does not trip it.
+  # 4. A legacy feature further down a multi-line list is refused.
+  printf '[workspace.dependencies]\nage = { version = "0.13", default-features = false, features = [\n  "std",\n  "legacy-decrypt",\n] }\n' > "$tmp/later.toml"
+  if check_cargo "$tmp/later.toml" > /dev/null 2>&1; then
+    echo "FAIL: a legacy feature further down the list was allowed"; rc=1
+  else
+    echo "ok: a legacy feature further down the list is refused"
+  fi
+
+  # 5. The word "legacy" in a comment above a clean line does not trip it.
   printf '[workspace.dependencies]\n# legacy support was dropped in spec 056\nage = { version = "0.13", default-features = false }\n' > "$tmp/comment.toml"
   if check_cargo "$tmp/comment.toml" > /dev/null 2>&1; then
     echo "ok: 'legacy' in a comment does not trip the check"

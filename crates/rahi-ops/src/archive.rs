@@ -215,6 +215,9 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 ///
 /// [`Error::Validation`] when the manifest is incomplete or does not match
 /// the parts; [`Error::Io`] when the stream cannot be written.
+// Spec 056: the classic x25519 API age 0.13 deprecates; removed when the code
+// moves to age::pq. Inert on age 0.12, where nothing is deprecated.
+#[allow(deprecated)]
 pub fn seal(
     parts: &[Part],
     manifest: &ArchiveManifest,
@@ -267,6 +270,9 @@ pub fn seal(
 /// [`Error::Integrity`] when a part is missing, extra, or does not hash to
 /// what the manifest names; [`Error::Validation`] when the manifest is not
 /// [`FORMAT`] or is incomplete; [`Error::Io`] on a malformed stream.
+// Spec 056: the classic x25519 API age 0.13 deprecates; removed when the code
+// moves to age::pq. Inert on age 0.12, where nothing is deprecated.
+#[allow(deprecated)]
 pub fn open(
     sealed: &[u8],
     identity: &age::x25519::Identity,

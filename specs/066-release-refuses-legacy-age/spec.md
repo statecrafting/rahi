@@ -12,9 +12,11 @@ wave: 3
 depends_on:
   - "056-age-post-quantum-backup-key"
   - "039-release-and-out-of-tree-packaging"
+  - "031-single-container-packaging"
 extends:
   - { spec: "039-release-and-out-of-tree-packaging", unit: ".github/workflows/release.yml", nature: additive }
   - { spec: "001-agentic-harness", unit: ".github/workflows/release.yml", nature: additive }
+  - { spec: "031-single-container-packaging", unit: ".github/workflows/image.yml", nature: additive }
 establishes:
   - "scripts/no-release-with-legacy-age.sh"
 summary: >
@@ -42,8 +44,9 @@ a legacy feature is on, so the window is safe by construction.
 
 ## Territory
 
-One script, `scripts/no-release-with-legacy-age.sh`, and one tag-only step in
-`.github/workflows/release.yml`'s `package` job that runs it. No crate changes.
+One script, `scripts/no-release-with-legacy-age.sh`, and two tag-only steps that
+run it: in `.github/workflows/release.yml`'s `package` job and in
+`.github/workflows/image.yml`'s `build` job. No crate changes.
 The check reads the workspace `age` dependency in `Cargo.toml`; rauthy's and
 hiqlite's own age usage is upstream and not in scope.
 
@@ -53,7 +56,10 @@ hiqlite's own age usage is upstream and not in scope.
   `package` job runs `scripts/no-release-with-legacy-age.sh`, which fails
   (non-zero) when the workspace `age` dependency in `Cargo.toml` enables
   `legacy`, `legacy-decrypt`, or `age/legacy`. `publish-crates` depends on
-  `package`, so a failure here stops the publish and the release.
+  `package`, so a failure here stops the crate publish. The image workflow's
+  `build` job runs the same script on the same tag before it builds or pushes
+  anything, and `manifest` depends on `build`, so a failure there stops the
+  image publish.
 - **B-2 (a clean tree releases).** When the `age` dependency enables neither
   legacy feature, the step passes and the release proceeds unchanged. The step
   runs only on a tag, so ordinary pull requests are unaffected.
@@ -68,10 +74,13 @@ hiqlite's own age usage is upstream and not in scope.
   the named `Cargo.toml` (default `Cargo.toml`) enables an age legacy feature,
   0 when it does not, and 2 on a usage error (B-1, B-2).
 - **FR-002.** `.github/workflows/release.yml`'s `package` job runs the script on
-  a `v*` tag, before `publish-crates` (which `needs` `package`) can run (B-1).
+  a `v*` tag, before `publish-crates` (which `needs` `package`) can run, and
+  `.github/workflows/image.yml`'s `build` job runs it on a `v*` tag before any
+  image is built or pushed (B-1).
 - **FR-003.** `scripts/no-release-with-legacy-age.sh --self-test` builds
   `Cargo.toml` fixtures (a clean single line, a single-line legacy list, a
-  multi-line legacy list, and a clean line under a comment naming "legacy") and
+  multi-line legacy list, a legacy feature further down a multi-line list, and
+  a clean line under a comment naming "legacy") and
   asserts the check's verdict on each; it exits 0 only when all pass (B-3).
 
 ## Acceptance criteria
@@ -80,7 +89,8 @@ hiqlite's own age usage is upstream and not in scope.
 - **AC-2.** `sh scripts/no-release-with-legacy-age.sh Cargo.toml` exits 0 on
   this workspace (the released tree carries no legacy feature).
 - **AC-3.** `.github/workflows/release.yml` runs the script in the `package`
-  job, guarded by `startsWith(github.ref, 'refs/tags/v')`.
+  job and `.github/workflows/image.yml` in the `build` job, both guarded by
+  `startsWith(github.ref, 'refs/tags/v')`.
 
 ## Out of scope
 
@@ -109,6 +119,14 @@ hiqlite's own age usage is upstream and not in scope.
   (it always passes) and can be dropped or kept as defence in depth. Editing
   `release.yml` parks a `statecraft-review-exception` on a protected environment
   at merge; that approval is the owner's, not a build session's.
+- **D-4 (2026-12-26, build decision, before ratification).** Two gaps closed.
+  The script stopped reading an inline table at the first line without an
+  opening brace, so a legacy feature on the third line or later of a list was
+  allowed; it now reads until the braces balance, and the self-test has that
+  case. And a tag publishes the images from `image.yml`, which does not wait
+  for `release.yml`, so refusing in `release.yml` alone would have stopped the
+  crates and still published the images; the `build` job there now refuses
+  too. Main-branch image builds are not releases and stay unaffected.
 
 ## Verification
 
@@ -116,4 +134,5 @@ hiqlite's own age usage is upstream and not in scope.
 sh scripts/no-release-with-legacy-age.sh --self-test
 sh scripts/no-release-with-legacy-age.sh Cargo.toml
 sh -c 'grep -q "no-release-with-legacy-age.sh" .github/workflows/release.yml'
+sh -c 'grep -q "no-release-with-legacy-age.sh" .github/workflows/image.yml'
 ```
