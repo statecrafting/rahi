@@ -41,7 +41,7 @@
       "wave": 3
     },
     "id": "064-transaction-size-bound",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "kind": "kernel",
     "risk": "high",
     "sectionDigests": {
@@ -69,6 +69,6 @@
     "summary": "The engine serialises a write batch into one replication log entry, and that entry must fit the log file whose size is `wal_size`. An entry larger than the file cannot be written and the write path does not recover from the attempt: the node stops serving writes until it is restarted. The per-parameter ceiling (spec 016 `MAX_VALUE_BYTES`) bounds one value but not the batch, so a batch of many values each under that ceiling can still exceed the file. This spec sets `wal_size` explicitly and refuses a batch whose encoded entry would exceed a stated bound well below it, before the batch reaches the engine, with a stable error, so the store keeps serving.\n",
     "title": "Bound a transaction's encoded size so one write cannot exceed the replication log file"
   },
-  "shardHash": "0d1fe051ae81f0beb5c3f163787b27f8d1844f161430aee3db519eb3f4ad34d6",
+  "shardHash": "cbdf56a9ee68c106c6a7ea1d24d62850bd2afa5ae9eb5265c2aab459ab0191ee",
   "specVersion": "1.11.0"
 }
