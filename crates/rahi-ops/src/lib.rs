@@ -334,6 +334,9 @@ impl KeySet {
     ///
     /// [`Error::Io`] when the file cannot be read; [`Error::Config`] when it
     /// is not an age X25519 identity.
+    // Spec 056: the classic x25519 API age 0.13 deprecates; removed when the
+    // code moves to age::pq. Inert on age 0.12, where nothing is deprecated.
+    #[allow(deprecated)]
     pub fn backup_identity(&self) -> Result<age::x25519::Identity> {
         let text = self.read_text(BACKUP_KEY_FILE)?;
         parse_backup_identity(&text).map_err(|err| {
@@ -350,6 +353,9 @@ impl KeySet {
     /// # Errors
     ///
     /// As [`KeySet::backup_identity`].
+    // Spec 056: the classic x25519 API age 0.13 deprecates; removed when the
+    // code moves to age::pq. Inert on age 0.12, where nothing is deprecated.
+    #[allow(deprecated)]
     pub fn backup_recipient(&self) -> Result<age::x25519::Recipient> {
         Ok(self.backup_identity()?.to_public())
     }
@@ -414,6 +420,9 @@ impl KeySet {
 /// # Errors
 ///
 /// The parser's own message when the text is not a bech32 identity.
+// Spec 056: the classic x25519 API age 0.13 deprecates; removed when the code
+// moves to age::pq. Inert on age 0.12, where nothing is deprecated.
+#[allow(deprecated)]
 pub fn parse_backup_identity(
     text: &str,
 ) -> std::result::Result<age::x25519::Identity, &'static str> {
@@ -421,7 +430,10 @@ pub fn parse_backup_identity(
 }
 
 /// Mint a backup identity, serialised as [`BACKUP_KEY_FILE`] holds it.
+// Spec 056: the classic x25519 API age 0.13 deprecates; removed when the code
+// moves to age::pq. Inert on age 0.12, where nothing is deprecated.
 #[must_use]
+#[allow(deprecated)]
 pub fn generate_backup_identity() -> String {
     age::x25519::Identity::generate()
         .to_string()

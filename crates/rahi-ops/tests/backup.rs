@@ -168,6 +168,9 @@ fn a_destination_parses_dirs_and_buckets() {
 }
 
 #[test]
+// Spec 056: the classic x25519 API age 0.13 deprecates; removed when the code
+// moves to age::pq. Inert on age 0.12, where nothing is deprecated.
+#[allow(deprecated)]
 fn seal_refuses_a_manifest_that_is_incomplete_or_stale() {
     let identity = age::x25519::Identity::generate();
     let parts = vec![

@@ -104,7 +104,7 @@
       "wave": 3
     },
     "id": "056-age-post-quantum-backup-key",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "kind": "kernel",
     "risk": "critical",
     "sectionDigests": {
@@ -134,6 +134,6 @@
     "summary": "age 0.13 deprecates the X25519 recipient, puts it behind new `legacy` and `legacy-decrypt` features (rahi builds age with default features off, so the Dependabot bump in PR 219 fails to compile with seven errors), and adds the hybrid post-quantum `age::pq` recipient. rahi seals every backup to the X25519 identity in `keys/backup.key` (030 D-4). No deployment written by a 0.10.x release needs to be carried forward, so this spec takes the future-proof path: rahi-ops moves to age 0.13 with neither legacy feature, `backup.key` is a post-quantum identity, every backup seals to its post-quantum recipient, and an X25519 key or an X25519-sealed archive is refused with a message that names the cause. It also removes the advisory ignores 010 D-8 and D-9 hold for age 0.12's dependency tree.\n",
     "title": "Move backups to age 0.13 with a post-quantum backup key only: no classic recipient is sealed to or accepted"
   },
-  "shardHash": "8e60a3dae41982ea6f7bf82bae377a5b5e4c4e20017ec828fc18962c4a29e8da",
+  "shardHash": "79e5611a856e98f9ff353f7446d6253496f0aa4d3b7035651b48f3bbec2be043",
   "specVersion": "1.11.0"
 }
