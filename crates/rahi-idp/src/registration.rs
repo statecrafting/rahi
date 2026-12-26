@@ -216,7 +216,7 @@ impl DynamicClients {
                 Error::Config(format!(
                     "{ENV_REGISTRATION_INTERVAL}={raw:?} is not a duration rauthy can read: it \
                      must be a positive integer (within 1..=4294967295) followed by one of s, m, \
-                     h, d, w, y"
+                     h, d, w, y, in lower or upper case"
                 ))
             }),
         }
@@ -281,7 +281,7 @@ fn validated_reg_interval(raw: &str) -> Result<String> {
         Error::Config(format!(
             "the dynamic-client registration interval {raw:?} is not a duration rauthy can read: \
              it must be a positive integer (within 1..=4294967295) followed by one of s, m, h, \
-             d, w, y"
+             d, w, y, in lower or upper case"
         ))
     };
     // rauthy splits the unit off as the last byte, so the value must be ASCII

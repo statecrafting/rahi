@@ -171,6 +171,10 @@ fn the_env_var_sets_the_interval_unset_keeps_the_default_bad_is_refused() {
         message.contains(ENV_REGISTRATION_INTERVAL) && message.contains("nope"),
         "the boot refusal names the variable and the value: {message}"
     );
+    assert!(
+        message.contains("in lower or upper case"),
+        "the boot refusal names every unit it accepts: {message}"
+    );
 }
 
 #[test]
@@ -215,6 +219,10 @@ fn an_unrenderable_interval_is_refused_naming_the_value() {
         assert!(
             message.contains(&format!("{bad:?}")),
             "the error names the value {bad:?}: {message}"
+        );
+        assert!(
+            message.contains("in lower or upper case"),
+            "the error names every unit it accepts: {message}"
         );
     }
 }
