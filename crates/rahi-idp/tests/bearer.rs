@@ -44,6 +44,9 @@ use serde_json::{Value, json};
 const API_PREFIX: &str = "/api";
 /// The subtree a client credentials token may also reach (B-4).
 const INGEST_PREFIX: &str = "/api/ingest";
+/// The one path a client credentials token may reach by exact declaration
+/// (B-4, D-14).
+const REPORT_PATH: &str = "/api/report";
 /// The scope the write route requires.
 const SCOPE_WRITE: &str = "notes.write";
 /// The scope the fixture token actually carries.
@@ -102,11 +105,14 @@ fn routed(cell: &Cell, server: &ResourceServer, sessions_outermost: bool) -> Rou
         .route("/me", get(whoami))
         .route("/cookie", get(sets_a_cookie))
         .route("/ingest", get(|| async { "ingested" }))
+        .route("/report", get(|| async { "reported" }))
+        .route("/report/history", get(|| async { "history" }))
         .merge(scoped);
 
     let declared = BearerRoutes::new()
         .route(API_PREFIX)
-        .service_route(INGEST_PREFIX);
+        .service_route(INGEST_PREFIX)
+        .service_route_exact(REPORT_PATH);
     let gate = RequireBearer::new(server.clone(), declared);
 
     let inner = Router::new()
@@ -686,6 +692,40 @@ async fn a_service_token_reaches_only_a_declared_service_route() {
         "the route that declared itself service-callable admits it: {}",
         admitted.body
     );
+
+    cell.kernel
+        .flush(Duration::from_secs(5))
+        .await
+        .expect("the appender drains");
+    cell.shutdown().await;
+}
+
+/// D-14: an exact declaration admits a client credentials token on its own
+/// path; a route below it is the surrounding prefix's, whose refusal is
+/// ledgered, and a person's token reaches both.
+#[tokio::test]
+async fn an_exact_service_route_admits_a_service_on_its_own_path_only() {
+    let cell = oidc::boot().await;
+    let server = resource_server(&cell).await;
+    let app = app(&cell, &server);
+    let service = issued(&cell, "service.json", |_| {});
+    let below = format!("{REPORT_PATH}/history");
+
+    let admitted = send(&app, with_token(REPORT_PATH, &service)).await;
+    assert_eq!(admitted.status, StatusCode::OK, "{}", admitted.body);
+
+    let refused = send(&app, with_token(&below, &service)).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    assert!(
+        refused.json()["decision"].is_string(),
+        "the refusal is in the chain: {}",
+        refused.body
+    );
+
+    for path in [REPORT_PATH, below.as_str()] {
+        let person = send(&app, with_token(path, &access_token(&cell))).await;
+        assert_eq!(person.status, StatusCode::OK, "{path}: {}", person.body);
+    }
 
     cell.kernel
         .flush(Duration::from_secs(5))

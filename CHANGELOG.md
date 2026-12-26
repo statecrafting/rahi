@@ -10,6 +10,61 @@ Every chassis crate carries one version, and a release is an annotated tag
 `vX.Y.Z` on a `main` commit whose `make ci` passed. Pre-1.0, a minor bump may
 change the consumer contract and a patch bump may not.
 
+## 0.13.0, release candidate 2026-12-25
+
+Every change since `v0.12.0`. All nine chassis crates move together. It is a
+minor bump under 039 B-1 because the consumer contract changes: the operational
+verb surface grows, `rahi_cli::Verb` becomes `#[non_exhaustive]`,
+`rahi_idp::IdpConfig` gains a public field, and the KV cache stores its values
+under a reserved key prefix. It is not breaking for an operator of a packaged
+cell: nothing in the app store, the archive format or
+the chain record format changes, the Rauthy pin stays 0.38.4, and a manifest
+hashes as before. A cell that calls only `rahi_cli::run` needs no code change,
+though a consumer that matches `rahi_cli::Verb` exhaustively now needs a
+wildcard arm (below).
+
+- **The operator can lift an IP block and remove a user (spec 058).** Three
+  verbs run inside the container against Rauthy, with a second, narrowly scoped
+  operator API key that `serve` provisions: `rahi idp blocks` lists blacklisted
+  addresses with their expiry, `rahi idp unblock` lifts one block, and
+  `rahi idp delete-user` removes a user. **The operational verb surface, which
+  `rahi_cli::VERBS` names, gains `idp blocks`, `idp unblock` and
+  `idp delete-user`.** The operator key is held only by `serve` and the verbs
+  that use it; it is never written to the rendered Rauthy environment.
+- **`rahi_cli::Verb` is `#[non_exhaustive]` and `rahi_cli::VERBS` is a slice
+  (030 D-12).** `Verb` was a closed enum and `VERBS` a fixed-length array; both
+  changed so a later spec can add a verb without a breaking change. **A consumer
+  that matches `Verb` exhaustively now needs a wildcard arm**, and one that
+  bound `VERBS` as `[&str; N]` now binds `&[&str]`. The verb names and the
+  binary's behavior are unchanged.
+- **The KV cache stores its values under a reserved key prefix (012 D-12).**
+  Each self-describing cache value is stored under a reserved prefix, so a build
+  with this form and one before it never read each other's bytes for the same
+  caller key, and a caller key that itself carries the prefix is refused. Within
+  one build nothing changes, and the cache group holds nothing durable (the
+  chassis invariants). **A downgrade across this change is not supported;
+  restore from a backup taken before the upgrade.**
+- **A transaction over the store's size bound is refused (spec 064).** A
+  transaction whose encoded size exceeds `rahi_store::MAX_TRANSACTION_BYTES` is
+  refused with `Error::Validation` naming the size and the limit. Split a larger
+  batch into smaller transactions.
+- **The cell forwards one observed client address to Rauthy (spec 061).** The
+  `/auth/*` proxy now sends Rauthy a single `X-Real-IP`, the address rahi
+  observed under `RAHI_TRUSTED_PROXY_HOPS` (the n-th `X-Forwarded-For` entry
+  from the right behind n trusted proxies, or the TCP peer when none is
+  declared), and drops the client's own `X-Real-IP` and `X-Forwarded-For`.
+  Previously the proxy forwarded the client's address headers unchanged.
+  **`rahi_idp::IdpConfig` gains a public field for the trusted-proxy hop count.**
+  **An operator behind one or more proxies should set `RAHI_TRUSTED_PROXY_HOPS`
+  to the number of trusted proxies so the forwarded address is the real
+  client's;** the proxy in front must pass `X-Forwarded-For` to the cell.
+  This takes effect on an `https` origin; on an `http` origin Rauthy does not
+  read a forwarded address.
+- **Rauthy self-service profile pictures are disabled by default (spec 065).**
+  The rendered Rauthy environment sets `PICTURE_STORAGE_TYPE=disabled`. For an
+  adopter who uses them this is a behavior change: the upload control is no
+  longer available.
+
 ## 0.12.0, release candidate 2026-12-19
 
 Every change since `v0.11.0`. All nine chassis crates move together. It is
