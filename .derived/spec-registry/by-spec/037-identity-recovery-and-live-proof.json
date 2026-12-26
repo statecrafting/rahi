@@ -233,7 +233,7 @@
     ],
     "risk": "high",
     "sectionDigests": {
-      "037-identity-recovery-and-the-live-proof": "332e3dd7431c993d3826756017134b643c2b9262a4fbed641b76266bea311f7c",
+      "037-identity-recovery-and-the-live-proof": "fe0990b47d180da532c1ebae38a5504272386d82ce372f97ab3c99874a108a1e",
       "1-purpose": "17a73acda85c1491707513ad521243f042d931f43129417fb8a51a5cd4d32d4d",
       "2-territory": "b33e57007a560da785088dfc50c3fde84c1c31a7fe24e5600fc37c49b1e14a0c",
       "3-behavior": "245a68eefcd4eb2c7c646ac65240750efcb0290f4b226841c10c39d477a6bf15",
@@ -242,7 +242,7 @@
       "6-out-of-scope": "134a2816c79d1a43961e6f4ac498e43d8b0bf99d3207f2086134b47e2de32173",
       "7-resolved-decisions": "b441d2b3f611dcb509eb7f4a9c230c17f3ad06b771395719692cff604d05e1e2",
       "evidence-and-proposals-2026-09-12": "37a9d1637921deaf05a087d9c73089035206e8e1c139e4b1e87ec8fb35e57fe2",
-      "status": "39bf423d038fc499fe60e09b8e3071f15d5e6e3cd580626d41e3f75ee2f01e4d",
+      "status": "358dbdd5a8d2bbc71f78e99fa59c9f45c35394f3eaf2cf700ff26b73f1b545bd",
       "verification": "ef943017a0a3f745b630667ab9999adb763e3b3ae6cbde94d4c14b16419b3b57"
     },
     "sectionHeadings": [
@@ -263,6 +263,6 @@
     "summary": "Recovery of a cell is two state systems, and only one of them recovers today. Against a real rauthy the backup verb fails outright, because rauthy's backup routes accept only an admin session and the verb presents the admin API key (030 D-3, observed against 0.36.2). The app half races hiqlite's background backup and can report no file for a backup that lands a moment later (observed on two of four runs). A restore places rauthy's snapshot and nothing hands it to rauthy, so a restored cell comes up with no users, and every sub in its rows is unreachable. CI never runs a real rauthy. This spec resolves D-3 by the mechanism a human chooses, waits for the app backup to exist, applies rauthy's snapshot exactly once on the next start, and adds a CI job that runs every rauthy-gated test, and an end-to-end test through recovery with identity, against the pinned rauthy release.\n",
     "title": "Identity recovery and the live proof: a backup a real rauthy answers, a restore that brings the users back, and CI that runs against the pinned release"
   },
-  "shardHash": "8de9e909764248e67c3219348d554120b9af9a48f4eda8650a13a50ea62dddd1",
+  "shardHash": "acd565334331a0453a6541a486b8d95d9d9d9132977f58cf4f9965bceef76c6e",
   "specVersion": "1.11.0"
 }
