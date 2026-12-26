@@ -401,6 +401,17 @@ so the capability belongs here.
   is an inline unit test because `admits` is `pub(crate)`. Nothing the spec
   requires changes.
 
+- **D-13 (2026-12-25, test fix; the failed-dial case reserves its closed
+  port).** `a_failed_dial_is_upstream_and_not_a_decision` built its "closed"
+  address by binding an ephemeral port and dropping the listener, then expected
+  the dial to be refused. Under load the freed port was reused by a parallel
+  TLS listener before the dial, so the handshake completed and verification
+  failed, producing a `tls-verification` denial instead of the expected
+  `upstream` error (seen on the #297 live suite, 2026-12-25). The closed port
+  now comes from the file's existing `loopback_port()` allocator, whose
+  per-port lock is held until the process exits, so no parallel binary reuses
+  it and the dial is refused. Nothing the spec requires changes.
+
 ## Verification
 
 ```verify:cli
