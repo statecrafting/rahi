@@ -6,7 +6,7 @@ kind: tooling
 domain: ops
 created: "2026-12-23"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: low
 wave: 3
 depends_on:

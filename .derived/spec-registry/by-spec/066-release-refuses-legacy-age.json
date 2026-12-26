@@ -47,7 +47,7 @@
       "wave": 3
     },
     "id": "066-release-refuses-legacy-age",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "kind": "tooling",
     "risk": "low",
     "sectionDigests": {
@@ -75,6 +75,6 @@
     "summary": "Spec 056's age 0.13 migration lands in parts (056 D-3), and between the part that turns age's `legacy` / `legacy-decrypt` features on and the part that turns them off there is a window on `main` where a backup would seal a classic X25519 recipient, which 056 B-1 and B-6 forbid in a released tree. This spec makes \"no release inside that window\" a control rather than a promise: a step in the release path refuses to cut a `v*` tag while the workspace `age` dependency enables either legacy feature, so the window can exist on `main` without any released tree ever carrying X25519.\n",
     "title": "The release path refuses to cut a tag while age's legacy features are on"
   },
-  "shardHash": "085cbb7a4a5b6e2fb5e751018569b31304e32fcf6d1e967f10630c82fdfe6279",
+  "shardHash": "0ce5373e69bf18531357b18bf56af913bf3bb2becf2880ad698a9dd7b4eca4f1",
   "specVersion": "1.11.0"
 }
