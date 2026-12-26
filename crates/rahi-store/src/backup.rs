@@ -358,37 +358,27 @@ impl StoreHandle {
             .max())
     }
 
-    /// The snapshots under the local backup directory.
+    /// The finished snapshots under the local backup directory.
+    ///
+    /// Read from the filesystem inside the node and attached to it alike
+    /// (spec 011 D-15), so another backup being written, published or
+    /// removed meanwhile does not fail the listing. A missing directory is
+    /// an empty list.
     ///
     /// # Errors
     ///
-    /// [`Error::Io`] when the directory cannot be read.
+    /// [`Error::Config`] from a client with no local node; [`Error::Io`]
+    /// when the directory cannot be read.
     pub async fn backup_list_local(&self) -> Result<Vec<BackupListing>, Error> {
-        let mut list: Vec<BackupListing> = match self.attached_backup_dir() {
-            Some(Some(dir)) => {
-                let dir = dir.to_path_buf();
-                tokio::task::spawn_blocking(move || list_backup_dir(&dir))
-                    .await
-                    .map_err(|err| Error::Io(format!("backup listing worker failed: {err}")))??
-            }
-            Some(None) => {
-                return Err(Error::Config(
-                    "a client of the cluster has no local backup directory; run backup inside the leader replica".to_owned(),
-                ));
-            }
-            None => self
-                .client()
-                .backup_list_local()
-                .await
-                .map_err(map)?
-                .into_iter()
-                .map(|l| BackupListing {
-                    id: BackupId(l.name),
-                    last_modified: l.last_modified,
-                    size: l.size,
-                })
-                .collect(),
+        let Some(dir) = self.backup_dir() else {
+            return Err(Error::Config(
+                "a client of the cluster has no local backup directory; run backup inside the leader replica".to_owned(),
+            ));
         };
+        let dir = dir.to_path_buf();
+        let mut list = tokio::task::spawn_blocking(move || list_backup_dir(&dir, |_| ()))
+            .await
+            .map_err(|err| Error::Io(format!("backup listing worker failed: {err}")))??;
         list.sort_by(|a, b| a.id.cmp(&b.id));
         Ok(list)
     }
@@ -422,10 +412,26 @@ impl StoreHandle {
     }
 }
 
-/// The backup files under `dir`, read from the filesystem the way hiqlite
-/// reads its own, for a handle attached from outside the node (spec 032
-/// B-5). A missing directory is an empty list.
-fn list_backup_dir(dir: &std::path::Path) -> Result<Vec<BackupListing>, Error> {
+/// Whether `name` is exactly `backup_node_<id>_<ts>.sqlite`, both plain
+/// integers: a finished snapshot, not the temporary file hiqlite writes
+/// before renaming it into place.
+fn is_snapshot_name(name: &str) -> bool {
+    name.strip_prefix("backup_node_")
+        .and_then(|rest| rest.strip_suffix(".sqlite"))
+        .and_then(|stem| stem.rsplit_once('_'))
+        .is_some_and(|(id, ts)| id.parse::<u64>().is_ok() && ts.parse::<i64>().is_ok())
+}
+
+/// The finished snapshots under `dir`. A missing directory is an empty list.
+///
+/// The name is checked before the metadata is read, and a file that is gone
+/// by then is skipped: hiqlite renames and removes files here while this
+/// runs (spec 011 D-15). `seen` is called with each name between the two
+/// steps, so a test can change the directory there.
+fn list_backup_dir(
+    dir: &std::path::Path,
+    mut seen: impl FnMut(&str),
+) -> Result<Vec<BackupListing>, Error> {
     let mut list = Vec::new();
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -440,11 +446,17 @@ fn list_backup_dir(dir: &std::path::Path) -> Result<Vec<BackupListing>, Error> {
     for entry in entries {
         let entry =
             entry.map_err(|err| Error::Io(format!("backup directory {}: {err}", dir.display())))?;
-        let meta = entry
-            .metadata()
-            .map_err(|err| Error::Io(format!("{}: {err}", entry.path().display())))?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if meta.is_dir() || !name.starts_with("backup_node_") {
+        seen(&name);
+        if !is_snapshot_name(&name) {
+            continue;
+        }
+        let meta = match entry.metadata() {
+            Ok(meta) => meta,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(err) => return Err(Error::Io(format!("{}: {err}", entry.path().display()))),
+        };
+        if meta.is_dir() {
             continue;
         }
         let last_modified = meta
@@ -514,5 +526,71 @@ mod deadline_tests {
         let _settled = tokio::time::timeout(Duration::from_secs(1), GATE.lock())
             .await
             .unwrap();
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod listing_tests {
+    use super::*;
+
+    const KEPT: &str = "backup_node_1_1700000000.sqlite";
+    const NEXT: &str = "backup_node_1_1700000060.sqlite";
+    const TEMP: &str = "backup_node_1_1700000060.sqlite.tmp";
+
+    fn names(list: &[BackupListing]) -> Vec<&str> {
+        list.iter().map(|l| l.id.as_str()).collect()
+    }
+
+    #[test]
+    fn a_temporary_file_renamed_mid_listing_does_not_fail_the_listing() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(KEPT), b"kept").unwrap();
+        std::fs::write(dir.path().join(TEMP), b"next").unwrap();
+        let mut renamed = false;
+        let list = list_backup_dir(dir.path(), |name| {
+            if name == TEMP {
+                std::fs::rename(dir.path().join(TEMP), dir.path().join(NEXT)).unwrap();
+                renamed = true;
+            }
+        })
+        .unwrap();
+        assert!(renamed, "the listing met the temporary file");
+        assert!(names(&list).contains(&KEPT), "{list:?}");
+        assert!(!names(&list).contains(&TEMP), "{list:?}");
+    }
+
+    #[test]
+    fn a_snapshot_removed_mid_listing_is_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(KEPT), b"kept").unwrap();
+        std::fs::write(dir.path().join(NEXT), b"next").unwrap();
+        let list = list_backup_dir(dir.path(), |name| {
+            if name == NEXT {
+                std::fs::remove_file(dir.path().join(NEXT)).unwrap();
+            }
+        })
+        .unwrap();
+        assert_eq!(names(&list), [KEPT]);
+    }
+
+    #[test]
+    fn only_finished_snapshots_are_listed_and_a_missing_directory_is_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in [KEPT, TEMP, "backup_node_1_x.sqlite", "s3_latest"] {
+            std::fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        let list = list_backup_dir(dir.path(), |_| ()).unwrap();
+        assert_eq!(names(&list), [KEPT]);
+        let missing = list_backup_dir(&dir.path().join("none"), |_| ()).unwrap();
+        assert!(missing.is_empty());
+    }
+
+    #[test]
+    fn a_directory_that_cannot_be_read_is_still_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("file");
+        std::fs::write(&file, b"x").unwrap();
+        assert!(matches!(list_backup_dir(&file, |_| ()), Err(Error::Io(_))));
     }
 }
