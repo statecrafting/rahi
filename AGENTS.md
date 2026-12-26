@@ -17,8 +17,8 @@ design, every ordinary spec is `approved` and `implementation: pending`, and
 spec ordinals are the build order. Code arrives one spec per session under
 `crates/`, `apps/`, `docker/`, and `deploy/`.
 
-Governance is `spec-spine` **0.32.0** on your `PATH` (CI pins the same
-version, read out of `spec-spine.toml`). All governed reads of `.derived/` go
+Governance is `spec-spine` on your `PATH`, at the exact version that
+`[meta] required_version` in `spec-spine.toml` pins; CI reads it there too. All governed reads of `.derived/` go
 through its CLI.
 
 ## New Sessions
@@ -72,7 +72,7 @@ to derive its plan; anything added here is picked up on the next prime.
 `spec-spine` subcommands.
 
 **Freshness:** `spec-spine check` reads both committed trees without
-writing and reports each separately. Under the pinned 0.32.0 exit family,
+writing and reports each separately. Under the pinned version's exit family,
 `0` means pass, `1` means a finding (including stale artifacts or validation
 violations), `2` means a refused read, `3` means an invocation error, and
 `4` means an operational error.
@@ -222,8 +222,8 @@ add it here.
 
 ## Continuous integration
 
-CI is the Statecraft setup profile `github-actions-rust`, revision 49
-(spec 001 D-30). The one required check is `ci-gate` in
+CI is the Statecraft setup profile `github-actions-rust`, revision 51
+(spec 001 D-32). The one required check is `ci-gate` in
 `.github/workflows/statecraft-ci.yml`: governance, the cargo gate, an AI
 review of every pull request, `supply-chain` (cargo-deny against
 `deny.toml`), `workflow-lint` (zizmor, and every action pinned by commit
