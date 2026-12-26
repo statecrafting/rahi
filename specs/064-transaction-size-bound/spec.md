@@ -6,7 +6,7 @@ kind: kernel
 domain: store
 created: "2026-12-22"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: high
 wave: 3
 depends_on:
