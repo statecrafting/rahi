@@ -255,11 +255,12 @@ which uses `txn` plus a unique index and no primitive from here (013).
   codec cannot survive a field a serde attribute omits: a
   `skip_serializing_if` field that is absent shifts every following byte, so
   the next read mis-decodes and, reading a length prefix, panics with a
-  capacity overflow. A session caching a `rahi_types::Principal` with no
-  `email` claim did exactly that: the write succeeded and the next request
-  that read the assertion back panicked, bricking that one session for its
-  lifetime while the process and every other session continued (the defect
-  spec 051 D-8 reported and left for its owner). The self-describing form
+  capacity overflow. A build before the self-describing form cannot read these
+  values safely: some decode to a wrong value, and some abort the process; the
+  reserved-key separation of D-12 is what keeps the two forms apart across a
+  version change. (Spec 051 D-8 reported the defect, for a cached
+  `rahi_types::Principal` with no `email` claim, and left it for its owner.)
+  The self-describing form
   round-trips an absent optional field, and a stored value that does not
   decode now reads as absent rather than faulting: hiqlite replays the cache
   log at startup (D-6), so a value an older build wrote in the positional
