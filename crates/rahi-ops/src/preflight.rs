@@ -47,8 +47,9 @@ pub const CHECKS: [&str; 13] = [
 pub enum Verdict {
     /// The check passed; the detail says what was observed.
     Pass(String),
-    /// The check passed with something the operator should see. No chassis
-    /// check emits it; a cell's checks may (spec 049 B-4, D-6).
+    /// The check passed with something the operator should see. The
+    /// `registration` check emits it for a sub-hour open registration interval
+    /// (spec 062 B-4); a cell's checks may too (spec 049 B-4, D-6).
     Warn(String),
     /// The check failed; the detail says why.
     Fail(String),
@@ -533,7 +534,28 @@ async fn registration(
     } else {
         None
     };
-    registration_verdict(setting, &settings, &resource, observed.as_ref())
+    let verdict = registration_verdict(setting, &settings, &resource, observed.as_ref());
+    // Spec 062 B-4: a sub-hour interval with registration open is an
+    // observation beside a passing check, never a failure, on any origin. The
+    // configured interval is the value the supervisor would hand rauthy. The
+    // origin counts as public when it is https, the signal the chassis already
+    // uses for Secure cookies, which only words how the notice names it (D-4).
+    if let Verdict::Pass(detail) = &verdict {
+        let interval = settings
+            .iter()
+            .find(|(name, _)| *name == rahi_idp::registration::RAUTHY_RATE_LIMIT_REG_VAR)
+            .map(|(_, value)| value.as_str())
+            .unwrap_or_default();
+        if let Some(notice) = rahi_idp::registration::sub_hour_open_registration_notice(
+            setting,
+            interval,
+            config.public_url.as_str(),
+            config.public_url.is_https(),
+        ) {
+            return Verdict::Warn(format!("{detail}; {notice}"));
+        }
+    }
+    verdict
 }
 
 /// Ask rauthy for its version and whether it serves a registration endpoint.
