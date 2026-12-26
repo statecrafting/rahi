@@ -1479,9 +1479,16 @@ pub async fn serve_observed<C: Cell>(
         }
     };
     let mut server = Some(Box::pin(
-        axum::serve(listener, router)
-            .with_graceful_shutdown(until)
-            .into_future(),
+        // Spec 061 B-3: serve with connection info so the `/auth/*` proxy
+        // can attribute a request to the TCP peer when no trusted proxy is
+        // declared, instead of letting rauthy count every client as its own
+        // loopback peer.
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(until)
+        .into_future(),
     ));
     let budget = async {
         stopped.notified().await;

@@ -510,18 +510,35 @@ impl ResourceServer {
     }
 }
 
-/// One declared bearer route: a prefix, and whether a service may call it.
+/// One declared bearer route: a prefix or one exact path, and whether a
+/// service may call it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BearerRoute {
     prefix: String,
+    exact: bool,
     service_callable: bool,
 }
 
 impl BearerRoute {
-    /// The path prefix this declaration covers.
+    /// The path prefix this declaration covers, or the whole path when
+    /// [`is_exact`](Self::is_exact) holds.
     #[must_use]
     pub fn prefix(&self) -> &str {
         &self.prefix
+    }
+
+    /// Whether the declaration covers its one path and nothing below it.
+    #[must_use]
+    pub const fn is_exact(&self) -> bool {
+        self.exact
+    }
+
+    fn matches(&self, path: &str) -> bool {
+        if self.exact {
+            path == self.prefix
+        } else {
+            path.starts_with(self.prefix.as_str())
+        }
     }
 
     /// Whether a client credentials token reaches it (B-4).
@@ -560,7 +577,7 @@ impl BearerRoutes {
     /// Accept a person's token on everything under `prefix`.
     #[must_use]
     pub fn route(self, prefix: &str) -> Self {
-        self.declared(prefix, false)
+        self.declared(prefix, false, false)
     }
 
     /// Accept a person's token *or* a client credentials token under `prefix`
@@ -571,25 +588,53 @@ impl BearerRoutes {
     /// a principal with no person behind it means there.
     #[must_use]
     pub fn service_route(self, prefix: &str) -> Self {
-        self.declared(prefix, true)
+        self.declared(prefix, false, true)
     }
 
-    fn declared(mut self, prefix: &str, service_callable: bool) -> Self {
-        self.entries.retain(|entry| entry.prefix != prefix);
+    /// Accept a person's token *or* a client credentials token on `path`
+    /// itself, and on nothing below it (B-4, D-14).
+    ///
+    /// On `path` this declaration is the one that applies, whatever prefix
+    /// also covers it. Every other path is decided by the remaining
+    /// declarations, so declare the surrounding prefix with
+    /// [`route`](Self::route) to keep the rest of the subtree a person's:
+    ///
+    /// ```
+    /// # use rahi_idp::{BearerRoute, BearerRoutes};
+    /// let routes = BearerRoutes::new()
+    ///     .route("/api")
+    ///     .service_route_exact("/api/ingest");
+    /// let service = |path| routes.covers(path).map(BearerRoute::is_service_callable);
+    /// assert_eq!(service("/api/ingest"), Some(true));
+    /// assert_eq!(service("/api/ingest/batch"), Some(false));
+    /// ```
+    ///
+    /// The comparison is on the request's path as it arrived, so a trailing
+    /// slash names another path, as it does to the router.
+    #[must_use]
+    pub fn service_route_exact(self, path: &str) -> Self {
+        self.declared(path, true, true)
+    }
+
+    fn declared(mut self, prefix: &str, exact: bool, service_callable: bool) -> Self {
+        self.entries
+            .retain(|entry| entry.prefix != prefix || entry.exact != exact);
         self.entries.push(BearerRoute {
             prefix: prefix.to_owned(),
+            exact,
             service_callable,
         });
         self
     }
 
-    /// The declaration covering `path`: the longest matching prefix.
+    /// The declaration covering `path`: the one naming exactly this path, or
+    /// else the longest matching prefix.
     #[must_use]
     pub fn covers(&self, path: &str) -> Option<&BearerRoute> {
         self.entries
             .iter()
-            .filter(|entry| path.starts_with(entry.prefix.as_str()))
-            .max_by_key(|entry| entry.prefix.len())
+            .filter(|entry| entry.matches(path))
+            .max_by_key(|entry| (entry.exact, entry.prefix.len()))
     }
 
     /// Every declaration, in the order it was made.
@@ -1024,6 +1069,43 @@ mod tests {
             "service-callable is declared per route, never inherited upward (B-4)"
         );
         assert!(routes.covers("/session/login").is_none());
+    }
+
+    #[test]
+    fn an_exact_declaration_covers_its_own_path_only() {
+        let routes = BearerRoutes::new()
+            .route("/api")
+            .service_route_exact("/api/ingest");
+        let service = |path: &str| routes.covers(path).map(BearerRoute::is_service_callable);
+        assert_eq!(service("/api/ingest"), Some(true));
+        for other in [
+            "/api/ingest/batch",
+            "/api/ingest/",
+            "/api/ingestion",
+            "/api",
+        ] {
+            assert_eq!(service(other), Some(false), "{other} is the prefix's");
+        }
+
+        let alone = BearerRoutes::new().service_route_exact("/api/ingest");
+        assert!(alone.covers("/api/ingest").is_some());
+        assert!(alone.covers("/api/ingest/batch").is_none());
+    }
+
+    #[test]
+    fn an_exact_declaration_and_a_prefix_on_one_path_both_stand() {
+        let exact_first = BearerRoutes::new()
+            .service_route_exact("/api/ingest")
+            .route("/api/ingest");
+        let prefix_first = BearerRoutes::new()
+            .route("/api/ingest")
+            .service_route_exact("/api/ingest");
+        for routes in [exact_first, prefix_first] {
+            let service = |path: &str| routes.covers(path).map(BearerRoute::is_service_callable);
+            assert_eq!(routes.entries().len(), 2);
+            assert_eq!(service("/api/ingest"), Some(true), "the exact one decides");
+            assert_eq!(service("/api/ingest/batch"), Some(false));
+        }
     }
 
     #[test]

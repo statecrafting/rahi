@@ -136,7 +136,7 @@
       "contentHash": "5d8f87b7cf9e20861e94634f77336a2f457172076076646e136424ee30bf133e"
     },
     "crates/rahi-ops/rauthy.env.template": {
-      "contentHash": "21bf7fad9cee434969e32e0958b2054bacb75f6bd1c37c2036af85f3919539d1"
+      "contentHash": "e874b6b9f79a47754702625e5ebdfdfb00eb894a1cc001638d1df9176596c882"
     },
     "deny.toml": {
       "contentHash": "029c31c21a9f478db1fbbd9d7ff82c54922f3f7885b3fbac2193b3e61a269930"
@@ -151,7 +151,7 @@
       "contentHash": "3c4e283daf1adbe408bd4a8feb0c5418c28245515a0020baad1fcb96e17b103e"
     },
     "deploy/k8s/kustomization.yaml": {
-      "contentHash": "b519e554ad8c410621c7c9ff755c37ec8cdf585420617d67d9fa1e45c4e0ec17"
+      "contentHash": "e7d1e2357792bff9f41af2628a224113127f5cd1d18e455b790fc4110e64f5d0"
     },
     "deploy/k8s/migrate-job.yaml": {
       "contentHash": "c87ef937be66f2628dd53297755f9179bae46db94ed781da98b845ab7234f80e"
@@ -178,7 +178,7 @@
       "contentHash": "95ebc3ee55a94956e4bff4eeaef180a25d7bd35641b50f243bd8f0b9741970a0"
     },
     "deploy/n3-split/kustomization.yaml": {
-      "contentHash": "4be333353cb42f2c7d33a64bc70ca7d1943df1bd7c9bfb99b4addc917e2dfb1e"
+      "contentHash": "bc4e3e7134d3c3fb06c7cffc1c70db76ff9c4946e4ca2766c78fe89e21f2e3da"
     },
     "deploy/n3-split/migrate-job.yaml": {
       "contentHash": "e253a94ee3d21fe26580c388be92f0f928360d3742c83e0bf04c11b7abe8b9e0"
@@ -226,7 +226,7 @@
       "contentHash": "b1973b69dc9b53dce163a2da56e52b1ce119b7f8079cc6cc302140d1a5be94c5"
     },
     "docs/design/01-consumer-contract.md": {
-      "contentHash": "0ecb52e19465e43cd3df248993587f7fe912fcda28cff4f9de8001dee2a2cb6f"
+      "contentHash": "054e479beb43299ed3a62b766937f21963598a58bff97e5d1729205f349085c3"
     },
     "docs/design/02-operational-prerequisites.md": {
       "contentHash": "3bfb1aafaf48390a4187bf6c769d328206b51cdecfeb96ae2eb55911c1c3e449"
@@ -286,7 +286,7 @@
       "contentHash": "84d4793c8a1a811ab25ce7d45b9a66d92364015883bd4a72c8741b9898ab1d05"
     },
     "spec-spine.toml": {
-      "contentHash": "9ac74231179e4424e88037fc196fada081a80e12b4a8e4d3c96d304a8a5bb134"
+      "contentHash": "80a3c8c0c064fdc8763c7dfac3673802c8900466a83a8431680c2e40b1310b00"
     },
     "standards/spec/constitution.md": {
       "contentHash": "4d61a25ddc4a913cc7a12da8b3ec0d8adb34e96794ec334c814981d0564fde0a"

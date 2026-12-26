@@ -1,0 +1,90 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2026-12-22",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "021-idp-proxy-and-discovery",
+      "024-hardening",
+      "030-operational-verbs"
+    ],
+    "domain": "identity",
+    "establishes": [
+      {
+        "kind": "file",
+        "path": "crates/rahi-idp/tests/forwarded_address.rs"
+      }
+    ],
+    "extends": [
+      {
+        "nature": "amending",
+        "spec": "021-idp-proxy-and-discovery",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/src/proxy.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "021-idp-proxy-and-discovery",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/src/config.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "021-idp-proxy-and-discovery",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/src/resource.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/src/serve.rs"
+        }
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "061-trusted-client-address-to-rauthy",
+    "implementation": "in-progress",
+    "kind": "feature",
+    "risk": "high",
+    "sectionDigests": {
+      "061-send-rauthy-a-trusted-client-address": "0e2cb7fc257745357f20cdcb2bc6b4c152cb71197701f0277fb59487a37bb13b",
+      "1-purpose": "0a3f0ed5c970abeba33571500cdaabfc57c048b2901f2109ac300a01702754fb",
+      "2-territory": "ca0ef257b74ef371ca1a0ddb786f2e3e23619a25930c5c55bc7c7994be7a3a7a",
+      "3-behavior": "21d660c6bda78b1cb654240c5c6cd3438343ba18d4da4d294da5a65b3dbd214d",
+      "4-functional-requirements": "a94309e84cc3e0b2c729107ab00c7f4f0eb58986b494b275d7b6688f0e74c231",
+      "5-acceptance-criteria": "1de39d5919232a2c4422ebc6e0b3cde2971e282a3d556212abb08006ba4012bb",
+      "6-out-of-scope": "6cd1b9641b783676b87dc9cdc3de4c77d1480ba2749b830cf38bc1fa8f1d8de2",
+      "7-resolved-decisions": "3b33cd9f54fa8d59c586bf2c0ee775ee03cfe8559f3b852863a3b81b1fd4147d",
+      "verification": "63e96b3bb4970cb55219bdfab73f77f43ccf58ad2eb5370bfc4b6d6a482f523c"
+    },
+    "sectionHeadings": [
+      "061: Send rauthy a trusted client address",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "4. Functional requirements",
+      "5. Acceptance criteria",
+      "6. Out of scope",
+      "7. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/061-trusted-client-address-to-rauthy/spec.md",
+    "status": "approved",
+    "summary": "rauthy counts failed logins and blacklists per client address, and with PROXY_MODE it reads that address from X-Real-IP or the first X-Forwarded-For entry, believed from its trusted loopback peer. The cell's proxy (spec 021 B-2) forwards every client header raw, so the client's own copies of those headers reach rauthy: a client chooses the address rauthy attributes its failures to, and can get any address blacklisted for about a day. With no such header and no proxy declared, rauthy instead sees this proxy's loopback peer for every client, so one client's failed logins blacklist 127.0.0.1, which is every client of the cell. This spec closes both: the proxy drops the client's X-Real-IP and X-Forwarded-For and forwards exactly one X-Real-IP, the address rahi itself observed under RAHI_TRUSTED_PROXY_HOPS (spec 024's rule): the n-th X-Forwarded-For entry from the right behind n trusted proxies, or the TCP peer when none is declared. The cell is served with connection info so that peer exists. This closes both faults on an https origin. An http origin cannot: rauthy couples PROXY_MODE to an https issuer, so it cannot trust a forwarded address without breaking the http origin, and the shared-bucket lockout remains there as a documented limit of the local-trial mode (D-5).\n",
+    "title": "Send rauthy a trusted client address: the proxy drops the client's own address headers and forwards the one address rahi observed under the declared proxy hops"
+  },
+  "shardHash": "200a809ca6ab03f85a5bb2e64283b7c3294e1f039d7e8db5c31acecd8e9d75af",
+  "specVersion": "1.11.0"
+}
