@@ -55,7 +55,7 @@
       "wave": 3
     },
     "id": "061-trusted-client-address-to-rauthy",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "kind": "feature",
     "risk": "high",
     "sectionDigests": {
@@ -85,6 +85,6 @@
     "summary": "rauthy counts failed logins and blacklists per client address, and with PROXY_MODE it reads that address from X-Real-IP or the first X-Forwarded-For entry, believed from its trusted loopback peer. The cell's proxy (spec 021 B-2) forwards every client header raw, so the client's own copies of those headers reach rauthy: a client chooses the address rauthy attributes its failures to, and can get any address blacklisted for about a day. With no such header and no proxy declared, rauthy instead sees this proxy's loopback peer for every client, so one client's failed logins blacklist 127.0.0.1, which is every client of the cell. This spec closes both: the proxy drops the client's X-Real-IP and X-Forwarded-For and forwards exactly one X-Real-IP, the address rahi itself observed under RAHI_TRUSTED_PROXY_HOPS (spec 024's rule): the n-th X-Forwarded-For entry from the right behind n trusted proxies, or the TCP peer when none is declared. The cell is served with connection info so that peer exists. This closes both faults on an https origin. An http origin cannot: rauthy couples PROXY_MODE to an https issuer, so it cannot trust a forwarded address without breaking the http origin, and the shared-bucket lockout remains there as a documented limit of the local-trial mode (D-5).\n",
     "title": "Send rauthy a trusted client address: the proxy drops the client's own address headers and forwards the one address rahi observed under the declared proxy hops"
   },
-  "shardHash": "200a809ca6ab03f85a5bb2e64283b7c3294e1f039d7e8db5c31acecd8e9d75af",
+  "shardHash": "1c3ea482e1f79f8c471d2f3aed20b50a2325d0a5963c2b79e3f8fd1c4b886e72",
   "specVersion": "1.11.0"
 }
