@@ -6,7 +6,7 @@ kind: feature
 domain: identity
 created: "2026-12-22"
 authors: ["Bartek Kus"]
-implementation: pending
+implementation: complete
 risk: medium
 wave: 3
 depends_on:
@@ -30,6 +30,8 @@ summary: >
 extends:
   - { spec: "052-self-registered-client-tokens", unit: "crates/rahi-idp/src/registration.rs", nature: amending }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/preflight.rs", nature: additive }
+  - { spec: "031-single-container-packaging", unit: "crates/rahi-ops/src/rauthy_env.rs", nature: additive }
+  - { spec: "052-self-registered-client-tokens", unit: "crates/rahi-ops/tests/preflight_registration.rs", nature: additive }
 establishes:
   - "crates/rahi-idp/tests/registration_interval.rs"
 ---
@@ -61,9 +63,12 @@ refuse it.
 The dynamic-client settings and their rendering in
 `crates/rahi-idp/src/registration.rs`: the `DynamicClients` settings type
 gains the interval, `Registration::rauthy_env` renders it in place of the
-chassis constant, and the constant becomes the default. One `preflight` check
-in `crates/rahi-ops/src/preflight.rs` reports a sub-hour interval. It
-establishes one test file. It renders no new variable (it changes the value of
+chassis constant, and the constant becomes the default. A cell sets the
+interval through one environment variable, `RAHI_IDP_REGISTRATION_INTERVAL`,
+read beside `RAHI_IDP_REGISTRATION` in `crates/rahi-ops/src/rauthy_env.rs`'s
+`dynamic_clients` (D-3). One `preflight` check in
+`crates/rahi-ops/src/preflight.rs` reports a sub-hour interval. It establishes
+one test file. It renders no new rauthy variable (it changes the value of
 `DYN_CLIENT_RATE_LIMIT_REG`, which 052 already renders) and adds no dependency.
 
 ## 3. Behavior
@@ -156,6 +161,25 @@ establishes one test file. It renders no new variable (it changes the value of
   and a refusal would make the setting useless for the case it exists to
   serve. Alternative rejected: a floor, with B-4 refusing any interval below
   it.
+- **D-3 (2026-12-25, the build's own choice under D-1, not the owner's; the
+  surface is an environment variable).** D-1 left the operator surface to the
+  build and leaned toward a manifest field. The build chose an environment
+  variable, `RAHI_IDP_REGISTRATION_INTERVAL`, read in `rauthy_env.rs`'s
+  `dynamic_clients` beside `RAHI_IDP_REGISTRATION`, the registration mode it
+  pairs with, which is already read the same way. Reasons: it is the real
+  parity (the mode is an environment variable, not a manifest field; only
+  `access_token_lifetime_secs` pulled toward a field), and it avoids a 036
+  manifest-schema minor bump inside the 0.13.0 release window. A manifest
+  field can be added later without breaking any cell, whereas a field shipped
+  now could not be withdrawn, so the reversible choice is taken first.
+  Alternative (a), D-1's stated leaning: a manifest field on the cell manifest
+  (036 schema minor bump, the 059 precedent), rejected for the window and the
+  irreversibility above; the owner can reverse this at ratification of the
+  completion and have the field added. Unset or empty keeps the one-hour
+  default; a set value rauthy cannot read is a boot-time refusal that names
+  the variable (B-2), as `with_reg_interval` names the value.
+- **D-4 (2026-12-25, the build; B-4 fires on an open sub-hour interval, FR-003's public input names the origin, neither is narrowed).** B-4 reports when registration is `open` and the interval is below one hour, naming the interval and the origin; it does not gate firing on a public origin. FR-003 lists `whether the origin is public` as an input to the check. The build honors both: the notice function takes the public flag as an input and uses it in the wording (the public origin, or the origin), but fires on `open` and a sub-hour interval regardless of it, so B-4's firing condition is not narrowed and FR-003's input is still read. Gating the observation on a public origin, so a loopback `http` dev cell stays silent per D-2's looser-limit rationale, was considered and is left to the owner as a possible amendment to B-4 and FR-003; the build does not adopt it, because the observation is a non-fatal note and an open registration with a weakened limit is worth surfacing whatever the origin, which the message already names.
+- **D-5 (2026-12-26, review follow-up; the refusal names both letter cases).** rauthy `v0.38.4`'s `parse_duration` accepts each unit in lower or upper case, so the validator accepts both, as B-2 asks. The two refusal messages named only the lower-case units; they now say either case is accepted. No accepted or refused value changes.
 
 ## Verification
 

@@ -262,3 +262,42 @@ async fn registration_on_a_pinned_rauthy_without_allowed_resources_fails_preflig
         "{report}"
     );
 }
+
+/// Spec 062 AC-3, through the verb: an open registration with a sub-hour
+/// interval on an https origin warns, naming the interval, beside a check that
+/// otherwise passed. The unset interval is the control that plainly passes.
+#[tokio::test]
+async fn a_sub_hour_open_registration_interval_warns_beside_a_passing_check() {
+    let origin = "https://cell.example.com";
+    let (addr, _stub) = rauthy("0.38.4", true).await;
+
+    let report = run_with_keys(
+        Some("open"),
+        addr,
+        true,
+        &[
+            ("RAHI_PUBLIC_URL", origin),
+            ("RAHI_IDP_REGISTRATION_INTERVAL", "10m"),
+        ],
+    )
+    .await;
+    match registration(&report) {
+        Verdict::Warn(said) => {
+            assert!(said.contains("10m"), "{said}");
+            assert!(said.contains(origin), "{said}");
+            // The passing check's own detail is still there.
+            assert!(said.contains("rauthy 0.38.4"), "{said}");
+        }
+        other => panic!("registration should warn: {other:?}\n{report}"),
+    }
+    assert!(
+        !report.to_string().contains("FAIL registration:"),
+        "{report}"
+    );
+
+    let report = run_with_keys(Some("open"), addr, true, &[("RAHI_PUBLIC_URL", origin)]).await;
+    assert!(
+        matches!(registration(&report), Verdict::Pass(_)),
+        "{report}"
+    );
+}
