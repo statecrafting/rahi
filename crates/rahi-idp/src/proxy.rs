@@ -273,7 +273,7 @@ fn forwarded_headers(headers: &HeaderMap) -> HeaderMap {
 /// here rather than imported because `rahi-idp` and `rahi-edge` sit at the
 /// same layer and neither depends on the other (spec 021 D-1); the shared
 /// surface would be a third home in `rahi-types`, which this fix does not
-/// open. The `extends` edge on 024 names the unit this mirrors.
+/// open.
 fn client_address(parts: &Parts, trusted_proxy_hops: u8) -> Option<IpAddr> {
     forwarded_for(&parts.headers, trusted_proxy_hops).or_else(|| peer_ip(parts))
 }
