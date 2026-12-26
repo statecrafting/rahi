@@ -309,6 +309,11 @@ a second path.
   follow-up spec, not built here: this fix stays minimal, and the setting
   needs its own behavior and preflight. Noted so the limit is legible.
 
+- **D-7 (2026-12-25, comment correction; no behavior change).** The doc
+  comment on `client_address` said an `extends` edge on 024 names the unit it
+  mirrors. This spec declares no such edge: D-2 rebuilds 024's rule here and
+  touches no unit 024 owns. The sentence is removed.
+
 ## Verification
 
 ```verify:cli

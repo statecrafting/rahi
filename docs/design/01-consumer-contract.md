@@ -1422,6 +1422,7 @@ specs 021, 022, 025; rauthy source at the pinned tag):
 | algorithm | RS256 only |
 | token type | access tokens on bearer routes; id tokens only inside the login flow |
 | scopes | exact, space-delimited; a route declares one with `RequireScope` inside `with_bearer` |
+| bearer declarations | a `route` or `service_route` declaration covers the paths below it, and the longest one that matches decides; `service_route_exact` declares one path for a client credentials token and covers nothing below it (025 D-14) |
 | clock leeway | 60 seconds on `exp` and `nbf` |
 | principal | `sub` verbatim; roles from the `roles` claim; for a bearer, rebuilt from the token on every request |
 | browser session | `__Host-session` (`session` over http), no `Max-Age`; a cached assertion for 900 seconds, then a renewal round trip that re-reads roles |
