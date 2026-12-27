@@ -28,6 +28,8 @@ refuse() {
 
 # The engine is the first of these whose version is the pin (spec 001 D-34):
 # the one `make tools` installs, the one this repository builds, then PATH.
+# A file with no exact `=` pin gives an empty pin, and that refuses on purpose:
+# the install script and CI refuse it too, and an unpinned engine judges nothing.
 pin=$(sed -n 's/^required_version = "=\(.*\)"/\1/p' "$root/spec-spine.toml")
 sc=''
 passed=''

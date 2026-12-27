@@ -186,7 +186,8 @@ may not change the protocol's substance without an amendment.
 - **FR-003 (amended 2026-12-27, D-34).** `.githooks/pre-commit` exits 0 when
   `spec-spine` is absent, and stops after its freshness check when `jq` is,
   printing what was skipped. When engines are present and none is the version
-  `spec-spine.toml` pins, it refuses and names `make tools`.
+  `spec-spine.toml` pins exactly, or it pins none, it refuses and names
+  `make tools`.
 - **FR-004 (amended 2026-12-27, D-34).** `make tools` installs the pinned
   engine into `.bin/`, where the commit-boundary hook and Statecraft's hooks
   look first.

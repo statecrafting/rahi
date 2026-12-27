@@ -79,7 +79,7 @@
       "contentHash": "db2adc9daa741b04b6ab1e75bcc1eeacfec078f1e4a0134d299103f1c9304b81"
     },
     ".githooks/pre-commit": {
-      "contentHash": "b97166188efce2b97479b7753557771b72c87611908ecff2b60b7b6ad04ebb71"
+      "contentHash": "9b01ff1ee9cf9a00673ab44875b7f580c2cc68ac3ee5f41d0a08a138b29af24a"
     },
     ".github/consumer-cell/Cargo.registry.toml.in": {
       "contentHash": "e3d51f9bb3d19865fa3552f07b9cf8b1e285616fb9c099c1dcd79b1246909f02"
