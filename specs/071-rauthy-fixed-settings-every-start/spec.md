@@ -1,7 +1,7 @@
 ---
 id: "071-rauthy-fixed-settings-every-start"
 title: "Rauthy's fixed settings apply at every start, and rauthy does not look for its own releases"
-status: draft
+status: approved
 kind: feature
 domain: identity
 created: "2026-12-27"

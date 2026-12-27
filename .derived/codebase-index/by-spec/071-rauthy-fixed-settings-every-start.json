@@ -59,8 +59,8 @@
       }
     ],
     "specId": "071-rauthy-fixed-settings-every-start",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "f28679213992a082a7d76f15b9120a9c1dae485f6361eae277bf41d541ab47ed"
+  "shardHash": "e2cb521af87f05cc40fbe83a1c4ab37663bfff43b4a3324e8ad8acd0bc37f23e"
 }

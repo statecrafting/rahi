@@ -65,10 +65,10 @@
       "Verification"
     ],
     "specPath": "specs/071-rauthy-fixed-settings-every-start/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "`rahi first-boot` renders rauthy's environment file once per volume, so a fixed setting the template gains later is in new cells only. This spec makes `rahi supervise` add, at every start, each fixed template line the file does not name, and keeps every line the file does name. It also adds one such line, `DISABLE_APP_VERSION_CHECK=true`: the chassis pins rauthy's version, so rauthy has no reason to ask GitHub for its latest release.\n",
     "title": "Rauthy's fixed settings apply at every start, and rauthy does not look for its own releases"
   },
-  "shardHash": "f28679213992a082a7d76f15b9120a9c1dae485f6361eae277bf41d541ab47ed",
+  "shardHash": "e2cb521af87f05cc40fbe83a1c4ab37663bfff43b4a3324e8ad8acd0bc37f23e",
   "specVersion": "1.11.0"
 }
