@@ -1193,6 +1193,16 @@ version and point to `spec-spine.toml`: the policy-isolation guard refuses that
 file beside them, so each pin move left them naming the old one. This upgrade changes no spec approval
 or implementation state.
 
+D-33 (2026-12-27, build decision; `govern.yml` installs spec-spine with
+the profile's installer). Both jobs piped `install.sh` from spec-spine's
+moving `main` branch into a shell, with no checksum and no retry. Two runs
+failed on 2026-12-26 and 2026-12-27 because that download answered 503.
+They now run `scripts/statecraft/install-spec-spine.sh`, which
+`statecraft-ci.yml` already uses: it reads the exact pin from
+`spec-spine.toml`, admits the released binary only by its build provenance,
+and builds with cargo when the release cannot be fetched. The same version
+is installed as before. The Makefile's local setup target is unchanged.
+
 ## Verification
 
 ```verify:cli

@@ -103,7 +103,7 @@
       "contentHash": "f797913c6842434b95f5e4904f12c24d9914fb1cc12ee57f76c4fbbe4b5ae32b"
     },
     ".github/workflows/govern.yml": {
-      "contentHash": "1c089327ed7cbf58b2d23b162aad905c735fd7ed797e55af72c856c8163e784a"
+      "contentHash": "36be1d47bd9c4ff03493ce75a33bb4f4c1d245d74ee05f19b5e0675b30c4ef64"
     },
     ".github/workflows/image.yml": {
       "contentHash": "cf109f26782417049de2a5bd2727854d3c90527f679de9b64a3a7e016b93f17e"
