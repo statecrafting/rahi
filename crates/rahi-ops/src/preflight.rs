@@ -650,7 +650,7 @@ pub fn registration_verdict(
         let allowed: Vec<&str> = value(RAUTHY_ALLOWED_RESOURCES_VAR)
             .map(|list| list.lines().collect())
             .unwrap_or_default();
-        if allowed != [resource.as_str()] {
+        if !allowed.iter().copied().eq(resource.forms()) {
             return Verdict::Fail(format!(
                 "dynamic registration is enabled and {RAUTHY_ALLOWED_RESOURCES_VAR} is \
                  {allowed:?}, which is not exactly this cell's resource {:?}",
@@ -1172,18 +1172,29 @@ mod tests {
         let verdict = registration_verdict(Registration::Open, &second, &resource(), None);
         assert!(failure(&verdict).contains("not exactly this cell's resource"));
 
-        let slashed: Vec<(&'static str, String)> = derived(Registration::Open)
-            .into_iter()
-            .map(|(name, value)| {
-                if name == RAUTHY_ALLOWED_RESOURCES_VAR {
-                    (name, format!("{value}/"))
-                } else {
-                    (name, value)
-                }
-            })
-            .collect();
-        let verdict = registration_verdict(Registration::Open, &slashed, &resource(), None);
-        assert!(failure(&verdict).contains("not exactly this cell's resource"));
+        // Spec 052 D-4: the origin and the origin plus `/` are the whole
+        // list. One of them alone, or a form with a path, is not it.
+        for list in [
+            resource().as_str().to_owned(),
+            format!("{}/", resource().as_str()),
+            format!("{0}\n{0}/mcp", resource().as_str()),
+        ] {
+            let other: Vec<(&'static str, String)> = derived(Registration::Open)
+                .into_iter()
+                .map(|(name, value)| {
+                    if name == RAUTHY_ALLOWED_RESOURCES_VAR {
+                        (name, list.clone())
+                    } else {
+                        (name, value)
+                    }
+                })
+                .collect();
+            let verdict = registration_verdict(Registration::Open, &other, &resource(), None);
+            assert!(
+                failure(&verdict).contains("not exactly this cell's resource"),
+                "{list:?}"
+            );
+        }
 
         let tokenless: Vec<(&'static str, String)> = derived(Registration::Token)
             .into_iter()

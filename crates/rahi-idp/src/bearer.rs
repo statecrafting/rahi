@@ -393,7 +393,8 @@ impl ResourceServer {
         // RFC 8707, and the reason this whole module can be trusted beside
         // another resource server on the same IdP: a token addressed
         // somewhere else is not admitted here however well formed it is.
-        if !claims.aud.contains(self.resource.audience()) {
+        // The two forms of this origin are one resource (spec 052 D-4).
+        if !self.resource.forms().any(|form| claims.aud.contains(form)) {
             return Err(Error::Unauthorized(format!(
                 "the token's audience does not include this resource {:?}",
                 self.resource.audience()
