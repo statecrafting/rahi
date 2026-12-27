@@ -345,6 +345,14 @@ consumer needs yet.
   Rejected alternative: making `service_route` itself exact, which would
   change what every existing consumer has declared.
 
+- **D-15 (2026-12-27, maintenance; records spec 052 D-4's amendment of
+  B-3).** `aud` must contain "the `resource` value of B-2". The owner decided
+  in 052 D-4 that an origin and the same origin followed by `/` are one
+  resource (RFC 3986 section 6.2.3), and 052 D-20 builds it: B-3 now admits a
+  token whose `aud` holds either form of this cell's origin. Nothing wider is
+  admitted, B-2 publishes the same value as before, and D-2 stands: a token
+  without the audience is refused.
+
 ## 8. Status
 
 - **2026-09-07 (build session).** B-1 to B-12, FR-001 to FR-006, and AC-1

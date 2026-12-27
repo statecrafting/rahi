@@ -243,20 +243,12 @@ async fn run_inner(env: &dyn EnvReader, manifest_text: &str, apps: Vec<AppCheck>
     }
 
     let keys = KeySet::of(&config);
+    // `keys_ok` is the key-set presence/mode result the downstream store-open
+    // checks gate on; the reported `keys` verdict additionally refuses a
+    // classic backup.key (spec 056 B-6), which the store-open path does not
+    // depend on.
     let keys_ok = keys.check();
-    checks.push(Check::of(
-        "keys",
-        keys_ok
-            .as_ref()
-            .map(|()| {
-                format!(
-                    "{} files with mode 0600 under {}",
-                    KeySet::REQUIRED.len(),
-                    keys.dir().display()
-                )
-            })
-            .map_err(Clone::clone),
-    ));
+    checks.push(Check::of("keys", keys_verdict(&keys)));
 
     let restore_ok = crate::refuse_env_restore();
     checks.push(Check::of(
@@ -599,6 +591,30 @@ async fn observe_rauthy(config: &Config) -> Result<ObservedRauthy> {
     })
 }
 
+/// The key-set verdict (030, extended by spec 056 B-6). The key set must be
+/// present with the right modes, and then `backup.key` must be a post-quantum
+/// age identity. A classic X25519 `backup.key` fails this check by name, the
+/// same message the `backup` and `restore` verbs give, so a key set that
+/// predates spec 056 is caught at preflight rather than at the first backup
+/// or restore. The success detail is unchanged from 030, so the key check
+/// stays one check with one report line.
+fn keys_verdict(keys: &KeySet) -> Result<String> {
+    keys.check()?;
+    backup_key_verdict(keys)?;
+    Ok(format!(
+        "{} files with mode 0600 under {}",
+        KeySet::REQUIRED.len(),
+        keys.dir().display()
+    ))
+}
+
+/// Spec 056 B-6: `backup.key` must be a post-quantum age identity. Returns
+/// [`KeySet::backup_identity`]'s own by-name refusal for a classic X25519
+/// key, folded into [`keys_verdict`] so preflight gains no extra check.
+fn backup_key_verdict(keys: &KeySet) -> Result<()> {
+    keys.backup_identity().map(|_| ())
+}
+
 /// The registration verdict, from the setting, the settings derived for
 /// rauthy, this cell's resource, and what rauthy said of itself (`None`
 /// when it did not answer).
@@ -650,7 +666,7 @@ pub fn registration_verdict(
         let allowed: Vec<&str> = value(RAUTHY_ALLOWED_RESOURCES_VAR)
             .map(|list| list.lines().collect())
             .unwrap_or_default();
-        if allowed != [resource.as_str()] {
+        if !allowed.iter().copied().eq(resource.forms()) {
             return Verdict::Fail(format!(
                 "dynamic registration is enabled and {RAUTHY_ALLOWED_RESOURCES_VAR} is \
                  {allowed:?}, which is not exactly this cell's resource {:?}",
@@ -1172,18 +1188,29 @@ mod tests {
         let verdict = registration_verdict(Registration::Open, &second, &resource(), None);
         assert!(failure(&verdict).contains("not exactly this cell's resource"));
 
-        let slashed: Vec<(&'static str, String)> = derived(Registration::Open)
-            .into_iter()
-            .map(|(name, value)| {
-                if name == RAUTHY_ALLOWED_RESOURCES_VAR {
-                    (name, format!("{value}/"))
-                } else {
-                    (name, value)
-                }
-            })
-            .collect();
-        let verdict = registration_verdict(Registration::Open, &slashed, &resource(), None);
-        assert!(failure(&verdict).contains("not exactly this cell's resource"));
+        // Spec 052 D-4: the origin and the origin plus `/` are the whole
+        // list. One of them alone, or a form with a path, is not it.
+        for list in [
+            resource().as_str().to_owned(),
+            format!("{}/", resource().as_str()),
+            format!("{0}\n{0}/mcp", resource().as_str()),
+        ] {
+            let other: Vec<(&'static str, String)> = derived(Registration::Open)
+                .into_iter()
+                .map(|(name, value)| {
+                    if name == RAUTHY_ALLOWED_RESOURCES_VAR {
+                        (name, list.clone())
+                    } else {
+                        (name, value)
+                    }
+                })
+                .collect();
+            let verdict = registration_verdict(Registration::Open, &other, &resource(), None);
+            assert!(
+                failure(&verdict).contains("not exactly this cell's resource"),
+                "{list:?}"
+            );
+        }
 
         let tokenless: Vec<(&'static str, String)> = derived(Registration::Token)
             .into_iter()
@@ -1249,6 +1276,41 @@ mod tests {
         assert_eq!(parse_version("1.2.3+build.7"), Some((1, 2, 3)));
         for bad in ["", "0.38", "0.38.2.1", "a.b.c", "0.38.x"] {
             assert_eq!(parse_version(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn preflight_passes_the_backup_key_check_on_a_post_quantum_key() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let keys = KeySet::at(dir.path());
+        keys.write(
+            crate::BACKUP_KEY_FILE,
+            crate::generate_backup_identity().as_bytes(),
+        )
+        .expect("the key writes");
+        backup_key_verdict(&keys).expect("a post-quantum backup.key passes preflight");
+    }
+
+    #[test]
+    fn preflight_fails_the_backup_key_check_on_a_classic_x25519_key() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let keys = KeySet::at(dir.path());
+        // The prefix is what the refusal keys on (spec 056 FR-002), so a
+        // stand-in with the classic prefix is enough and avoids a real
+        // secret in the tree.
+        keys.write(
+            crate::BACKUP_KEY_FILE,
+            b"AGE-SECRET-KEY-1-NOT-A-REAL-KEY-ONLY-THE-PREFIX-MATTERS",
+        )
+        .expect("the key writes");
+        match backup_key_verdict(&keys) {
+            Err(Error::Config(message)) => assert!(
+                message.contains(crate::CLASSIC_KEY_REFUSED),
+                "preflight gives the same by-name refusal the verbs give: {message}"
+            ),
+            other => {
+                panic!("a classic backup.key is a Config refusal at preflight, not: {other:?}")
+            }
         }
     }
 }

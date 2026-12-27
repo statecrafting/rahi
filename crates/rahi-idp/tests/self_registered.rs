@@ -27,8 +27,10 @@
 //! - FR-004: another `resource` is refused `invalid_target` by rauthy; no
 //!   `resource` yields a token refused `401 invalid_token` on the audience.
 //! - FR-005: the published value is the origin with no path; the same value
-//!   as a URL parser serializes it (a trailing `/`) is refused
-//!   `invalid_target`, because rauthy matches the allow-list verbatim.
+//!   as a URL parser serializes it (a trailing `/`) is on the allow-list
+//!   too, its token's `aud` holds that form, and the resource server admits
+//!   it (052 D-4, D-20). The origin with any other path, port or scheme is
+//!   refused `invalid_target`, because rauthy matches the list verbatim.
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
@@ -289,12 +291,40 @@ async fn a_self_registered_client_gets_a_token_for_this_cell_with_no_administrat
     );
     assert_eq!(
         live.authorization_error(&client, &serialized).await,
-        Some("invalid_target".to_owned()),
+        None,
         "the serialized form at authorization"
     );
+    let token = live
+        .token(&client, Some(&serialized), Some(&serialized))
+        .await;
+    let (_, claims) = decoded(&token);
+    assert!(
+        claims["aud"]
+            .as_array()
+            .is_some_and(|aud| aud.contains(&json!(serialized))),
+        "rauthy puts the form the client asked for in `aud`: {}",
+        claims["aud"]
+    );
+    let admitted = send(&app, with_token("/api/read", &token)).await;
+    assert_eq!(admitted.status, StatusCode::OK, "{}", admitted.body);
+    let authority = published.strip_prefix("http://").expect("an http origin");
+    let (host, _) = authority.rsplit_once(':').expect("a port");
+    for other in [
+        format!("{published}/mcp"),
+        format!("{published}//"),
+        format!("http://{host}:1/"),
+        format!("https://{authority}/"),
+        "http://elsewhere.example.com/".to_owned(),
+    ] {
+        assert_eq!(
+            live.authorization_error(&client, &other).await,
+            Some("invalid_target".to_owned()),
+            "{other}"
+        );
+    }
     eprintln!(
-        "052 FR-005: published {published:?} admitted; serialized {serialized:?} refused \
-         invalid_target (rauthy matches verbatim)"
+        "052 FR-005: published {published:?} and serialized {serialized:?} admitted; any \
+         other path, port, scheme or host refused invalid_target"
     );
     cell.shutdown().await;
 }
