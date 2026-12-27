@@ -1,11 +1,11 @@
 # The nightly backup (spec 032 B-5): `rahi backup --to s3://<bucket>/<app>/`
-# runs inside the replica that leads the app's Raft, because the archive is
-# built from that replica's own snapshot, keys, and rauthy. The verb
-# attaches to the running node (it never starts a second one) and exits 2
-# on a follower, so the job walks the pods in ordinal order until one
-# succeeds. The S3 endpoint and credentials come from the rahi-s3 Secret
-# the StatefulSet already carries. Retention is the bucket's lifecycle
-# rule, not the chassis's.
+# runs inside the one replica, `rahi-0`, because the archive is built from
+# that replica's own snapshot, keys, and rauthy. The verb attaches to the
+# running node (it never starts a second one). The job is one `kubectl exec`
+# and ends with the verb's own exit code (D-6). Three replicas need the
+# leader found first: deploy/n3 patches this job for that. The S3 endpoint
+# and credentials come from the rahi-s3 Secret the StatefulSet already
+# carries. Retention is the bucket's lifecycle rule, not the chassis's.
 #
 # Judge a backup by the bucket, not by this job's status: look there for a
 # recent archive. Before spec 032 D-5 this job could succeed with no backup.
@@ -19,12 +19,16 @@ kind: Role
 metadata:
   name: rahi-backup
 rules:
+  # `kubectl exec` reads the pod, then opens the exec, which needs `create`.
+  # `get` is for servers said to check that instead (untested; D-6).
   - apiGroups: [""]
     resources: ["pods"]
-    verbs: ["get", "list"]
+    resourceNames: ["rahi-0"]
+    verbs: ["get"]
   - apiGroups: [""]
     resources: ["pods/exec"]
-    verbs: ["create"]
+    resourceNames: ["rahi-0"]
+    verbs: ["create", "get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -62,31 +66,20 @@ spec:
             runAsUser: 10001
           containers:
             - name: backup
-              image: bitnami/kubectl:1.31
+              # The Kubernetes project's own kubectl, by digest. It has no shell.
+              # Keep the minor version within one of your cluster's.
+              image: registry.k8s.io/kubectl:v1.36.5@sha256:0667e3f3e6ef435d7cd4c16684244703ebd67314c17511c2a9f87ea44f6cdf6b
               env:
                 - name: RAHI_BACKUP_TARGET
                   value: s3://rahi-backups/cell/
-              command: ["/bin/sh", "-ec"]
-              args:
-                - |
-                  pods=$(kubectl get pods -l app.kubernetes.io/name=rahi \
-                    -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort)
-                  [ -n "$pods" ] || { echo "no rahi pods"; exit 1; }
-                  for pod in $pods; do
-                    echo "backup: trying $pod"
-                    # Read the status here: after an `if ... fi` whose
-                    # condition was false, `$?` is 0 and hides the failure.
-                    code=0
-                    kubectl exec "$pod" -c rahi -- rahi backup --to "$RAHI_BACKUP_TARGET" || code=$?
-                    if [ "$code" -eq 0 ]; then
-                      echo "backup: $pod is the leader; done"
-                      exit 0
-                    fi
-                    if [ "$code" -ne 2 ]; then
-                      echo "backup: $pod failed with $code"
-                      exit "$code"
-                    fi
-                    echo "backup: $pod is a follower (exit 2); next"
-                  done
-                  echo "backup: no leader among: $pods"
-                  exit 2
+              command:
+                - kubectl
+                - exec
+                - rahi-0
+                - -c
+                - rahi
+                - --
+                - rahi
+                - backup
+                - --to
+                - $(RAHI_BACKUP_TARGET)

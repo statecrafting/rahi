@@ -95,10 +95,11 @@ edge_closed() {
   fi
 }
 
-# Spec 032 B-5 and D-5: run the backup CronJob's own script against a stand-in
-# kubectl whose pods answer the given exit codes. The job succeeds only when a
-# pod's backup did, asks the next pod only after a follower (exit 2), and
-# otherwise ends with the failure's own code.
+# Spec 032 B-5, D-5 and D-6: run the backup CronJob's own command against a
+# stand-in kubectl whose pods answer the given exit codes. The job succeeds
+# only when a pod's backup did, and otherwise ends with the failure's own code.
+# One replica: a single `kubectl exec`, no shell. Several: a script that asks
+# the next pod only after a follower (exit 2).
 backup_job() {
   docs_of "$out" CronJob rahi-backup > "$tmp/cronjob.yaml"
   awk '
@@ -112,10 +113,12 @@ backup_job() {
       print substr($0, ind + 1)
     }
   ' "$tmp/cronjob.yaml" > "$tmp/backup-job.sh"
-  if ! grep -q "rahi backup --to" "$tmp/backup-job.sh"; then
-    fail "the backup CronJob's script was not found in the render"
-    return
-  fi
+  # The items of `command:`, one per line.
+  awk '
+    /^ *- command:$/ || /^ *command:$/ { on = 1; next }
+    on && /^ *- [^ ]*$/ { sub(/^ *- /, ""); print; next }
+    on { exit }
+  ' "$tmp/cronjob.yaml" | tr -d "\"'" > "$tmp/backup-command"
   mkdir -p "$tmp/bin"
   cat > "$tmp/bin/kubectl" <<'SH'
 #!/bin/sh
@@ -125,6 +128,12 @@ if [ "$1" = get ]; then
   exit 0
 fi
 pod=${2#pod/}
+# Everything after the pod is what runs inside it.
+shift 2
+case "$*" in
+  "-c rahi -- rahi backup --to s3://"?*) ;;
+  *) exit 98 ;;
+esac
 echo "$pod" >> "$ASKED"
 i=0
 for code in $CODES; do
@@ -134,6 +143,40 @@ done
 exit 99
 SH
   chmod +x "$tmp/bin/kubectl"
+  if grep -q "rahi backup --to" "$tmp/backup-job.sh"; then
+    backup_loop
+  elif [ "$(head -n 1 "$tmp/backup-command")" = kubectl ]; then
+    backup_direct
+  else
+    fail "the backup CronJob runs neither a kubectl exec nor a script of them"
+    return
+  fi
+  backup_role
+}
+
+# One replica (D-6): the command's words, run as they are.
+backup_direct() {
+  [ "$replicas" -eq 1 ] \
+    || fail "the backup job asks one pod of $replicas; it has to find the leader"
+  for code in 0 1 2 5; do
+    : > "$tmp/asked"
+    got=0
+    (
+      set --
+      while IFS= read -r word; do
+        # The kubelet expands $(RAHI_BACKUP_TARGET).
+        [ "$word" != '$(RAHI_BACKUP_TARGET)' ] || word=s3://bucket/cell/
+        set -- "$@" "$word"
+      done < "$tmp/backup-command"
+      PATH="$tmp/bin:$PATH" CODES=$code ASKED=$tmp/asked "$@"
+    ) > /dev/null 2>&1 || got=$?
+    [ "$got:$(cat "$tmp/asked")" = "$code:rahi-0" ] \
+      || fail "the backup job exits $got when rahi-0's backup exits $code"
+  done
+}
+
+# Several replicas (D-5): the script, run by a shell.
+backup_loop() {
   # <exit code per pod>:<the job's exit code>:<pods asked>
   for case in "0:0:1" "5:5:1" "2:2:1" "2 0 2:0:2" "2 2 0:0:3" "2 5 0:5:2" "2 2 2:2:3"; do
     codes=${case%%:*}
@@ -146,6 +189,34 @@ SH
     [ "$got:$asked" = "$rest" ] \
       || fail "the backup job exits $got after asking $asked pod(s) when they answer '$codes'; want exit ${rest%:*} after ${rest#*:}"
   done
+}
+
+# The job's rights (D-6): exec into this cell's pods and no other.
+backup_role() {
+  docs_of "$out" Role rahi-backup > "$tmp/role.yaml"
+  names=""
+  i=0
+  while [ "$i" -lt "${replicas:-0}" ]; do
+    names="$names rahi-$i"
+    i=$((i + 1))
+  done
+  # One line per rule: <resources>|<resourceNames>|<verbs>.
+  awk '
+    function flush() { if (seen) print r "|" n "|" v; r = n = v = "" }
+    /^ *$/ { next }
+    /^rules:$/ { on = 1; next }
+    on && /^[^ -]/ { exit }
+    on && /^- / { flush(); seen = 1 }
+    on && /^[- ] [a-zA-Z]+:$/ { key = $NF; next }
+    on && key == "resources:" { r = r " " $2 }
+    on && key == "resourceNames:" { n = n " " $2 }
+    on && key == "verbs:" { v = v " " $2 }
+    END { flush() }
+  ' "$tmp/role.yaml" > "$tmp/rules"
+  grep -qxF " pods|$names| get" "$tmp/rules" \
+    || fail "the backup Role does not grant get on exactly the pods$names"
+  [ "$(grep "pods/exec" "$tmp/rules")" = " pods/exec|$names| create get" ] \
+    || fail "the backup Role does not grant create and get on pods/exec for exactly$names"
 }
 
 check_render() {
@@ -249,7 +320,7 @@ check_render() {
     fail "a RAHI_HIQ_NODES peer carries one of rauthy's ports"
   fi
 
-  # The backup job reports what the backup did (B-5, D-5).
+  # The backup job reports what the backup did (B-5, D-5, D-6).
   backup_job
 
   # Schema validation when the tool is here; the ServiceMonitor CRD has no
