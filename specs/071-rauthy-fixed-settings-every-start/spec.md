@@ -41,9 +41,10 @@ chassis pins the rauthy version a cell runs, so the answer changes nothing the
 operator can act on alone, and a cell meant to make no outbound call by default
 makes one.
 
-Release note (for the version that ships this): from the first start on this
-version, rauthy also gets the fixed settings that were added to the template
-after the cell was created, unless its environment file already names them.
+Release note (for the version that ships this): the rauthy setting introduced
+in 0.13.0 (`PICTURE_STORAGE_TYPE=disabled`, spec 065) was applied only to new
+cells. The chassis's fixed settings now apply at every start, unless the
+cell's rauthy environment file already names them.
 Rauthy's "new version available" event is no longer raised.
 
 ## 2. Territory
