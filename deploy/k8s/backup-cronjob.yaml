@@ -62,7 +62,9 @@ spec:
             runAsUser: 10001
           containers:
             - name: backup
-              image: bitnami/kubectl:1.31
+              # kubectl with a shell, pinned by digest (spec 032 D-6). Keep the
+              # minor version within one of your cluster's.
+              image: alpine/kubectl:1.34.1@sha256:8413f8890d19aa03f63851654f642957e65ba59654b0c9357ddc6ec0b05b63a6
               env:
                 - name: RAHI_BACKUP_TARGET
                   value: s3://rahi-backups/cell/

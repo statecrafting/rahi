@@ -212,6 +212,14 @@ Helm packaging; multi-cluster; the object store's own lifecycle rules.
   the earlier manifest needs the new CronJob applied; its past job results do
   not show that an archive was written, and the bucket does. Rejected:
   checking the script's text, which would not show what a shell does with it.
+- **D-6 (2026-12-27, maintenance; reads B-5).** The CronJob named
+  `bitnami/kubectl:1.31`, a tag Docker Hub no longer serves, so a node that had
+  not cached it could not start the job. It now names `alpine/kubectl:1.34.1`
+  by digest: it carries `kubectl`, `/bin/sh` and `sort`, which the script
+  needs, and runs as the job's unprivileged user. An operator whose cluster is
+  more than one minor version away sets a matching tag. Rejected:
+  `registry.k8s.io/kubectl`, the project's own image, which has no shell;
+  `bitnamilegacy/kubectl`, which is no longer updated.
 
 ## 8. Status
 
