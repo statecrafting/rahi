@@ -234,6 +234,34 @@ hold for age 0.12. It establishes one test file.
   other's archive. Every pairing returned the same bytes, with a key minted by
   either version, and every archive carried the `X25519` stanza. The programs
   are not in the tree; they exercised age directly, not `rahi backup`.
+- **D-6 (2026-12-25, build decision).** `keys.rs` needs no textual change
+  for B-3. First boot's minting already calls `generate_backup_identity()`
+  (`keys.rs` line 103), and FR-003 makes that function return a
+  post-quantum identity, so first boot mints a post-quantum `backup.key`
+  with no edit to `keys.rs`. The `extends` edge on `keys.rs` is kept as a
+  territory claim (the minting site this spec reasons about lives there) but
+  is left unexercised; the coverage and coupling gates accept an unexercised
+  declared edge. Alternative rejected: duplicating the mint call's kind in
+  `keys.rs`, which would restate in two places what `generate_backup_identity`
+  already fixes in one.
+- **D-7 (2026-12-25, build decision).** B-6's archive half tells a
+  classic-only archive apart from a post-quantum one by the age recipient
+  stanza tag, read through `age::Decryptor::has_recipient_stanza_tag`
+  (`age` 0.13): an archive is refused by name when it carries the `X25519`
+  stanza and not the `mlkem768x25519` stanza, before `decrypt`, so the
+  refusal is neither a key mismatch (`NoMatchingKeys`) nor damage, and no
+  `legacy`/`legacy-decrypt` feature is linked to read it. The test builds
+  the `X25519` header from bytes (FR-004), since sealing one would need a
+  legacy feature. B-6's preflight half folds into the existing `keys` check
+  rather than adding a new one: `keys_verdict` runs `KeySet::check` and then
+  `KeySet::backup_identity`, so a classic X25519 `backup.key` fails the one
+  `keys` check with the by-name message the verbs give, and the chassis
+  check set and `preflight::CHECKS` are unchanged ("one preflight check", as
+  the territory says). The `preflight.rs` edge stays `additive`: it adds
+  validation to the key check and no report line. An earlier draft added a
+  separate `backup_key` check; that changed the observable check set and
+  broke the rahi-cli preflight tests that assert `preflight::CHECKS`, which
+  is why the validation is folded into the existing check instead.
 
 ## Verification
 
