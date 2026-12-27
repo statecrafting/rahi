@@ -1,0 +1,97 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2026-12-27",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "020-edge-server",
+      "030-operational-verbs",
+      "032-cluster-topology",
+      "043-patched-dependency-adoption",
+      "044-n3-split-composition",
+      "049-cell-preflight-checks"
+    ],
+    "domain": "edge",
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "020-edge-server",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-edge/src/probes.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/src/cell.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/src/serve.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "032-cluster-topology",
+        "unit": {
+          "kind": "file",
+          "path": "deploy/k8s/statefulset.yaml"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "032-cluster-topology",
+        "unit": {
+          "kind": "file",
+          "path": "deploy/README.md"
+        }
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "073-cell-readiness-checks",
+    "implementation": "pending",
+    "kind": "feature",
+    "risk": "medium",
+    "sectionDigests": {
+      "073-a-cell-registers-its-own-readiness-checks": "864a6595ba2aac74851c12fce662fbe6eb69d872f900875b8e235300f85f152a",
+      "1-purpose": "aa622392100040773d59675f99366fbc2bee1aac5d8651124d96766fa9c75b31",
+      "2-territory": "e7ca8bfcd6d3ea7dd5b148f62487a93472fb5a25f7724feb64adbd6421ff469f",
+      "3-behavior": "f35ddca00cd312f88f65f828de1aac155210e4071b7dfd8553d9aa4a7b9941a4",
+      "4-functional-requirements": "0752a56db3e166a104c121b5c0158955aa96f537b5b0baa4e4835ecb055b0b00",
+      "5-acceptance-criteria": "345ff69525d6d9c0f67ee8279a3aaa5edf5101fc306da5732f85862862f424f2",
+      "6-out-of-scope": "d67484ab92c578ce959d55f106f6ae5b2e9ab0eb746dc5738c2d19da0631c305",
+      "7-open-question-for-ratification": "3480dec20dd7e74a50390fd393e650ca63696527d982cf4ae4e45ed51630fe3d",
+      "8-resolved-decisions": "0f6944e2c68bb86075d9aad54d05fd2e4d5ad320d13d5d68b9d28479a4f3153a",
+      "verification": "045e48726dd880237e5b04fcd983aabecc106d3a42af071927478ead169c5951"
+    },
+    "sectionHeadings": [
+      "073: A cell registers its own readiness checks",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "4. Functional requirements",
+      "5. Acceptance criteria",
+      "6. Out of scope",
+      "7. Open question for ratification",
+      "8. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/073-cell-readiness-checks/spec.md",
+    "status": "draft",
+    "summary": "`/readyz` answers for the store, the ledger and the identity provider, and an application cannot add to it. This spec adds a default-empty `Cell::readiness_checks`. A check is `reported`, which names a degraded application in the answer and leaves it 200, or `required`, which makes the cell not ready. Application checks run after the chassis's own, each under a deadline, and cannot hide a chassis failure.\n",
+    "title": "A cell registers its own readiness checks"
+  },
+  "shardHash": "0bcebaf138aa8e80047b8172e6d91fda82168b6f83423a7308f92b2d27461cf8",
+  "specVersion": "1.11.0"
+}
