@@ -87,6 +87,10 @@ pub const RATE_LIMIT_WINDOW_SECONDS: u64 = 60;
 pub const DEFAULT_RATE_LIMIT: u32 = 300;
 /// The decision kind a service-token refusal is recorded under (B-4).
 pub const DECISION_SERVICE_DENIED: &str = "resource.service";
+/// How rauthy names a client that registered itself: every such id starts
+/// with this, and rauthy refuses the character `$` in the id of a client an
+/// administrator creates (spec 074 B-2).
+pub const SELF_REGISTERED_PREFIX: &str = "dyn$";
 /// The RFC 6750 error code an unusable credential answers with.
 pub const ERROR_INVALID_TOKEN: &str = "invalid_token";
 /// The RFC 6750 error code a malformed credential answers with.
@@ -338,9 +342,10 @@ impl ResourceServer {
 
     /// Validate one bearer credential (B-3, B-4, B-5).
     ///
-    /// Six checks and no shortcut through any of them: RS256 under a key
+    /// Seven checks and no shortcut through any of them: RS256 under a key
     /// rauthy published, the issuer, the lifetime with
-    /// [`LEEWAY_SECONDS`] of leeway, the audience, a subject, and the
+    /// [`LEEWAY_SECONDS`] of leeway, the audience, a subject, that a service
+    /// is a client an administrator created (spec 074 B-2), and the
     /// deny-list.
     ///
     /// # Errors
@@ -412,6 +417,17 @@ impl ResourceServer {
                 )
             })?
             .to_owned();
+        let service = client_id == sub.as_str();
+        // Spec 074 B-2: a service client is one an administrator created. A
+        // person's token through a self-registered client names the person in
+        // `sub`, so it is not this case.
+        if service && client_id.starts_with(SELF_REGISTERED_PREFIX) {
+            return Err(Error::Unauthorized(
+                "a client that registered itself cannot act as a service; \
+                 an administrator creates a service client"
+                    .to_owned(),
+            ));
+        }
         if let Some(jti) = claims.jti.as_deref()
             && self.is_denied(jti).await?
         {
@@ -430,7 +446,7 @@ impl ResourceServer {
         }
 
         Ok(Bearer {
-            service: client_id == sub.as_str(),
+            service,
             client_id,
             // D-13: the instant rauthy issued these claims is the token's
             // own `iat`, not the instant this cell happened to read them.

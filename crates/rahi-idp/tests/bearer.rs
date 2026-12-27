@@ -752,6 +752,60 @@ async fn a_service_token_reaches_only_a_declared_service_route() {
     cell.shutdown().await;
 }
 
+/// Spec 074 B-2: a service is a client an administrator created. The same
+/// token naming a client that registered itself is refused `401
+/// invalid_token` on every route, with no decision in the answer; a person's
+/// token through such a client is admitted as before.
+#[tokio::test]
+async fn a_self_registered_client_is_not_a_service() {
+    const SELF_REGISTERED: &str = "dyn$SelfRegistered01";
+    let cell = oidc::boot().await;
+    let server = resource_server(&cell).await;
+    let app = app(&cell, &server);
+
+    let service = issued(&cell, "service.json", |payload| {
+        payload["sub"] = json!(SELF_REGISTERED);
+        payload["azp"] = json!(SELF_REGISTERED);
+    });
+    for path in ["/api/ingest", REPORT_PATH, "/api/me"] {
+        let refused = send(&app, with_token(path, &service)).await;
+        assert_eq!(
+            refused.status,
+            StatusCode::UNAUTHORIZED,
+            "{path}: {}",
+            refused.body
+        );
+        let challenge = refused.headers[header::WWW_AUTHENTICATE]
+            .to_str()
+            .expect("the challenge is ascii");
+        assert!(
+            challenge.contains("error=\"invalid_token\""),
+            "{path}: {challenge}"
+        );
+        assert!(
+            refused.json()["decision"].is_null(),
+            "{path}: a credential that is not valid is not a decision: {}",
+            refused.body
+        );
+    }
+
+    let person = issued(&cell, "person.json", |payload| {
+        payload["azp"] = json!(SELF_REGISTERED);
+    });
+    let admitted = send(&app, with_token("/api/me", &person)).await;
+    assert_eq!(admitted.status, StatusCode::OK, "{}", admitted.body);
+    assert_eq!(admitted.json()["sub"], json!(SUB));
+
+    // The prefix decides, not a likeness of it.
+    let named = issued(&cell, "service.json", |payload| {
+        payload["sub"] = json!("dynamo");
+        payload["azp"] = json!("dynamo");
+    });
+    let admitted = send(&app, with_token("/api/ingest", &named)).await;
+    assert_eq!(admitted.status, StatusCode::OK, "{}", admitted.body);
+    cell.shutdown().await;
+}
+
 /// D-14: an exact declaration admits a client credentials token on its own
 /// path; a route below it is the surrounding prefix's, whose refusal is
 /// ledgered, and a person's token reaches both.
@@ -1048,6 +1102,11 @@ fn no_credential_is_minted_anywhere_in_this_workspace() {
         (
             "crates/rahi-ops/tests/operator_key.rs",
             "the stub rauthy that mints and checks that same operator key (spec 058 AC-1)",
+        ),
+        (
+            "crates/rahi-idp/tests/self_registered.rs",
+            "the live proof, which creates a service client with rauthy's bootstrap admin key \
+             (spec 074 AC-2)",
         ),
     ]);
 

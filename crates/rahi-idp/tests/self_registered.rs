@@ -31,6 +31,12 @@
 //!   too, its token's `aud` holds that form, and the resource server admits
 //!   it (052 D-4, D-20). The origin with any other path, port or scheme is
 //!   refused `invalid_target`, because rauthy matches the list verbatim.
+//!
+//! Spec 074 AC-2 has its own test here, on a rauthy of its own: with
+//! registration on, a self-registered client's service token is refused, an
+//! administrator's service client is admitted where a route is declared
+//! service-callable, and a person signing in through a self-registered client
+//! is admitted. That test alone creates a client with the admin API key.
 
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::unwrap_used)]
 
@@ -47,7 +53,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use axum::routing::get;
 use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use oidc::{query_param, send};
 use rahi_idp::registration::{DynamicClients, RAUTHY_TOKEN_VAR};
 use rahi_idp::{
@@ -80,6 +86,15 @@ const REG_TOKEN: &str = "rahi-052-registration-token";
 const USER: &str = "admin@localhost";
 /// That person's password.
 const PASSWORD: &str = "Rahi052LiveAdminPassword123!";
+/// The admin API key rauthy is started with, for spec 074's service client.
+const API_KEY_NAME: &str = "rahi-074";
+/// That key's secret.
+const API_KEY_SECRET: &str = "Rahi074ApiKeySecret0123456789abcdefghijklmnopqrstuvwxyz0123456789";
+/// What the key may do, as JSON: create a client, configure it, read its
+/// secret.
+const API_KEY_ACCESS: &str = r#"[{"group":"Clients","access_rights":["read","create","update"]},{"group":"Secrets","access_rights":["read"]}]"#;
+/// The client an administrator creates (spec 074).
+const SERVICE_CLIENT: &str = "rahi-074-service";
 /// How long rauthy may take to answer its health route. A debug build
 /// hashes the bootstrap password slowly; the shipped binary is much faster.
 const BOOT_BUDGET: Duration = Duration::from_secs(240);
@@ -329,6 +344,125 @@ async fn a_self_registered_client_gets_a_token_for_this_cell_with_no_administrat
     cell.shutdown().await;
 }
 
+/// Spec 074 AC-2, against the pinned rauthy with registration on and the
+/// packaging's `CLIENT_CREDENTIALS_MAP_SUB=true`.
+#[tokio::test]
+async fn a_service_client_is_one_an_administrator_created() {
+    let Some(binary) = std::env::var_os(ENV_RAUTHY).map(PathBuf::from) else {
+        skip(&format!(
+            "set {ENV_RAUTHY} to a rauthy binary at the pinned release to run spec 074 AC-2"
+        ));
+        return;
+    };
+    let rauthy = LiveRauthy::start(&binary);
+    let origin = rauthy.origin.clone();
+    let env = BTreeMap::from([
+        ("RAHI_PUBLIC_URL", origin.as_str()),
+        ("RAHI_RAUTHY_ADDR", rauthy.addr.as_str()),
+    ]);
+    let config = Config::from_env(&env).expect("the origin is a well formed public url");
+    let idp = IdpConfig::derive(&config, "self-registered").expect("the identity derives");
+    let discovery = Discovery::fetch_within(&idp, Duration::from_secs(10))
+        .await
+        .expect("the pinned rauthy publishes a document this cell accepts");
+    let cell = oidc::boot().await;
+    let server = ResourceServer::new(
+        &config,
+        Resource::derive(&idp).expect("the resource derives"),
+        rahi_idp::Jwks::load(&discovery)
+            .await
+            .expect("rauthy's key set loads"),
+        cell.sessions.store().clone(),
+        cell.kernel.clone(),
+    )
+    .with_lifetime(Duration::from_secs(LIFETIME_SECS));
+    let app = with_bearer(
+        RequireBearer::new(
+            server,
+            BearerRoutes::new()
+                .route(API_PREFIX)
+                .service_route("/api/ingest"),
+        ),
+        Router::new()
+            .route("/api/read", get(|| async { "read" }))
+            .route("/api/ingest", get(|| async { "ingested" })),
+    );
+    let live = Flow::new(&origin);
+
+    // A client that registered itself for the client credentials grant gets a
+    // token rauthy signed for this resource, with a subject.
+    let registered = live
+        .registered(&json!({
+            "client_name": "rahi-074",
+            "redirect_uris": [REDIRECT],
+            "grant_types": ["client_credentials"],
+            "token_endpoint_auth_method": "client_secret_post",
+        }))
+        .await;
+    let id = registered["client_id"].as_str().expect("a client id");
+    let secret = registered["client_secret"].as_str().expect("a secret");
+    assert!(id.starts_with(rahi_idp::bearer::SELF_REGISTERED_PREFIX));
+    let token = live.service_token(id, secret, &origin).await;
+    let (head, claims) = decoded(&token);
+    assert_eq!(head["alg"], json!("RS256"));
+    assert_eq!(claims["sub"], json!(id), "the setting maps the subject");
+    assert_eq!(claims["azp"], json!(id));
+    assert_eq!(claims["aud"], json!([id, origin]));
+    for path in ["/api/ingest", "/api/read"] {
+        let refused = send(&app, with_token(path, &token)).await;
+        assert_eq!(
+            refused.status,
+            StatusCode::UNAUTHORIZED,
+            "{path}: {}",
+            refused.body
+        );
+        assert!(
+            refused.headers[header::WWW_AUTHENTICATE]
+                .to_str()
+                .expect("the challenge is ascii")
+                .contains("error=\"invalid_token\""),
+            "{path}: {:?}",
+            refused.headers
+        );
+        assert!(
+            refused.body.contains("registered itself"),
+            "{path}: refused for this reason and no other: {}",
+            refused.body
+        );
+    }
+
+    // The same grant for a client an administrator created.
+    let secret = live.create_service_client(&origin).await;
+    let token = live.service_token(SERVICE_CLIENT, &secret, &origin).await;
+    let (_, claims) = decoded(&token);
+    assert_eq!(claims["sub"], json!(SERVICE_CLIENT));
+    assert_eq!(claims["azp"], json!(SERVICE_CLIENT));
+    let admitted = send(&app, with_token("/api/ingest", &token)).await;
+    assert_eq!(admitted.status, StatusCode::OK, "{}", admitted.body);
+    let refused = send(&app, with_token("/api/read", &token)).await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    assert!(
+        refused.json()["decision"].is_string(),
+        "025 B-4: the refusal is ledgered: {}",
+        refused.body
+    );
+
+    // A person through a self-registered client is a person.
+    let client = live.register(&standard_metadata()).await;
+    let token = live.token(&client, Some(&origin), Some(&origin)).await;
+    let (_, claims) = decoded(&token);
+    assert_ne!(claims["sub"], claims["azp"], "the subject is the person");
+    for path in ["/api/read", "/api/ingest"] {
+        let admitted = send(&app, with_token(path, &token)).await;
+        assert_eq!(admitted.status, StatusCode::OK, "{path}: {}", admitted.body);
+    }
+    eprintln!(
+        "074 AC-2: self-registered service 401 on both routes; administered service 200 where \
+         declared and 403 elsewhere; a person through a self-registered client 200"
+    );
+    cell.shutdown().await;
+}
+
 /// RFC 7591 metadata and nothing else: a redirect URI, the grants, and a
 /// public client's authentication method.
 fn standard_metadata() -> Value {
@@ -452,6 +586,15 @@ impl LiveRauthy {
                 ("ENC_KEY_ACTIVE", "live".to_owned()),
                 ("BOOTSTRAP_ADMIN_EMAIL", USER.to_owned()),
                 ("BOOTSTRAP_ADMIN_PASSWORD_PLAIN", PASSWORD.to_owned()),
+                // The packaging's fixed line (spec 074 B-1).
+                ("CLIENT_CREDENTIALS_MAP_SUB", "true".to_owned()),
+                (
+                    "BOOTSTRAP_API_KEY",
+                    STANDARD.encode(format!(
+                        r#"{{"name":"{API_KEY_NAME}","exp":null,"access":{API_KEY_ACCESS}}}"#
+                    )),
+                ),
+                ("BOOTSTRAP_API_KEY_SECRET", API_KEY_SECRET.to_owned()),
             ])
             .envs(derived)
             .stdin(Stdio::null())
@@ -583,6 +726,15 @@ impl Flow {
 
     /// Register a client with `metadata` through RFC 7591 (B-1, B-5).
     async fn register(&self, metadata: &Value) -> String {
+        let body = self.registered(metadata).await;
+        let id = body["client_id"].as_str().expect("a client id").to_owned();
+        assert!(id.starts_with("dyn$"), "a dynamic client: {id}");
+        id
+    }
+
+    /// The whole answer to a registration, which holds a confidential
+    /// client's secret.
+    async fn registered(&self, metadata: &Value) -> Value {
         let answer = self
             .http
             .post(format!("{}/auth/v1/clients_dyn", self.origin))
@@ -598,10 +750,86 @@ impl Flow {
             reqwest::StatusCode::CREATED,
             "registration answered {status}: {body}"
         );
-        let body: Value = serde_json::from_str(&body).expect("the registration is JSON");
-        let id = body["client_id"].as_str().expect("a client id").to_owned();
-        assert!(id.starts_with("dyn$"), "a dynamic client: {id}");
-        id
+        serde_json::from_str(&body).expect("the registration is JSON")
+    }
+
+    /// Create [`SERVICE_CLIENT`] as an administrator does, for the client
+    /// credentials grant and `resource` only. Returns its secret.
+    async fn create_service_client(&self, resource: &str) -> String {
+        let clients = format!("{}/auth/v1/clients", self.origin);
+        let one = format!("{clients}/{SERVICE_CLIENT}");
+        self.administer(self.http.post(&clients).json(&json!({
+            "id": SERVICE_CLIENT,
+            "name": SERVICE_CLIENT,
+            "confidential": true,
+            "redirect_uris": [REDIRECT],
+        })))
+        .await;
+        self.administer(self.http.put(&one).json(&json!({
+            "name": SERVICE_CLIENT,
+            "confidential": true,
+            "redirect_uris": [REDIRECT],
+            "enabled": true,
+            "flows_enabled": ["client_credentials"],
+            "access_token_alg": "RS256",
+            "id_token_alg": "RS256",
+            "auth_code_lifetime": 60,
+            "access_token_lifetime": LIFETIME_SECS,
+            "scopes": ["openid"],
+            "default_scopes": ["openid"],
+            "challenges": ["S256"],
+            "force_mfa": false,
+            "allowed_resources": [resource],
+        })))
+        .await;
+        self.administer(self.http.post(format!("{one}/secret")))
+            .await["secret"]
+            .as_str()
+            .expect("a confidential client has a secret")
+            .to_owned()
+    }
+
+    /// Send one admin request with the bootstrap API key.
+    async fn administer(&self, request: reqwest::RequestBuilder) -> Value {
+        let answer = request
+            .header(
+                header::AUTHORIZATION,
+                format!("API-Key {API_KEY_NAME}${API_KEY_SECRET}"),
+            )
+            .send()
+            .await
+            .expect("rauthy answers the admin request");
+        let status = answer.status();
+        let body = answer.text().await.unwrap_or_default();
+        assert!(
+            status.is_success(),
+            "the admin request answered {status}: {body}"
+        );
+        serde_json::from_str(&body).expect("the admin answer is JSON")
+    }
+
+    /// The access token of a client credentials grant for `resource`.
+    async fn service_token(&self, client_id: &str, secret: &str, resource: &str) -> String {
+        let answer = self
+            .http
+            .post(format!("{}/auth/v1/oidc/token", self.origin))
+            .form(&[
+                ("grant_type", "client_credentials"),
+                ("client_id", client_id),
+                ("client_secret", secret),
+                ("resource", resource),
+            ])
+            .send()
+            .await
+            .expect("rauthy answers the token request");
+        let status = answer.status();
+        let body = answer.text().await.unwrap_or_default();
+        assert!(status.is_success(), "the grant answered {status}: {body}");
+        let body: Value = serde_json::from_str(&body).expect("the token response is JSON");
+        body["access_token"]
+            .as_str()
+            .expect("an access token")
+            .to_owned()
     }
 
     /// What rauthy answers the authorization request a browser would carry

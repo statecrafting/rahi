@@ -1028,6 +1028,24 @@ version = "1.0.0"
         );
     }
 
+    /// Spec 074 B-1: a service client's token carries a subject, and a cell's
+    /// own line still wins (071 B-2).
+    #[test]
+    fn a_service_clients_token_names_the_client_as_its_subject() {
+        const NAME: &str = "CLIENT_CREDENTIALS_MAP_SUB";
+        assert!(
+            fixed_lines().contains(&(NAME.to_owned(), "true".to_owned())),
+            "{TEMPLATE}"
+        );
+        let kept = with_fixed_lines(parse("CLIENT_CREDENTIALS_MAP_SUB=false\n"));
+        let values: Vec<&str> = kept
+            .iter()
+            .filter(|(key, _)| key == NAME)
+            .map(|(_, value)| value.as_str())
+            .collect();
+        assert_eq!(values, ["false"]);
+    }
+
     /// Spec 071 B-1, B-2: a file rendered before the template gained a line
     /// gets it, and a line the file holds keeps its value and stays single.
     #[test]
