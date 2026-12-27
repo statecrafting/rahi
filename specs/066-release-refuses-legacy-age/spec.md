@@ -1,7 +1,7 @@
 ---
 id: "066-release-refuses-legacy-age"
 title: "The release path refuses to cut a tag while age's legacy features are on"
-status: draft
+status: approved
 kind: tooling
 domain: ops
 created: "2026-12-23"
