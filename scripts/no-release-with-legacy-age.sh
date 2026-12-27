@@ -79,7 +79,11 @@ check_cargo() {
   fi
   root=$(dirname "$cargo_toml")
   n=1
-  patterns=$(sed -n 's/^members[[:space:]]*=[[:space:]]*\[\(.*\)\].*/\1/p' "$cargo_toml" | tr -d '" ' | tr ',' '\n')
+  patterns=$(awk '
+    { sub(/#.*/, "") }
+    !open && /^[[:space:]]*members[[:space:]]*=/ { open = 1 }
+    open { acc = acc $0; if (/\]/) { print acc; exit } }
+  ' "$cargo_toml" | sed 's/^[^[]*\[//; s/\].*//' | tr -d '"\047 \t' | tr ',' '\n')
   if [ -z "$patterns" ] && grep -q '^\[workspace\]' "$cargo_toml"; then
     echo "no-release-with-legacy-age: cannot read the workspace members in $cargo_toml" >&2
     return 2
@@ -170,6 +174,9 @@ self_test() {
   member refused "a dependencies.age table" '[dependencies.age]\nworkspace = true\nfeatures = [\n  "legacy",\n]\n'
   member refused "a dotted age.features key" '[dependencies]\nage.workspace = true\nage.features = ["legacy"]\n'
   member refused "default features turned back on" '[dependencies]\nage = { workspace = true, default-features = true }\n'
+  printf '[workspace]\nmembers = [\n  "apps/*", # none here\n  "crates/*",\n]\n[workspace.dependencies]\nage = { version = "0.13", default-features = false }\n' > "$tmp/ws/Cargo.toml"
+  member allowed "a plain age dependency (multi-line members list)" '[dependencies]\nage = { workspace = true }\n'
+  member refused "an inline legacy feature (multi-line members list)" '[dependencies]\nage = { workspace = true, features = ["legacy"] }\n'
   member refused "a crate feature naming age/legacy" '[features]\nold = [\n  "age/legacy-decrypt",\n]\n'
 
   if [ "$rc" -eq 0 ]; then echo "no-release-with-legacy-age: self-test passed"; else echo "no-release-with-legacy-age: self-test FAILED" >&2; fi
