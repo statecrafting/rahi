@@ -6,6 +6,9 @@
 # succeeds. The S3 endpoint and credentials come from the rahi-s3 Secret
 # the StatefulSet already carries. Retention is the bucket's lifecycle
 # rule, not the chassis's.
+#
+# Judge a backup by the bucket, not by this job's status: look there for a
+# recent archive. Before spec 032 D-5 this job could succeed with no backup.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -71,11 +74,14 @@ spec:
                   [ -n "$pods" ] || { echo "no rahi pods"; exit 1; }
                   for pod in $pods; do
                     echo "backup: trying $pod"
-                    if kubectl exec "$pod" -c rahi -- rahi backup --to "$RAHI_BACKUP_TARGET"; then
+                    # Read the status here: after an `if ... fi` whose
+                    # condition was false, `$?` is 0 and hides the failure.
+                    code=0
+                    kubectl exec "$pod" -c rahi -- rahi backup --to "$RAHI_BACKUP_TARGET" || code=$?
+                    if [ "$code" -eq 0 ]; then
                       echo "backup: $pod is the leader; done"
                       exit 0
                     fi
-                    code=$?
                     if [ "$code" -ne 2 ]; then
                       echo "backup: $pod failed with $code"
                       exit "$code"

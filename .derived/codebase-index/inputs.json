@@ -142,7 +142,7 @@
       "contentHash": "029c31c21a9f478db1fbbd9d7ff82c54922f3f7885b3fbac2193b3e61a269930"
     },
     "deploy/k8s/backup-cronjob.yaml": {
-      "contentHash": "3476fa2afae38edde1d0daf0d58823e1b47243866a723846ee32a7f9936bf524"
+      "contentHash": "ef398ef666f5890e6c2e9111d450a2d42079973cf2773b0c540eb013b93a8641"
     },
     "deploy/k8s/configmap.yaml": {
       "contentHash": "b131a146b747341544ad809bd7c09841f7591e4ad811b20fae146085d0e7b571"
@@ -277,7 +277,7 @@
       "contentHash": "f29ecfab602778e37107e96e8e5dd9e5891529179d7f48669c41adea2954b89f"
     },
     "scripts/k8s-validate.sh": {
-      "contentHash": "8bca0b29dd0a9e1b629dd4f5f25ffc3170fcc57862dfc94098909c3fba8291d5"
+      "contentHash": "ea699b41afdf0fb9b6b6eb75e1a10b225d1aaa696f23b0b73a9804317d507043"
     },
     "scripts/no-release-with-legacy-age.sh": {
       "contentHash": "ab2e8c46067073c850827c25588e7237556c976345b627a193809950eb2d790e"

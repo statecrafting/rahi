@@ -201,14 +201,14 @@
     "kind": "tooling",
     "risk": "high",
     "sectionDigests": {
-      "032-cluster-topology": "f6fbf15a367315845adec798fb56f2260889801407acea395e754a29986b6c8f",
+      "032-cluster-topology": "591b4906bbf74ca4da792f43ad9d15be4225e671ce936bf7c9d39864110ee592",
       "1-purpose": "b00309d4a6f6309b65d751952d8ac4f4f7ed97b360e45f12dc8aa173f2877eb8",
       "2-territory": "4935266b814505b2781e4f17d59e43e62ca98f9c4ee708dfb348697464c41a59",
       "3-behavior": "0cf654e35365a103eebc3d4bba0291f595ed83c2a4b301516caf83e5b0b11346",
       "4-functional-requirements": "3555dc7ac3f691a0a7d8fa301f91ef8e768d8fc153a960b724eaaa0b00495f87",
       "5-acceptance-criteria": "51b9b3dc67be9dc783c4de2ab878e9df70288294dd77329788ef22b3463f743c",
       "6-out-of-scope": "759a8149d97dbf9805c7c1ea82704498bd3a6f17e29942f5e82237a3ca9af049",
-      "7-resolved-decisions": "641ad591724bf8d5f748b08804b01d1ec38c6c38c4886c24cd473f41839f1996",
+      "7-resolved-decisions": "0ac883965c32379d4e4b8654bf2265e82f1b2cfaa56f4d457e17a4e7959adfe1",
       "8-status": "a830e61a741c41950cbef79a099d93f4768cb2721437c088dc4e555e88d13345",
       "verification": "3150cf7f415d665a00b8913d0e8e34298820a9f0544f5ae36b0f6319844a6d6e"
     },
@@ -229,6 +229,6 @@
     "summary": "What multiplies and what does not. At N=1 nothing changes. At N=3 every replica is identical: a StatefulSet pod running the supervisor, with its own volume, two Raft clusters per replica (rauthy's and the app's), peers discovered by stable pod DNS, one key set injected as a Secret and custodied once, the public origin on an Ingress that terminates TLS and keeps /metrics off it, a CronJob that runs backup --to s3:// against the leader, and a ServiceMonitor example. Rate limiting is per node and says so. A shared volume between Raft members is refused by the manifests themselves. Carries enrahitu://030.\n",
     "title": "Cluster topology: N=1 primary, N=3 StatefulSet on Kubernetes, one key set, S3 backups"
   },
-  "shardHash": "72fb28d3a0984e2907649318d0f16f619ec0c9a9064943e9f793160a08fdb76e",
+  "shardHash": "f2fce152484c7b555f8cb8a5cb6c8a5fce9b769740b49673b615e83bf0349b3e",
   "specVersion": "1.11.0"
 }

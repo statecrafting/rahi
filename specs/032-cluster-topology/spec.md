@@ -201,6 +201,17 @@ Helm packaging; multi-cluster; the object store's own lifecycle rules.
   beside the base (kustomize only follows relative roots inside the
   tree) and expecting its own refusal. The script joins `make ci` and the
   govern workflow as a guarded step, both `extends` edges on spec 001.
+- **D-5 (2026-12-27, maintenance; reads B-5, B-7).** The CronJob's script
+  read `$?` after an `if ... fi` whose condition had been false, where a
+  shell sets it to 0. A failed backup therefore ended the job with success,
+  and a follower's exit 2 ended it before the next pod was asked, against
+  B-5. The script now takes the status from `kubectl exec` itself.
+  `scripts/k8s-validate.sh` runs the rendered script against a stand-in
+  `kubectl` and checks the job's exit code and the number of pods asked for
+  a leader, a failure and followers in each position. A cluster that applied
+  the earlier manifest needs the new CronJob applied; its past job results do
+  not show that an archive was written, and the bucket does. Rejected:
+  checking the script's text, which would not show what a shell does with it.
 
 ## 8. Status
 
