@@ -218,7 +218,9 @@ decision until Statecraft harness delivery is confirmed. The project layer the s
 read lives in this file (the pin, the binary, `make gate` and `make ci` as
 the gate, the default branch) and in the path-scoped rules (the chassis
 invariants, the build commands); do not edit a skill to add a project fact,
-add it here.
+add it here. One line of `/setup` is out of date and stays frozen: the hooks
+are not in `.claude/settings.json` but Statecraft's own (spec 001 B-4), and
+their push and pull-request gates refuse when `jq` is absent.
 
 ## Continuous integration
 
@@ -261,7 +263,8 @@ owner's approval of that run's `statecraft-review-exception` Environment.
   three are in every spec's frontmatter and validated on compile.
 - `data/` is the orchestrator's state root for this project; never commit
   it. `.derived/` shards are committed; `build-meta.json` is not.
-- No em dash anywhere in authored text (a hook enforces file writes).
+- No em dash anywhere in authored text (`scripts/check-authored-content.sh`
+  refuses it in CI).
 - Conventional commits, spec id as scope; no AI attribution; no session
   links in anything that lands in git or on GitHub.
 - Derived artifacts are read only through `spec-spine` subcommands.

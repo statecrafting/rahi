@@ -25,6 +25,7 @@ and code lands one spec per session. Before spec 010 lands there is no
 ## Commands
 
 ```sh
+make tools      # install the pinned spec-spine into .bin/, once per checkout or worktree
 make gate       # read-only: spec-spine check --fail-on-warn, lint --fail-on-warn, index coverage --fail-on-untraced, couple, spec-dag
 make refresh    # the writing half: spec-spine compile + index, for a session that can commit the shards
 make ci         # make gate + the cargo gates (when Cargo.toml exists)
@@ -95,9 +96,13 @@ the chassis never depends on an app.
   spec-spine index` and commit them with the change. `build-meta.json` is
   gitignored.
 - Derived artifacts are read only through `spec-spine` subcommands.
-- Hooks in `.claude/settings.json` recompile after spec edits, check
-  staleness after hashed-input edits, block `gh pr create` on a red
-  coupling gate, and block `git push` to `main`.
+- The Claude Code hooks are Statecraft's own, installed once per machine by
+  `statecraft-cli home apply`; this repository carries none (spec 001 B-4).
+  They recompile after spec edits, check staleness after hashed-input edits,
+  block `gh pr create` on a red coupling gate or when no engine matches the
+  pin (run `make tools`), and block `git push` to `main`. A machine or cloud
+  session without `home apply` has only the commit boundary below, where the
+  clone enabled it, and CI.
 - `.githooks/pre-commit` is the commit boundary: it refuses a stale shard
   tree, regenerated shards left out of the commit, and a change that drifts
   from its owning spec, judging the index and working tree rather than a
