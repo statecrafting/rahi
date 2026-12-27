@@ -280,7 +280,7 @@
       "contentHash": "8bca0b29dd0a9e1b629dd4f5f25ffc3170fcc57862dfc94098909c3fba8291d5"
     },
     "scripts/no-release-with-legacy-age.sh": {
-      "contentHash": "f017a122dd8770d0858184fab78677fdc683e62d93ea8a0cd5cd817f18b6263e"
+      "contentHash": "ab2e8c46067073c850827c25588e7237556c976345b627a193809950eb2d790e"
     },
     "scripts/rauthy-pin-is-consistent.sh": {
       "contentHash": "7e67116fcc2d9fde68128b02043925622a3cdfc995e0c4861b2ee5378d222950"

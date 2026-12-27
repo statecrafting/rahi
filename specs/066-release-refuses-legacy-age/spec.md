@@ -127,6 +127,17 @@ hiqlite's own age usage is upstream and not in scope.
   for `release.yml`, so refusing in `release.yml` alone would have stopped the
   crates and still published the images; the `build` job there now refuses
   too. Main-branch image builds are not releases and stay unaffected.
+- **D-5 (2026-12-26, follow-up after ratification; the check also covers
+  members and default features).** The ratified check read one `age` entry in
+  the root `Cargo.toml` for the two feature names. Two ways past it are
+  closed. A workspace member can add a feature to the dependency it inherits,
+  so every member manifest is read too, in each form Cargo accepts (an inline
+  entry, a `dependencies.age` table, a dotted key, or a crate feature naming
+  `age/legacy`). And both legacy features are in age's default set, so a root
+  entry without `default-features = false`, or a member that turns defaults
+  back on, is refused. B-1 to B-3 hold unchanged; the check refuses more, never
+  less. Rejected: resolved features from `cargo tree`, for D-1's reason and
+  because the image job would then need a cargo step.
 
 ## Verification
 
