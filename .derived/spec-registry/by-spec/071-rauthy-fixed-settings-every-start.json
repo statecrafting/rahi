@@ -1,0 +1,74 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2026-12-27",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "031-single-container-packaging"
+    ],
+    "domain": "identity",
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "031-single-container-packaging",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/rauthy_env.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "031-single-container-packaging",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/supervise.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "039-release-and-out-of-tree-packaging",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/rauthy.env.template"
+        }
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "071-rauthy-fixed-settings-every-start",
+    "implementation": "complete",
+    "kind": "feature",
+    "risk": "medium",
+    "sectionDigests": {
+      "071-rauthy-s-fixed-settings-apply-at-every-start": "e7d58317e8b6b1f1faf5e63f5d7107b7fbd0d1fe22d7c494919cf49b6866b06c",
+      "1-purpose": "2e14a00f4724c180ee7342b83339c5e5bea451c9ee367897e506ad5312bdaab9",
+      "2-territory": "6e45c95bc33a2f0b75be08a4b6ae62b8d2b223ceb71e2b4fbdb53d7fba22c61e",
+      "3-behavior": "094450a0fde8246821c8c50f0afbefed093740c1d9d128a62498f38e6ff163b6",
+      "4-functional-requirements": "b2cb4c100b03a03ac3ff92caf33279c978c6827a4c67d28f0dcad657c75ba2f0",
+      "5-acceptance-criteria": "75e99015acc1308218aa2e22a2bfd6f8d815b5b6d91ca180d804bee7a8493439",
+      "6-out-of-scope": "82f3aef7f6435abf59d668107bec0f6fc906459c00d8fbd93a69092ea13f731c",
+      "7-resolved-decisions": "4e796039b8ed6cccf79d8f40a2c0f853ebd25961801588676e6eb0786e355415",
+      "verification": "58c43141beb37bf75f3138e0128cc0a84eae9ad3287975ad0af1b282d3cb017c"
+    },
+    "sectionHeadings": [
+      "071: Rauthy's fixed settings apply at every start",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "4. Functional requirements",
+      "5. Acceptance criteria",
+      "6. Out of scope",
+      "7. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/071-rauthy-fixed-settings-every-start/spec.md",
+    "status": "draft",
+    "summary": "`rahi first-boot` renders rauthy's environment file once per volume, so a fixed setting the template gains later is in new cells only. This spec makes `rahi supervise` add, at every start, each fixed template line the file does not name, and keeps every line the file does name. It also adds one such line, `DISABLE_APP_VERSION_CHECK=true`: the chassis pins rauthy's version, so rauthy has no reason to ask GitHub for its latest release.\n",
+    "title": "Rauthy's fixed settings apply at every start, and rauthy does not look for its own releases"
+  },
+  "shardHash": "71a1be01cd4198ee96b2c62a9afa8c84e491e9e38e5bdc38d982e3d72e32fd26",
+  "specVersion": "1.11.0"
+}
