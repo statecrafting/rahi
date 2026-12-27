@@ -95,6 +95,58 @@ edge_closed() {
   fi
 }
 
+# Spec 032 B-5 and D-5: run the backup CronJob's own script against a stand-in
+# kubectl whose pods answer the given exit codes. The job succeeds only when a
+# pod's backup did, asks the next pod only after a follower (exit 2), and
+# otherwise ends with the failure's own code.
+backup_job() {
+  docs_of "$out" CronJob rahi-backup > "$tmp/cronjob.yaml"
+  awk '
+    /^ *- args:$/ || /^ *args:$/ { args = 1; next }
+    args && !on && /^ *- \|-?$/ { on = 1; next }
+    on {
+      if ($0 ~ /^ *$/) { print; next }
+      match($0, /^ */)
+      if (!ind) ind = RLENGTH
+      if (RLENGTH < ind) exit
+      print substr($0, ind + 1)
+    }
+  ' "$tmp/cronjob.yaml" > "$tmp/backup-job.sh"
+  if ! grep -q "rahi backup --to" "$tmp/backup-job.sh"; then
+    fail "the backup CronJob's script was not found in the render"
+    return
+  fi
+  mkdir -p "$tmp/bin"
+  cat > "$tmp/bin/kubectl" <<'SH'
+#!/bin/sh
+if [ "$1" = get ]; then
+  i=0
+  for _ in $CODES; do echo "rahi-$i"; i=$((i + 1)); done
+  exit 0
+fi
+echo "$2" >> "$ASKED"
+i=0
+for code in $CODES; do
+  [ "$2" != "rahi-$i" ] || exit "$code"
+  i=$((i + 1))
+done
+exit 99
+SH
+  chmod +x "$tmp/bin/kubectl"
+  # <exit code per pod>:<the job's exit code>:<pods asked>
+  for case in "0:0:1" "5:5:1" "2:2:1" "2 0 2:0:2" "2 2 0:0:3" "2 5 0:5:2" "2 2 2:2:3"; do
+    codes=${case%%:*}
+    rest=${case#*:}
+    : > "$tmp/asked"
+    got=0
+    PATH="$tmp/bin:$PATH" CODES=$codes ASKED=$tmp/asked RAHI_BACKUP_TARGET=s3://bucket/cell/ \
+      sh -ec "$(cat "$tmp/backup-job.sh")" > /dev/null 2>&1 || got=$?
+    asked=$(grep -c . "$tmp/asked")
+    [ "$got:$asked" = "$rest" ] \
+      || fail "the backup job exits $got after asking $asked pod(s) when they answer '$codes'; want exit ${rest%:*} after ${rest#*:}"
+  done
+}
+
 check_render() {
   dir=$1
   out=$tmp/$(echo "$dir" | tr '/' '_').yaml
@@ -195,6 +247,9 @@ check_render() {
   if printf '%s\n' "$peers" | grep -q ":8100\|:8200"; then
     fail "a RAHI_HIQ_NODES peer carries one of rauthy's ports"
   fi
+
+  # The backup job reports what the backup did (B-5, D-5).
+  backup_job
 
   # Schema validation when the tool is here; the ServiceMonitor CRD has no
   # schema in the default catalog and is skipped by name.
