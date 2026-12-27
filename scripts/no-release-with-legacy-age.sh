@@ -6,8 +6,8 @@
 # them off there is a window on `main` where a backup would seal a classic
 # X25519 recipient, which spec 056 B-1 and B-6 forbid in a released tree. This
 # refuses to cut a release inside that window: run on a `v*` tag in the release
-# path, it fails if the workspace `age` dependency enables either legacy
-# feature. It makes the "no release inside the window" a control, not a promise.
+# path, it fails if the root manifest or any workspace member enables either
+# legacy feature of `age`. It makes the "no release inside the window" a control, not a promise.
 #
 # Usage:
 #   no-release-with-legacy-age.sh [CARGO_TOML]   # default ./Cargo.toml
@@ -17,52 +17,90 @@
 
 set -eu
 
-# Print the `age = { ... }` dependency definition as a single line, so a
-# multi-line inline table is checked as a whole. Only the workspace `age`
-# dependency (a line beginning `age =`, ignoring leading spaces) is taken;
-# `age-core` or a key named `age` inside another table does not begin a line
-# this way in this workspace, and the match is anchored to avoid them.
-age_dependency() {
+list=$(mktemp)
+trap 'rm -f "$list"' EXIT
+
+# Print every place a manifest can set age's features, one per line, comments
+# dropped: each `age = ...` entry in any table, joined until its braces and
+# brackets balance; each `features` list in a `[...dependencies.age]` table; and
+# each `[features]` value that names `age/` or `age?/`.
+age_settings() {
   awk '
-    /^[[:space:]]*age[[:space:]]*=/ { collecting = 1 }
-    collecting {
+    function bal(t,  o, c) { o = gsub(/[{[]/, "&", t); c = gsub(/[]}]/, "&", t); return o - c }
+    {
       line = $0
-      sub(/#.*/, "", line)          # drop a trailing comment
+      sub(/#.*/, "", line)
+      if (!open && line ~ /^[[:space:]]*\[/) {
+        agetable = (line ~ /dependencies\.age[[:space:]]*\]/)
+        features = (line ~ /^[[:space:]]*\[features\]/)
+        next
+      }
+      if (!open) {
+        if (line ~ /^[[:space:]]*age([[:space:]]*=|\.)/ || (agetable && line ~ /[^[:space:]]/)) { take = 1 }
+        else if (features && line ~ /=/) { take = 2 }
+        else next
+        acc = ""; depth = 0; open = 1
+      }
       acc = acc " " line
-      # An inline table ends where its braces balance, however many lines that
-      # takes. A bare `age = "0.13"` opens none and ends at once.
-      depth += gsub(/\{/, "{", line) - gsub(/\}/, "}", line)
-      if (depth <= 0) { print acc; done = 1; exit }
+      depth += bal(line)
+      if (depth <= 0) { emit(); }
     }
-    END { if (collecting && !done) print acc }   # unclosed: check what is there
+    function emit() { if (take == 1 || acc ~ /"age\??\//) print acc; open = 0 }
+    END { if (open) emit() }   # unclosed: check what is there
   ' "$1"
 }
 
+check_manifest() {
+  settings=$(age_settings "$1")
+  if printf '%s\n' "$settings" | grep -E '"legacy"|"legacy-decrypt"|"default"|"age\??/(legacy|default)|default-features[[:space:]]*=[[:space:]]*true' >&2; then
+    echo "no-release-with-legacy-age: $1 enables a classic X25519 feature of age, by name or through its default features (above); a release must not seal X25519 (spec 056 B-1, B-6)" >&2
+    return 1
+  fi
+}
+
+# Check the root manifest, which must declare age, then every workspace member
+# beside it: a member can add a feature to the dependency it inherits.
 check_cargo() {
   cargo_toml="$1"
   if [ ! -f "$cargo_toml" ]; then
     echo "no-release-with-legacy-age: no such file: $cargo_toml" >&2
     return 2
   fi
-  def=$(age_dependency "$cargo_toml")
-  if [ -z "$def" ]; then
+  if [ -z "$(age_settings "$cargo_toml")" ]; then
     echo "no-release-with-legacy-age: no 'age' dependency found in $cargo_toml" >&2
     return 2
   fi
-  # Match a legacy feature inside the features list, not the word "legacy" in a
-  # comment (already stripped) or elsewhere: look for the quoted feature names.
-  if printf '%s' "$def" | grep -qE '"legacy"|"legacy-decrypt"|age/legacy'; then
-    echo "no-release-with-legacy-age: the age dependency enables a classic X25519 feature; a release must not seal X25519 (spec 056 B-1, B-6):" >&2
-    echo "  $def" | sed 's/[[:space:]]\{1,\}/ /g' >&2
-    return 1
+  bad=0
+  check_manifest "$cargo_toml" || bad=1
+  # Both legacy features are on by default, so the root entry must say no.
+  if ! age_settings "$cargo_toml" | grep -qE 'default-features[[:space:]]*=[[:space:]]*false'; then
+    echo "no-release-with-legacy-age: $cargo_toml leaves age's default features on, and they include the classic X25519 ones" >&2
+    bad=1
   fi
-  echo "no-release-with-legacy-age: age carries no legacy feature; safe to release."
-  return 0
+  root=$(dirname "$cargo_toml")
+  n=1
+  patterns=$(sed -n 's/^members[[:space:]]*=[[:space:]]*\[\(.*\)\].*/\1/p' "$cargo_toml" | tr -d '" ' | tr ',' '\n')
+  if [ -z "$patterns" ] && grep -q '^\[workspace\]' "$cargo_toml"; then
+    echo "no-release-with-legacy-age: cannot read the workspace members in $cargo_toml" >&2
+    return 2
+  fi
+  printf '%s\n' "$patterns" > "$list"
+  while read -r pattern; do
+    [ -n "$pattern" ] || continue
+    # shellcheck disable=SC2231 # the pattern is a glob on purpose
+    for member in "$root"/$pattern/Cargo.toml; do
+      [ -f "$member" ] || continue
+      n=$((n + 1))
+      check_manifest "$member" || bad=1
+    done
+  done < "$list"
+  [ "$bad" -eq 0 ] || return 1
+  echo "no-release-with-legacy-age: age carries no legacy feature in $n manifest(s); safe to release."
 }
 
 self_test() {
   tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT
+  trap 'rm -rf "$tmp" "$list"' EXIT
   rc=0
 
   # 1. The end-state line (no legacy) passes.
@@ -104,6 +142,35 @@ self_test() {
   else
     echo "FAIL: 'legacy' in a comment tripped the check"; rc=1
   fi
+
+  # 6. An entry that leaves the default features on is refused.
+  printf '[workspace.dependencies]\nage = "0.13"\n' > "$tmp/default.toml"
+  if check_cargo "$tmp/default.toml" > /dev/null 2>&1; then
+    echo "FAIL: age with its default features was allowed"; rc=1
+  else
+    echo "ok: age with its default features is refused"
+  fi
+
+  # 7. A workspace member that adds a legacy feature is refused, in each form
+  # Cargo accepts; the same member without one is allowed.
+  mkdir -p "$tmp/ws/crates/a" "$tmp/ws/crates/b"
+  printf '[workspace]\nmembers = ["apps/*", "crates/*"]\n[workspace.dependencies]\nage = { version = "0.13", default-features = false }\n' > "$tmp/ws/Cargo.toml"
+  printf '[package]\nname = "a"\n' > "$tmp/ws/crates/a/Cargo.toml"
+  member() { # $1: allowed or refused; $2: what; $3: the manifest
+    printf "$3" > "$tmp/ws/crates/b/Cargo.toml"
+    got=0; check_cargo "$tmp/ws/Cargo.toml" > /dev/null 2>&1 || got=$?
+    case "$1 $got" in
+      "allowed 0" | "refused 1") echo "ok: a member with $2 is $1" ;;
+      *) echo "FAIL: a member with $2 should be $1 (exit $got)"; rc=1 ;;
+    esac
+  }
+  member allowed "a plain age dependency" '[dependencies]\nage = { workspace = true }\nother = { version = "1", features = ["legacy"] }\n'
+  member refused "an inline legacy feature" '[dependencies]\nage = { workspace = true, features = ["legacy"] }\n'
+  member refused "a second, dev age entry" '[dependencies]\nage = { workspace = true }\n[dev-dependencies]\nage = { workspace = true, features = [\n  "std",\n  "legacy-decrypt",\n] }\n'
+  member refused "a dependencies.age table" '[dependencies.age]\nworkspace = true\nfeatures = [\n  "legacy",\n]\n'
+  member refused "a dotted age.features key" '[dependencies]\nage.workspace = true\nage.features = ["legacy"]\n'
+  member refused "default features turned back on" '[dependencies]\nage = { workspace = true, default-features = true }\n'
+  member refused "a crate feature naming age/legacy" '[features]\nold = [\n  "age/legacy-decrypt",\n]\n'
 
   if [ "$rc" -eq 0 ]; then echo "no-release-with-legacy-age: self-test passed"; else echo "no-release-with-legacy-age: self-test FAILED" >&2; fi
   return "$rc"
