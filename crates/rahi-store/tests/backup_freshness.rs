@@ -206,8 +206,13 @@ fn slow_hiqlite_and_queued_callers_are_bounded() {
             slow.await.unwrap().unwrap();
             // The in-flight backup can finish after its caller timed out.
             // Let it settle, then prove the store and worker remain usable.
+            // Wait for the in-flight backup to land. A backup being published
+            // no longer fails the listing (spec 011 D-15), so an error here is
+            // a fault, not a "not yet".
             tokio::time::timeout(Duration::from_secs(3), async {
-                while store.backup_list_local().await.unwrap().is_empty() { tokio::time::sleep(Duration::from_millis(20)).await; }
+                while store.backup_list_local().await.unwrap().is_empty() {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
             }).await.unwrap();
             store.execute("INSERT INTO slow VALUES (7)", vec![]).await.unwrap();
             store.shutdown().await.unwrap();

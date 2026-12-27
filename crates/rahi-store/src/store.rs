@@ -149,10 +149,11 @@ pub struct StoreHandle {
     client: Client,
     has_s3: bool,
     /// Set when this handle is a client attached to a node another process
-    /// runs (spec 032 B-5): the node's id, for the leader question, and its
-    /// backup directory, for the local listing hiqlite only answers from
-    /// inside the node.
+    /// runs (spec 032 B-5): the node's id, for the leader question.
     attached: Option<Attached>,
+    /// The local node's backup directory, which the local listing reads
+    /// (spec 011 D-15); `None` for a pure client, which has none.
+    backup_dir: Option<std::path::PathBuf>,
     /// The size a single parameter is refused above (spec 016 B-2). Set from
     /// [`crate::MAX_VALUE_BYTES`] at open and lowered, never raised, by
     /// [`StoreHandle::with_max_value_bytes`].
@@ -164,8 +165,8 @@ pub struct StoreHandle {
 }
 
 /// What an attached handle knows about the node it reaches: the node's
-/// identity and backup directory when it is this replica's own node, and
-/// nothing when the handle is a pure client of the cluster.
+/// identity when it is this replica's own node, and nothing when the handle
+/// is a pure client of the cluster.
 #[derive(Clone, Debug)]
 struct Attached {
     local: Option<LocalNode>,
@@ -174,7 +175,6 @@ struct Attached {
 #[derive(Clone, Debug)]
 struct LocalNode {
     node_id: u64,
-    backup_dir: std::path::PathBuf,
 }
 
 impl std::fmt::Debug for Store {
@@ -217,6 +217,7 @@ impl Store {
             client,
             has_s3: cfg.s3.is_some(),
             attached: None,
+            backup_dir: Some(cfg.backup_dir()),
             max_value_bytes: blob::MAX_VALUE_BYTES,
             notify: crate::notify::Channel::new(),
         };
@@ -245,8 +246,7 @@ impl Store {
     /// inside a replica whose `serve` holds the node reaches it this way.
     /// The handle answers [`StoreHandle::is_leader`] from the cluster's
     /// Raft metrics and [`StoreHandle::backup_list_local`] from
-    /// `cfg.backup_dir()` on this replica's own volume, since hiqlite only
-    /// lists local backups from inside the node.
+    /// `cfg.backup_dir()` on this replica's own volume.
     ///
     /// # Errors
     ///
@@ -260,7 +260,6 @@ impl Store {
         };
         let local = LocalNode {
             node_id: cfg.node_id,
-            backup_dir: cfg.backup_dir(),
         };
         Self::client(cfg, vec![dial.to_string()], Some(local)).await
     }
@@ -311,6 +310,7 @@ impl Store {
         let handle = StoreHandle {
             client,
             has_s3: cfg.s3.is_some(),
+            backup_dir: local.as_ref().map(|_| cfg.backup_dir()),
             attached: Some(Attached { local }),
             max_value_bytes: blob::MAX_VALUE_BYTES,
             notify: crate::notify::Channel::new(),
@@ -660,12 +660,9 @@ impl StoreHandle {
         }
     }
 
-    /// `Some` when attached: the local node's backup directory, or `None`
-    /// inside for a pure client that has none.
-    pub(crate) fn attached_backup_dir(&self) -> Option<Option<&std::path::Path>> {
-        self.attached
-            .as_ref()
-            .map(|a| a.local.as_ref().map(|n| n.backup_dir.as_path()))
+    /// The local node's backup directory, or `None` for a pure client.
+    pub(crate) fn backup_dir(&self) -> Option<&std::path::Path> {
+        self.backup_dir.as_deref()
     }
 
     /// One statement, one write.
@@ -680,7 +677,9 @@ impl StoreHandle {
         sql: impl Into<Cow<'static, str>>,
         values: Vec<Value>,
     ) -> Result<ExecuteResult, Error> {
+        let sql = sql.into();
         blob::check_values(&values, self.max_value_bytes)?;
+        crate::txn_size::check_statement(&sql, &values)?;
         self.client
             .execute(sql, params(values))
             .await
@@ -706,6 +705,7 @@ impl StoreHandle {
             ));
         }
         blob::check_statements(&statements, self.max_value_bytes)?;
+        crate::txn_size::check_transaction(&statements)?;
         let queries: Vec<(String, hiqlite::Params)> = statements
             .into_iter()
             .map(Statement::into_hiqlite)
@@ -843,6 +843,7 @@ async fn node_config(cfg: &StoreConfig) -> Result<NodeConfig, Error> {
             u64::from(cfg.backup_keep_days) * 86_400,
         ),
         wal_sync: wal_sync(cfg),
+        wal_size: crate::txn_size::WAL_SIZE,
         ..NodeConfig::default()
     };
     node_config.enc_keys.enc_key_active = secrets.enc_keys.active.clone();

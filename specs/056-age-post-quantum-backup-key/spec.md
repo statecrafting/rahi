@@ -210,14 +210,13 @@ hold for age 0.12. It establishes one test file.
   `statecraft-review-exception`, which the guard exists to prevent and which
   no build session may self-approve.
 - **D-4 (2026-12-23, owner decision).** The window D-3 recorded open is now
-  settled by the owner (decision item 128 of 2026-12-23, the owner's "all as
-  recommended" against the decision sheet; lines R1 and R2). The transitional
-  window on `main` is accepted, with two bounds. (R2) No release is cut inside
+  settled by the owner. The transitional
+  window on `main` is accepted, with two bounds. First, no release is cut inside
   it: a release-path guard (its own spec, the release legacy guard) refuses to
   tag a tree that still carries the `legacy` / `legacy-decrypt` age features,
   so the window lives only on `main` between parts B and D and is never
-  published, exactly as D-3 described it and the owner now ratifies. (R1)
-  Re-key first: no release carrying this spec is cut until an in-place
+  published, exactly as D-3 described it and the owner now ratifies. Second,
+  re-key first: no release carrying this spec is cut until an in-place
   backup-key re-key verb exists (spec 063, operator-initiated backup key
   re-key), so an operator can move a cell minted before 056 from its classic
   `backup.key` to the post-quantum recipient, with a fresh verified backup,
@@ -227,8 +226,15 @@ hold for age 0.12. It establishes one test file.
   only new content is the owner's answer. It bears on this part (B): the
   age-0.13-with-legacy tree this pull request puts on `main` is the start of
   the accepted, release-guarded window, not a defect.
-
-- **D-3 (2026-12-25, build decision).** `keys.rs` needs no textual change
+- **D-5 (2026-12-27, build note; D-3's compatibility claim, measured).** D-3
+  says age 0.13 with the legacy features seals and opens classic archives as
+  0.12 did. Two small programs, one on age 0.12.1 and one on 0.13.0 with
+  `legacy` and `legacy-decrypt`, each built from this workspace's lockfile for
+  that version, sealed 3 MB of random data to a classic key and opened each
+  other's archive. Every pairing returned the same bytes, with a key minted by
+  either version, and every archive carried the `X25519` stanza. The programs
+  are not in the tree; they exercised age directly, not `rahi backup`.
+- **D-6 (2026-12-25, build decision).** `keys.rs` needs no textual change
   for B-3. First boot's minting already calls `generate_backup_identity()`
   (`keys.rs` line 103), and FR-003 makes that function return a
   post-quantum identity, so first boot mints a post-quantum `backup.key`
@@ -238,7 +244,7 @@ hold for age 0.12. It establishes one test file.
   declared edge. Alternative rejected: duplicating the mint call's kind in
   `keys.rs`, which would restate in two places what `generate_backup_identity`
   already fixes in one.
-- **D-4 (2026-12-25, build decision).** B-6's archive half tells a
+- **D-7 (2026-12-25, build decision).** B-6's archive half tells a
   classic-only archive apart from a post-quantum one by the age recipient
   stanza tag, read through `age::Decryptor::has_recipient_stanza_tag`
   (`age` 0.13): an archive is refused by name when it carries the `X25519`
@@ -257,7 +263,7 @@ hold for age 0.12. It establishes one test file.
   broke the rahi-cli preflight tests that assert `preflight::CHECKS`, which
   is why the validation is folded into the existing check instead.
 
-- **D-5 (2026-12-25, build decision).** B-7 is discharged: on the age 0.13
+- **D-8 (2026-12-25, build decision).** B-7 is discharged: on the age 0.13
   tree with neither legacy feature, the workspace resolves crypto-bigint
   0.7.12 (not 0.5), curve25519-dalek 5.1.0 (the `>= 5.1.0` 010 D-9 waited
   for, not 4.1.3), p256 0.14.0 and x25519-dalek 3.0.0, so neither

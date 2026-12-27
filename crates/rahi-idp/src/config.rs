@@ -55,6 +55,10 @@ pub struct IdpConfig {
     pub client_secret_path: PathBuf,
     /// Whether the public origin is `https`.
     pub https: bool,
+    /// How many trusted proxies stand in front of the cell (spec 010,
+    /// `RAHI_TRUSTED_PROXY_HOPS`). The proxy reads the client address from
+    /// `X-Forwarded-For` this many hops from the right (spec 061 B-2).
+    pub trusted_proxy_hops: u8,
 }
 
 impl IdpConfig {
@@ -81,6 +85,7 @@ impl IdpConfig {
             post_logout_redirect_uri: origin.to_owned(),
             client_secret_path: config.keys_dir().join(CLIENT_SECRET_FILE),
             https: config.public_url.is_https(),
+            trusted_proxy_hops: config.trusted_proxy_hops,
         })
     }
 

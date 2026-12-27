@@ -75,15 +75,16 @@ jobs:
           if [ "${HAS_DENY}" != "true" ]; then
             echo "::notice::supply-chain gate INACTIVE: no deny.toml (lands with spec 010)"
           fi
-      - name: Install spec-spine (pinned in the Makefile)
+      # The profile's installer (spec 001 D-33): it reads the exact pin from
+      # spec-spine.toml and admits a release only by its build provenance. The
+      # token lets it download that release; without one it builds with cargo.
+      - name: Install spec-spine (pinned in spec-spine.toml)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ver="$(sed -n 's/^required_version = "=\(.*\)"/\1/p' spec-spine.toml)"
-          test -n "$ver" || { echo "::error::no exact spec-spine pin in spec-spine.toml"; exit 1; }
-          echo "installing spec-spine v${ver}"
-          curl -fsSL https://raw.githubusercontent.com/statecrafting/spec-spine/main/install.sh \
-            | SPEC_SPINE_VERSION="v${ver}" SPEC_SPINE_BIN_DIR="$HOME/.local/bin" sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          sh scripts/statecraft/install-spec-spine.sh
+          echo "$PWD/.bin" >> "$GITHUB_PATH"
       - run: spec-spine --version
       # The governed loop is `make gate`, the same target a session runs
       # locally, so the chain has one definition rather than a second copy
@@ -148,14 +149,16 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Install spec-spine (pinned in the Makefile)
+      # The profile's installer (spec 001 D-33): it reads the exact pin from
+      # spec-spine.toml and admits a release only by its build provenance. The
+      # token lets it download that release; without one it builds with cargo.
+      - name: Install spec-spine (pinned in spec-spine.toml)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ver="$(sed -n 's/^required_version = "=\(.*\)"/\1/p' spec-spine.toml)"
-          test -n "$ver" || { echo "::error::no exact spec-spine pin in spec-spine.toml"; exit 1; }
-          curl -fsSL https://raw.githubusercontent.com/statecrafting/spec-spine/main/install.sh \
-            | SPEC_SPINE_VERSION="v${ver}" SPEC_SPINE_BIN_DIR="$HOME/.local/bin" sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          sh scripts/statecraft/install-spec-spine.sh
+          echo "$PWD/.bin" >> "$GITHUB_PATH"
       # The reproducible attestation over the corpus and its coupling verdict
       # (spec-spine spec 023): the repo's own ledger seal, published as a
       # build artifact so a later steward can `verify-attestation --recompute`.

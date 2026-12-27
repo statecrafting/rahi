@@ -563,6 +563,31 @@ D-7 stands.
   reproduces identically at 30,000,000 rows and has not been seen on CI. No
   requirement text changed.
 
+- **D-13 (2026-12-25, test fix; the settle wait tolerates the pre-backup
+  window).** The 3 s settle wait polled `backup_list_local().await.unwrap()`,
+  but in the window before the in-flight backup creates the directory a listing
+  through the hiqlite client path is a transient `Error::Io` (ENOENT), not the
+  `Ok(empty)` the attached-directory path returns for a missing directory; the
+  unwrap then panicked under load. That is the failure the #297 live suite hit
+  on the GitHub runner. The wait now polls until `Ok(non-empty)` and treats any
+  other result, an error or an empty list, as not-yet. D-12's separate
+  local-only case (under extreme oversubscription the first caller's budget can
+  expire before its trigger is sent, so no orphaned backup is created and the
+  3 s wait times out) is unchanged and has not been seen on CI. No requirement
+  text changed. The client/attached path inconsistency (a missing directory is
+  `Ok(empty)` on the attached path but an error on the client path) is noted for
+  a possible product-hardening change, left to the owner.
+
+- **D-14 (2026-12-26, build note; corrects the cause D-13 states).** D-13
+  says the listing failed because the backup directory did not exist yet.
+  hiqlite 0.17.0 creates that directory while the node starts, before
+  `Store::open` returns, so that is not the cause. The likely cause is a
+  temporary backup file being renamed while the listing reads it (011 D-15,
+  which records the probe and the fix). The original CI failure was not
+  reproduced inside rahi, so this stays a likely cause, not a proven one.
+  With the listing fixed, the 3 s settle wait again treats an error as a
+  failure instead of a "not yet". No requirement text changed.
+
 ### Evidence and proposals (2026-09-12)
 
 Recorded by the operational-prerequisites session against the pinned
