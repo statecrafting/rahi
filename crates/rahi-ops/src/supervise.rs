@@ -112,7 +112,7 @@ pub fn prepare_rauthy(
         .arg(rauthy_env::config_path(config))
         .current_dir(crate::rauthy_dir(config))
         .env_clear()
-        .envs(rauthy_env::parse(&rendered))
+        .envs(rauthy_env::with_fixed_lines(rauthy_env::parse(&rendered)))
         .stdin(Stdio::null())
         .kill_on_drop(true);
     for inherited in ["PATH", "HOME", "TZ"] {
@@ -1000,5 +1000,32 @@ version = "1.0.0"
                 "{registration}: the child sees the pin or nothing, never the rendered `1s`"
             );
         }
+    }
+
+    /// Spec 071 AC-2: a cell whose environment file predates a fixed line
+    /// starts rauthy with it, keeps what the file says, and keeps the file.
+    #[test]
+    #[allow(clippy::expect_used)]
+    fn an_older_environment_file_gets_the_lines_added_since() {
+        let dir = tempfile::tempdir().expect("a directory");
+        let data = dir.path().display().to_string();
+        let env = std::collections::BTreeMap::from([
+            ("RAHI_PUBLIC_URL", "https://cell.example.com"),
+            ("RAHI_DATA_DIR", data.as_str()),
+        ]);
+        let config = Config::from_env(&env).expect("the fixture environment is well formed");
+        let path = rauthy_env::env_path(&config);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("the directory");
+        let older = "PUB_URL=cell.example.com\nHEALTH_CHECK_DELAY=30s\n";
+        std::fs::write(&path, older).expect("the file");
+
+        let command = rauthy_command(&config, &env).expect("the command builds");
+
+        let value = |name: &str| seen(&command, name).flatten();
+        assert_eq!(value("DISABLE_APP_VERSION_CHECK").as_deref(), Some("true"));
+        assert_eq!(value("HQL_LOG_SYNC").as_deref(), Some("immediate"));
+        assert_eq!(value("HEALTH_CHECK_DELAY").as_deref(), Some("30s"));
+        assert_eq!(value("PUB_URL").as_deref(), Some("cell.example.com"));
+        assert_eq!(std::fs::read_to_string(&path).expect("the file"), older);
     }
 }
