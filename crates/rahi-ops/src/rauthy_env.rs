@@ -615,6 +615,31 @@ pub fn standalone_tls(
     ]
 }
 
+/// The template's fixed lines: those whose value holds no placeholder, so it
+/// is the same in every cell (spec 071 B-1).
+#[must_use]
+pub fn fixed_lines() -> Vec<(String, String)> {
+    parse(TEMPLATE)
+        .into_iter()
+        .filter(|(_, value)| !value.contains("${"))
+        .collect()
+}
+
+/// `rendered` with each of the template's fixed lines it does not name (spec
+/// 071 B-1, B-2). The environment file is rendered once per volume, so a line
+/// the template gained since is added here, at every start. A line the file
+/// already holds is kept as it is, whatever its value.
+#[must_use]
+pub fn with_fixed_lines(rendered: Vec<(String, String)>) -> Vec<(String, String)> {
+    let mut pairs = rendered;
+    for (key, value) in fixed_lines() {
+        if !pairs.iter().any(|(k, _)| *k == key) {
+            pairs.push((key, value));
+        }
+    }
+    pairs
+}
+
 /// Parse a rendered environment back into pairs: `KEY=VALUE` lines, with
 /// comments and blank lines skipped. A line with no `=` continues the
 /// previous value on a new line, which is how a peer list (one node per
@@ -990,6 +1015,39 @@ version = "1.0.0"
         assert!(
             lines.contains(&"PICTURE_STORAGE_TYPE=disabled"),
             "{TEMPLATE}"
+        );
+    }
+
+    /// Spec 071 B-3: the identity server does not look for its own releases;
+    /// the chassis pins its version.
+    #[test]
+    fn the_release_lookup_is_off_in_the_template() {
+        assert!(
+            fixed_lines().contains(&("DISABLE_APP_VERSION_CHECK".to_owned(), "true".to_owned())),
+            "{TEMPLATE}"
+        );
+    }
+
+    /// Spec 071 B-1, B-2: a file rendered before the template gained a line
+    /// gets it, and a line the file holds keeps its value and stays single.
+    #[test]
+    fn a_line_the_file_lacks_is_added_and_one_it_holds_is_kept() {
+        let older = parse("PUB_URL=cell.example.com\nHEALTH_CHECK_DELAY=30s\n");
+        let pairs = with_fixed_lines(older);
+        let of = |key: &str| -> Vec<&str> {
+            pairs
+                .iter()
+                .filter(|(k, _)| k == key)
+                .map(|(_, v)| v.as_str())
+                .collect()
+        };
+        assert_eq!(of("DISABLE_APP_VERSION_CHECK"), ["true"]);
+        assert_eq!(of("HQL_LOG_SYNC"), ["immediate"]);
+        assert_eq!(of("HEALTH_CHECK_DELAY"), ["30s"], "the file's value wins");
+        assert_eq!(of("PUB_URL"), ["cell.example.com"]);
+        assert!(
+            pairs.iter().all(|(_, value)| !value.contains("${")),
+            "no placeholder reaches rauthy: {pairs:?}"
         );
     }
 }
