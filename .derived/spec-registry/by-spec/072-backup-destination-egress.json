@@ -62,15 +62,14 @@
     "kind": "feature",
     "risk": "medium",
     "sectionDigests": {
-      "072-a-backup-to-a-bucket-asks-the-egress-ceiling-first": "1e42b74377022c8e875ee68599c34ac4f1fdc583ab9259dcbe2a54f97b3522b5",
+      "072-a-backup-to-a-bucket-asks-the-egress-ceiling-first": "565f221cb0038c08630393b5ec7342830fd309379469d7585ec3c617ad422851",
       "1-purpose": "e490239307e8d0065774c58e16e4a0ca67d2a0d497d5b3a9aca827e80030c692",
       "2-territory": "c4c7884284d706a4ad6e3742b3971c47160ff00390745716781bfd2fd95b4a07",
       "3-behavior": "17d71bc49929b8e71c5d6876142a1bd99ac869318df8192b508d167ba1559213",
       "4-functional-requirements": "7aaad045f0f6dd1d648646c766a1337fb9c7269067a5296849255bf060d63966",
       "5-acceptance-criteria": "a114e2a42af9500809df7bf5e5c750bec5b529ca5fae7ce091c2880843ce211c",
       "6-out-of-scope": "3e15ec479ae8c4d695438cb043999a349a7323b16c320f264e4a817228a70f66",
-      "7-open-question-for-ratification": "545eebcbfc408c9834602c20ec7452aaf2a1d522f406e03e07513661a8709a9a",
-      "8-resolved-decisions": "c45a2e199b799865f87cabf8cb5777a019fd12cb6882d5823bd382f470d102e0",
+      "7-resolved-decisions": "f17f45bcb5adae8a10af399d71a0384cedd152a0fed7264758899ec34768f155",
       "verification": "790db2002152c1cb3110e455e15197b660d5043401f55d8676ecb84fa3d7eae1"
     },
     "sectionHeadings": [
@@ -81,8 +80,7 @@
       "4. Functional requirements",
       "5. Acceptance criteria",
       "6. Out of scope",
-      "7. Open question for ratification",
-      "8. Resolved decisions",
+      "7. Resolved decisions",
       "Verification"
     ],
     "specPath": "specs/072-backup-destination-egress/spec.md",
@@ -90,6 +88,6 @@
     "summary": "`rahi backup --to s3://` uploads to the endpoint its environment names and asks nothing of the manifest, so a cell can send its archive to a host its declared egress ceiling does not list. This spec makes the verb ask the kernel for the exact host it will contact, under the service `rahi-backup`, before it takes any snapshot. A refusal is a decision in the ledger and exit 1. Preflight reports the missing grant beforehand.\n",
     "title": "A backup to a bucket asks the manifest's egress ceiling first"
   },
-  "shardHash": "d1835bf29c6a852967d22c9e6f26f311e08d61bcec221ecb59bb79f4736b8a1f",
+  "shardHash": "627f885bb280f5a08087b5aea21de563eba6e0be22d3a07f85560acdf1231a28",
   "specVersion": "1.11.0"
 }

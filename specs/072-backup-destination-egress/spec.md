@@ -115,22 +115,13 @@ the manifest schema do not change: `http.egress` and `Governed<Egress>` exist.
 - Whether the client follows a redirect to another host.
 - The backup schedule and the bucket's retention (032).
 
-## 7. Open question for ratification
+## 7. Resolved decisions
 
-On upgrade, a cell that uploads and does not declare the host stops producing
-off-site backups until it adds the grant. The owner chooses:
-
-- **(a) Refuse from the first release.** B-1 as written. The nightly job fails
-  and the release note leads with it. Recommended if every deployed cell can
-  be given its grant before it upgrades.
-- **(b) Warn for one release.** The verb uploads, prints the missing grant and
-  records it, and the next release refuses.
-
-Approval of this draft unchanged selects (a).
-
-## 8. Resolved decisions
-
-None yet.
+- **D-1 (2026-12-27, owner decision).** A destination the manifest does not
+  grant is refused from the first release that carries this spec. A cell that
+  uploads and has no grant stops producing off-site backups on upgrade until
+  it adds one, so the release note leads with B-3's lines, and preflight warns
+  (B-6). Rejected: one release that only warns.
 
 ## Verification
 
