@@ -283,7 +283,7 @@
       "contentHash": "f29ecfab602778e37107e96e8e5dd9e5891529179d7f48669c41adea2954b89f"
     },
     "scripts/k8s-validate.sh": {
-      "contentHash": "d06151fcb9b3bc641ff54f8f7c60d1941feb2f484ab38488acb9c5ed376488f1"
+      "contentHash": "a787f8b5550ffee4a114bc68eab3e7e7c41e45d5cf1e130dbcdbf87723cf9458"
     },
     "scripts/no-release-with-legacy-age.sh": {
       "contentHash": "ab2e8c46067073c850827c25588e7237556c976345b627a193809950eb2d790e"

@@ -213,10 +213,15 @@ backup_role() {
     on && key == "verbs:" { v = v " " $2 }
     END { flush() }
   ' "$tmp/role.yaml" > "$tmp/rules"
-  grep -qxF " pods|$names| get" "$tmp/rules" \
-    || fail "the backup Role does not grant get on exactly the pods$names"
-  [ "$(grep "pods/exec" "$tmp/rules")" = " pods/exec|$names| create get" ] \
-    || fail "the backup Role does not grant create and get on pods/exec for exactly$names"
+  # Exactly these rules: a missing one stops the job, and a wider one reaches
+  # other pods. The loop finds the pods with `list`, which takes no names.
+  {
+    echo " pods|$names| get"
+    echo " pods/exec|$names| create get"
+    [ "$replicas" -eq 1 ] || echo " pods|| list"
+  } | sort > "$tmp/rules.want"
+  sort "$tmp/rules" | cmp -s - "$tmp/rules.want" \
+    || fail "the backup Role's rules are not exactly those the job needs for$names"
 }
 
 check_render() {
