@@ -290,6 +290,58 @@ async fn a_token_for_another_resource_is_refused() {
     cell.shutdown().await;
 }
 
+/// Spec 052 D-4: this cell's origin and the same origin with `/` are one
+/// resource. Any other scheme, host, port or path is another resource.
+#[tokio::test]
+async fn the_origin_with_a_slash_is_this_resource_and_nothing_wider_is() {
+    let cell = oidc::boot().await;
+    let server = resource_server(&cell).await;
+    let origin = server.resource().as_str().to_owned();
+    let (scheme, authority) = origin.split_once("://").expect("an origin");
+    let other_scheme = if scheme == "https" { "http" } else { "https" };
+    let addressed = |aud: serde_json::Value| {
+        issued(&cell, "person.json", move |payload| {
+            payload["aud"] = aud.clone();
+        })
+    };
+
+    for aud in [
+        json!(origin),
+        json!(format!("{origin}/")),
+        json!([CLIENT_ID, format!("{origin}/")]),
+    ] {
+        let token = addressed(aud.clone());
+        assert!(server.validate(&token).await.is_ok(), "{aud} is this cell");
+    }
+    for aud in [
+        format!("{origin}//"),
+        format!("{origin}/mcp"),
+        format!("{origin}/mcp/"),
+        format!("{origin}/?a=b"),
+        format!("{origin}?a=b"),
+        format!("{origin}/#a"),
+        format!("{origin} "),
+        format!("{origin}.elsewhere.example.com/"),
+        format!("{origin}:1/"),
+        format!("{other_scheme}://{authority}/"),
+        format!("{scheme}://elsewhere.example.com/"),
+        format!("{scheme}://user@{authority}/"),
+        format!("{authority}/"),
+        "/".to_owned(),
+        String::new(),
+    ] {
+        let refused = server
+            .validate(&addressed(json!([CLIENT_ID, aud])))
+            .await
+            .expect_err("another resource");
+        assert!(
+            refused.to_string().contains("audience does not include"),
+            "{aud:?}: {refused}"
+        );
+    }
+    cell.shutdown().await;
+}
+
 /// FR-001: expired, unsigned by a published key, and subject-less tokens are
 /// each refused; the sixty second leeway is real (B-3).
 #[tokio::test]

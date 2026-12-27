@@ -761,8 +761,9 @@ version = "1.0.0"
             );
             assert_eq!(
                 env.get(RAUTHY_ALLOWED_RESOURCES_VAR).map(String::as_str),
-                Some(PUBLIC_URL),
-                "{registration:?}: the resource the metadata publishes, verbatim, and no other"
+                Some(format!("{PUBLIC_URL}\n{PUBLIC_URL}/").as_str()),
+                "{registration:?}: the resource the metadata publishes, in its two equal \
+                 forms (052 D-4), and no other"
             );
             assert_eq!(
                 env.get(RAUTHY_ALLOWED_SCOPES_VAR).map(String::as_str),
@@ -862,7 +863,12 @@ version = "1.0.0"
                 .filter(|(name, _)| *name == RAUTHY_ALLOWED_RESOURCES_VAR)
                 .flat_map(|(_, value)| value.lines())
                 .collect();
-            assert_eq!(allowed, vec![published.as_str()], "{url}");
+            let slashed = format!("{published}/");
+            assert_eq!(
+                allowed,
+                vec![published.as_str(), slashed.as_str()],
+                "{url}: the published form, and the same origin with `/` (052 D-4)"
+            );
         }
     }
 
@@ -939,7 +945,10 @@ version = "1.0.0"
                 .collect()
         };
         assert_eq!(of(RAUTHY_ENABLE_VAR), vec!["true"]);
-        assert_eq!(of(RAUTHY_ALLOWED_RESOURCES_VAR), vec![PUBLIC_URL]);
+        assert_eq!(
+            of(RAUTHY_ALLOWED_RESOURCES_VAR),
+            vec![format!("{PUBLIC_URL}\n{PUBLIC_URL}/").as_str()]
+        );
         assert_eq!(
             of(RAUTHY_ALLOWED_SCOPES_VAR),
             vec!["notes:read\nnotes:write\nopenid"]

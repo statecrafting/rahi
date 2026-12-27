@@ -577,6 +577,23 @@ is 051.
   unchanged; this is the same reading of "a rauthy build without" what the
   packaging relies on, applied to B-3's setting. Rejected: leaving the
   floor at `0.37.0`, which passes a deployment that cannot meet B-3.
+- **D-20 (2026-12-27, maintenance; D-4's condition is met).** Claude Code
+  2.1.358 reads the published `resource`, an origin with no path, and sends it
+  with a trailing `/` on every authorization request; the allow-list held the
+  published form only, so Rauthy answered `invalid_target` and the client
+  could not sign in. That is FR-005's measurement with the result D-4
+  decided for in advance, so D-4 is built as the owner wrote it. The
+  allow-list holds the origin and the origin plus `/`, and the audience check
+  admits a token whose `aud` holds either (`Resource::forms`, read by both and
+  by FR-002's preflight check). FR-001's "equal to the resource value" and
+  B-2's "nothing else" are read with D-4: one resource, two equal strings. A
+  public URL that has a path keeps one form. The metadata still publishes the
+  form without `/`: RFC 9728 section 3.3 makes the client compare it for
+  identity, and the MCP authorization specification recommends that form. Case
+  is not folded, so a public URL written with an upper-case host is still
+  matched as written. Rejected: publishing the form with `/`, which would move
+  the fault to the clients that work today; parsing and normalizing what a
+  token carries, which admits more strings than two.
 
 ## Status
 
@@ -662,6 +679,12 @@ is 051.
   - AC-1 and AC-2 hold as recorded on 2026-12-17; the live half of AC-1
     passed again on `main` at `47e1195` (`live.yml` run 50784310101). D-6's
     verb shipped as spec 060.
+- **2026-12-27 (D-4 built, D-20).** Unit tests cover the allow-list, the
+  preflight check and the audience check, each with the other paths, ports,
+  schemes and hosts that stay refused. The live half of `self_registered.rs`
+  now takes a token for the form with `/` from the pinned Rauthy; it runs in
+  `live.yml`. Not yet recorded: a sign-in by Claude Code against a build that
+  carries this.
 
 ## Verification
 
