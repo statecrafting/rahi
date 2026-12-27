@@ -226,6 +226,14 @@ hold for age 0.12. It establishes one test file.
   only new content is the owner's answer. It bears on this part (B): the
   age-0.13-with-legacy tree this pull request puts on `main` is the start of
   the accepted, release-guarded window, not a defect.
+- **D-5 (2026-12-27, build note; D-3's compatibility claim, measured).** D-3
+  says age 0.13 with the legacy features seals and opens classic archives as
+  0.12 did. Two small programs, one on age 0.12.1 and one on 0.13.0 with
+  `legacy` and `legacy-decrypt`, each built from this workspace's lockfile for
+  that version, sealed 3 MB of random data to a classic key and opened each
+  other's archive. Every pairing returned the same bytes, with a key minted by
+  either version, and every archive carried the `X25519` stanza. The programs
+  are not in the tree; they exercised age directly, not `rahi backup`.
 
 ## Verification
 
