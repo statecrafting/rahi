@@ -318,6 +318,22 @@ Locks, notify, outbox, and the revision watermark (012); the decision chain
   later version of either is its own governed adoption. Unlike D-12, the
   exception reaches registry consumers: the published `rahi-store`
   declares the renamed package, so a consumer resolves the same crates.
+- **D-15 (2026-12-26, build session; one local listing that tolerates a
+  backup being written).** `backup_list_local` had two implementations:
+  hiqlite's inside the node and rahi's own for an attached handle. Both read
+  an entry's metadata before checking its name, so a file renamed or removed
+  between the two steps failed the whole listing with a not-found error.
+  hiqlite publishes a snapshot by renaming a temporary file in that
+  directory. rahi now reads the directory itself for both handles, checks
+  for the exact `backup_node_<id>_<ts>.sqlite` name first, and skips a file
+  that is gone by then. The attached listing no longer includes the
+  unfinished `.sqlite.tmp` file. A missing directory is an empty list for
+  both; any other read error is still `Error::Io`. How it was observed: a
+  standalone probe with the same order of steps failed 4 of 20,000 listings
+  while files were being renamed, with the directory present each time, and
+  0 of 20,000 with this order. It has not been caught inside rahi. Rejected:
+  retrying the listing on a not-found error, which can meet the same race
+  again. No requirement text changed.
 
 ## Verification
 

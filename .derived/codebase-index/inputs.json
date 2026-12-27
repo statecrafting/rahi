@@ -103,16 +103,16 @@
       "contentHash": "f797913c6842434b95f5e4904f12c24d9914fb1cc12ee57f76c4fbbe4b5ae32b"
     },
     ".github/workflows/govern.yml": {
-      "contentHash": "1c089327ed7cbf58b2d23b162aad905c735fd7ed797e55af72c856c8163e784a"
+      "contentHash": "36be1d47bd9c4ff03493ce75a33bb4f4c1d245d74ee05f19b5e0675b30c4ef64"
     },
     ".github/workflows/image.yml": {
-      "contentHash": "a9a4af7977b15af8ee56eacc11d34fffbb6e95f4e811818d68cee59ff370d4ee"
+      "contentHash": "cf109f26782417049de2a5bd2727854d3c90527f679de9b64a3a7e016b93f17e"
     },
     ".github/workflows/live.yml": {
       "contentHash": "bb2877dc39a3884994ea5dc0de0223479e1a074a4ea2351c6b1cb1b5391493a6"
     },
     ".github/workflows/release.yml": {
-      "contentHash": "0909548959fa570b7b14bcd309b0d566fcc94ba68837c128ed1d9c7c129f8235"
+      "contentHash": "eabc9b25ed86b6ebe6e23b5bce48b193679ce457ad3c137239a196f12c179243"
     },
     ".github/workflows/statecraft-ai-review.yml": {
       "contentHash": "445809e456f87ecd7b040311e935442c35ee1344656f7f709d8270ad8151a500"
@@ -278,6 +278,9 @@
     },
     "scripts/k8s-validate.sh": {
       "contentHash": "8bca0b29dd0a9e1b629dd4f5f25ffc3170fcc57862dfc94098909c3fba8291d5"
+    },
+    "scripts/no-release-with-legacy-age.sh": {
+      "contentHash": "ab2e8c46067073c850827c25588e7237556c976345b627a193809950eb2d790e"
     },
     "scripts/rauthy-pin-is-consistent.sh": {
       "contentHash": "7e67116fcc2d9fde68128b02043925622a3cdfc995e0c4861b2ee5378d222950"
