@@ -1,18 +1,17 @@
 ---
 id: "073-cell-readiness-checks"
-title: "A cell registers its own readiness checks"
+title: "A cell reports its own readiness checks"
 status: draft
 kind: feature
 domain: edge
 created: "2026-12-27"
 authors: ["Bartek Kus"]
 implementation: pending
-risk: medium
+risk: low
 wave: 3
 depends_on:
   - "020-edge-server"
   - "030-operational-verbs"
-  - "032-cluster-topology"
   - "043-patched-dependency-adoption"
   - "044-n3-split-composition"
   - "049-cell-preflight-checks"
@@ -20,18 +19,16 @@ extends:
   - { spec: "020-edge-server", unit: "crates/rahi-edge/src/probes.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/cell.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: additive }
-  - { spec: "032-cluster-topology", unit: "deploy/k8s/statefulset.yaml", nature: amending }
-  - { spec: "032-cluster-topology", unit: "deploy/README.md", nature: additive }
 summary: >
   `/readyz` answers for the store, the ledger and the identity provider, and
   an application cannot add to it. This spec adds a default-empty
-  `Cell::readiness_checks`. A check is `reported`, which names a degraded
-  application in the answer and leaves it 200, or `required`, which makes the
-  cell not ready. Application checks run after the chassis's own, each under a
-  deadline, and cannot hide a chassis failure.
+  `Cell::readiness_checks`. A failing check is named in the answer, in the log
+  and in a gauge, and leaves the cell ready: it reports a degraded
+  application and never takes the cell out of service. Checks run after the
+  chassis's own, each under a deadline, and cannot hide a chassis failure.
 ---
 
-# 073: A cell registers its own readiness checks
+# 073: A cell reports its own readiness checks
 
 ## 1. Purpose
 
@@ -46,91 +43,74 @@ and does not need it to take the cell out of service.
 
 ## 2. Territory
 
-`crates/rahi-edge/src/probes.rs` (the check types and the answer),
-`Cell::readiness_checks` in `crates/rahi-cli/src/cell.rs`, its registration in
-`serve.rs`, and the startup probe in `deploy/k8s/statefulset.yaml`.
+`crates/rahi-edge/src/probes.rs` (the check type and the answer),
+`Cell::readiness_checks` in `crates/rahi-cli/src/cell.rs`, and its
+registration in `serve.rs`. No manifest under `deploy/` changes.
 
 ## 3. Behavior
 
 - **B-1 (the declaration).** `Cell` MUST expose
   `readiness_checks(state: AppState) -> Vec<CellReadiness>`, empty by default.
-  Each check has a name, a kind and a function that reads the real dependency
-  when called.
-- **B-2 (reported).** When a `reported` check fails, `/readyz` stays 200 with
+  Each check has a name and a function that reads the real dependency when
+  called.
+- **B-2 (reported).** When a check fails, `/readyz` still answers 200 with
   `"status": "ready"`, and its body lists the check's name under `degraded`.
-- **B-3 (required).** When a `required` check fails, `/readyz` answers 503
-  `not_ready` with the check's name as `component`.
-- **B-4 (the chassis first).** Application checks run only after `stopping`,
+  No application check can change the status code.
+- **B-3 (the chassis first).** Application checks run only after `stopping`,
   the store, the ledger and the chassis's own check have passed. They live in
   their own list; the chassis's `ReadinessCheck` slot is not shared, because
   that slot holds one check and a second would replace it.
-- **B-5 (bounds).** Application checks run side by side, each within one
+- **B-4 (bounds).** Application checks run side by side, each within one
   second. A check that runs out of time or panics has failed.
-- **B-6 (names).** At most 16 checks. A name matches `[a-z][a-z0-9_]{0,47}`, is
+- **B-5 (names).** At most 16 checks. A name matches `[a-z][a-z0-9_]{0,47}`, is
   unique, and is none of `store`, `ledger`, `rauthy` or `identity`. `serve`
   refuses to boot on any other declaration and says which name is wrong.
-- **B-7 (what the public sees).** The shipped Ingress routes `/readyz`, so the
+- **B-6 (what the public sees).** The shipped Ingress routes `/readyz`, so the
   body carries a check's name and nothing else from the application. The
   check's message goes to the log, when its result changes, and a gauge
   `rahi_cell_readiness{check}` is 1 when the last run passed and 0 otherwise.
-- **B-8 (startup).** `/startupz` MUST NOT ask an application check. The
-  startup probe in `deploy/k8s/statefulset.yaml` moves from `/readyz` to
-  `/startupz`, as `deploy/n3-split` has it, so a failing required check makes a
-  pod unready and never restarts it.
-- **B-9 (absence).** A cell that declares no check gets the same `/readyz`
+- **B-7 (the other probes).** `/healthz` and `/startupz` MUST NOT ask an
+  application check.
+- **B-8 (absence).** A cell that declares no check gets the same `/readyz`
   answers, byte for byte, as before.
 
 ## 4. Functional requirements
 
 - **FR-001.** The answer is built by a function over check results, tested
-  without a server for every case in B-2 to B-6.
-- **FR-002.** `scripts/k8s-validate.sh` passes on the changed manifest.
-- **FR-003.** The release note tells an adopter with their own copy of the
-  manifest to move the startup probe before they declare a required check.
+  without a server for every case in B-2 to B-5.
+- **FR-002.** `CellReadiness` is built through a constructor and has no public
+  field, so a second kind can be added later without breaking a cell.
 
 ## 5. Acceptance criteria
 
-- **AC-1.** A cell with one failing `reported` check answers `/readyz` 200 and
-  names it; the body does not contain the check's message.
-- **AC-2.** A cell with one failing `required` check answers `/readyz` 503 and
-  names it, while `/startupz` and `/healthz` answer 200.
-- **AC-3.** With the store down and a required check failing, `/readyz` names
-  the store.
-- **AC-4.** A check that never returns does not hold the answer past B-5's
-  bound.
+- **AC-1.** A cell with one failing check answers `/readyz` 200 and names it;
+  the body does not contain the check's message, and the gauge is 0.
+- **AC-2.** With the store down and an application check failing, `/readyz`
+  answers 503 and names the store only.
+- **AC-3.** A check that never returns does not hold the answer past B-4's
+  bound, and is named under `degraded`.
 
 ## 6. Out of scope
 
-- Any effect of an application check on liveness.
+- **A check that makes the cell not ready.** Nothing needs one yet (D-1). A
+  spec that adds it must settle three things. `deploy/k8s/statefulset.yaml`
+  uses `/readyz` as its startup probe (032 B-4), so a check failing at boot
+  would have the container killed and restarted again and again: the probe has
+  to move to `/startupz` first, there and in every adopter's copy. A check
+  over shared state fails on every node at once and takes the whole
+  application offline. And spec 043's upgrade waits for `/readyz` to answer
+  200 before it records its last step.
 - History or alerting: the gauge is for the operator's own monitoring.
-- Checks for a cell composed without `serve`.
 
-## 7. Open question for ratification
+## 7. Resolved decisions
 
-**Keep the `required` kind?** It has no caller yet. Its cost is real: a check
-over shared state, such as a backlog in the store, fails on every node at once
-and takes the whole application offline. While one fails, spec 043's upgrade
-also does not record its last step, since it waits for `/readyz` to answer
-200. The owner chooses:
-
-- **(a) Keep both kinds**, documented with that warning.
-- **(b) Ship `reported` only.** B-3 and AC-2 go. B-8 is then no longer needed
-  and is dropped too. `required` can be added later without a breaking change
-  if the kind is a `#[non_exhaustive]` enum from the start.
-
-Approval of this draft unchanged selects (a).
-
-B-8 changes spec 032 B-4, which names `/readyz` for the startup probe. The
-approval of (a) covers that change.
-
-## 8. Resolved decisions
-
-None yet.
+- **D-1 (2026-12-27, owner decision).** Only reported checks are built. The
+  kind that answers 503 waits until something needs it. Rejected: shipping
+  both kinds with a warning.
 
 ## Verification
 
 ```verify:cli
 cargo test -p rahi-edge --locked
 cargo test -p rahi-cli --locked --lib
-scripts/k8s-validate.sh
 ```

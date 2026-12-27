@@ -8,7 +8,6 @@
     "dependsOn": [
       "020-edge-server",
       "030-operational-verbs",
-      "032-cluster-topology",
       "043-patched-dependency-adoption",
       "044-n3-split-composition",
       "049-cell-preflight-checks"
@@ -38,22 +37,6 @@
           "kind": "file",
           "path": "crates/rahi-cli/src/serve.rs"
         }
-      },
-      {
-        "nature": "amending",
-        "spec": "032-cluster-topology",
-        "unit": {
-          "kind": "file",
-          "path": "deploy/k8s/statefulset.yaml"
-        }
-      },
-      {
-        "nature": "additive",
-        "spec": "032-cluster-topology",
-        "unit": {
-          "kind": "file",
-          "path": "deploy/README.md"
-        }
       }
     ],
     "extraFrontmatter": {
@@ -62,36 +45,34 @@
     "id": "073-cell-readiness-checks",
     "implementation": "pending",
     "kind": "feature",
-    "risk": "medium",
+    "risk": "low",
     "sectionDigests": {
-      "073-a-cell-registers-its-own-readiness-checks": "864a6595ba2aac74851c12fce662fbe6eb69d872f900875b8e235300f85f152a",
+      "073-a-cell-reports-its-own-readiness-checks": "02a2d7f83b996d5d3f918e1b9ee05520bfe3fe6b795bd1256fe1705c3304fe7b",
       "1-purpose": "aa622392100040773d59675f99366fbc2bee1aac5d8651124d96766fa9c75b31",
-      "2-territory": "e7ca8bfcd6d3ea7dd5b148f62487a93472fb5a25f7724feb64adbd6421ff469f",
-      "3-behavior": "f35ddca00cd312f88f65f828de1aac155210e4071b7dfd8553d9aa4a7b9941a4",
-      "4-functional-requirements": "0752a56db3e166a104c121b5c0158955aa96f537b5b0baa4e4835ecb055b0b00",
-      "5-acceptance-criteria": "345ff69525d6d9c0f67ee8279a3aaa5edf5101fc306da5732f85862862f424f2",
-      "6-out-of-scope": "d67484ab92c578ce959d55f106f6ae5b2e9ab0eb746dc5738c2d19da0631c305",
-      "7-open-question-for-ratification": "3480dec20dd7e74a50390fd393e650ca63696527d982cf4ae4e45ed51630fe3d",
-      "8-resolved-decisions": "0f6944e2c68bb86075d9aad54d05fd2e4d5ad320d13d5d68b9d28479a4f3153a",
-      "verification": "045e48726dd880237e5b04fcd983aabecc106d3a42af071927478ead169c5951"
+      "2-territory": "bdde60523816a7d9ae610d1f096864ab8e0b2ea6f791381fb87e0ac36a821ac4",
+      "3-behavior": "f9afdcb122fa161c259f3d9ba704c6e0328c5b1c6c4b325569eece708a5ddc0d",
+      "4-functional-requirements": "76cd98d67d5cbccb49cc1956d4c33b4b02c8ba0ba96e96280d398f77a572ca09",
+      "5-acceptance-criteria": "e1a34f83e3816534667cc027bb18440ac511c011c3259818930db00b78dd984c",
+      "6-out-of-scope": "0a63ff1c47d0eb51250a0260a2527a76a196068597175bbae4b877d081e6d0bd",
+      "7-resolved-decisions": "e5493af906193ebbd9ff3556d77ab751f6397b43329cb7686572d8d4f919afa4",
+      "verification": "03303c3439fce5a7639aa34a20dc06b1ab8e54b9c5f84af0a2b3ec83ae4be9b2"
     },
     "sectionHeadings": [
-      "073: A cell registers its own readiness checks",
+      "073: A cell reports its own readiness checks",
       "1. Purpose",
       "2. Territory",
       "3. Behavior",
       "4. Functional requirements",
       "5. Acceptance criteria",
       "6. Out of scope",
-      "7. Open question for ratification",
-      "8. Resolved decisions",
+      "7. Resolved decisions",
       "Verification"
     ],
     "specPath": "specs/073-cell-readiness-checks/spec.md",
     "status": "draft",
-    "summary": "`/readyz` answers for the store, the ledger and the identity provider, and an application cannot add to it. This spec adds a default-empty `Cell::readiness_checks`. A check is `reported`, which names a degraded application in the answer and leaves it 200, or `required`, which makes the cell not ready. Application checks run after the chassis's own, each under a deadline, and cannot hide a chassis failure.\n",
-    "title": "A cell registers its own readiness checks"
+    "summary": "`/readyz` answers for the store, the ledger and the identity provider, and an application cannot add to it. This spec adds a default-empty `Cell::readiness_checks`. A failing check is named in the answer, in the log and in a gauge, and leaves the cell ready: it reports a degraded application and never takes the cell out of service. Checks run after the chassis's own, each under a deadline, and cannot hide a chassis failure.\n",
+    "title": "A cell reports its own readiness checks"
   },
-  "shardHash": "0bcebaf138aa8e80047b8172e6d91fda82168b6f83423a7308f92b2d27461cf8",
+  "shardHash": "24379189ad2d00fb83a26adbde9298352335228f58d49c1e015979afc0957feb",
   "specVersion": "1.11.0"
 }
