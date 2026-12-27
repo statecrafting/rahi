@@ -275,6 +275,10 @@ volume), builds one archive from that replica's snapshot, its rauthy, and
 its keys, and uploads it. On a follower it exits 2 and the job moves to
 the next pod; the leader's run exits 0 and ends the job.
 
+Judge a backup by the bucket, not by the job's status: check that a recent
+archive is there. A CronJob applied from a copy of this file older than spec
+032 D-5 can report success without a backup, so apply the current one.
+
 Change the target in the CronJob's `RAHI_BACKUP_TARGET`. Retention is the
 bucket's lifecycle rule, not the chassis's. A restore is spec 030's
 `rahi restore <archive>` on a fresh volume before the first start, and it
