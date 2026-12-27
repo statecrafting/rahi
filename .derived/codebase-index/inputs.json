@@ -277,7 +277,7 @@
       "contentHash": "f29ecfab602778e37107e96e8e5dd9e5891529179d7f48669c41adea2954b89f"
     },
     "scripts/k8s-validate.sh": {
-      "contentHash": "c9c9330267632d1071833ac95ffa8c538295f2c355f55a4f2e8a4cd760102717"
+      "contentHash": "ea699b41afdf0fb9b6b6eb75e1a10b225d1aaa696f23b0b73a9804317d507043"
     },
     "scripts/no-release-with-legacy-age.sh": {
       "contentHash": "ab2e8c46067073c850827c25588e7237556c976345b627a193809950eb2d790e"

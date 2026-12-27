@@ -107,7 +107,7 @@ backup_job() {
     on {
       if ($0 ~ /^ *$/) { print; next }
       match($0, /^ */)
-      if (!ind) ind = RLENGTH
+      if (!seen) { seen = 1; ind = RLENGTH }
       if (RLENGTH < ind) exit
       print substr($0, ind + 1)
     }
@@ -124,10 +124,11 @@ if [ "$1" = get ]; then
   for _ in $CODES; do echo "rahi-$i"; i=$((i + 1)); done
   exit 0
 fi
-echo "$2" >> "$ASKED"
+pod=${2#pod/}
+echo "$pod" >> "$ASKED"
 i=0
 for code in $CODES; do
-  [ "$2" != "rahi-$i" ] || exit "$code"
+  [ "$pod" != "rahi-$i" ] || exit "$code"
   i=$((i + 1))
 done
 exit 99
