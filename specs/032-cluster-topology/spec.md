@@ -212,6 +212,24 @@ Helm packaging; multi-cluster; the object store's own lifecycle rules.
   the earlier manifest needs the new CronJob applied; its past job results do
   not show that an archive was written, and the bucket does. Rejected:
   checking the script's text, which would not show what a shell does with it.
+- **D-6 (2026-12-27, owner decision; reads B-1, B-5, B-7).** The CronJob
+  named `bitnami/kubectl:1.31`, a tag Docker Hub no longer serves, so a node
+  that had not cached it could not start the job. The job's image may run
+  commands inside the cell's pods, so whose image it is matters. `deploy/k8s`
+  now names the Kubernetes project's own `registry.k8s.io/kubectl` by digest.
+  That image has no shell, and one replica needs none: the job is one
+  `kubectl exec` into `rahi-0` and ends with the verb's exit code.
+  `deploy/n3` patches in the loop of B-5 and D-5, which needs a shell, on a
+  community image pinned by digest and not audited; that overlay is
+  unqualified and its operator chooses the image. The Role is limited to the
+  cell's pods by name. On Kubernetes 1.36 `create` alone on
+  `pods/exec` was enough, and `get` alone was not. The Role grants both, as a
+  working deployment does, for servers said to check `get` when `kubectl`
+  opens the exec over a WebSocket; that is untested here, and `get` lets the
+  job into no other pod. `scripts/k8s-validate.sh`
+  runs both forms and checks the Role. Rejected: a community image for every
+  cell; a verb that finds the leader from inside a pod, which needs a new call
+  between pods; one job per pod, where the followers' jobs fail every night.
 
 ## 8. Status
 

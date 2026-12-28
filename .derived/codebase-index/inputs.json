@@ -142,7 +142,7 @@
       "contentHash": "029c31c21a9f478db1fbbd9d7ff82c54922f3f7885b3fbac2193b3e61a269930"
     },
     "deploy/k8s/backup-cronjob.yaml": {
-      "contentHash": "ef398ef666f5890e6c2e9111d450a2d42079973cf2773b0c540eb013b93a8641"
+      "contentHash": "07765b786c0904e39235e8177629d6eb7d0488632069d1f6cea08a63426aa195"
     },
     "deploy/k8s/configmap.yaml": {
       "contentHash": "b131a146b747341544ad809bd7c09841f7591e4ad811b20fae146085d0e7b571"
@@ -195,8 +195,14 @@
     "deploy/n3-split/services.yaml": {
       "contentHash": "09fce1bcf1f2db87548d4c4300a4166ff53c55336f41fef08c2b54980ce7b978"
     },
+    "deploy/n3/backup-cronjob.yaml": {
+      "contentHash": "9d55f7c4f8c1c00eb835a7f346766fb5c907970c21ee689256e1940b80e74e40"
+    },
+    "deploy/n3/backup-role.yaml": {
+      "contentHash": "74b914cef7e126049e3123b840511c455bd046e617206a183bfbe62132a6dc3b"
+    },
     "deploy/n3/kustomization.yaml": {
-      "contentHash": "6d88e3c333ad5ee8949fc93153f49c7fe74fbc4d1e8e76f5669729d511efb7a1"
+      "contentHash": "4821ef0d899cf336f52f16ced0cfcdc01ed48c453afa803c52a5031a2831e9cf"
     },
     "deploy/n3/peers.yaml": {
       "contentHash": "3ac94b9105ab576f0056a2f28a2f81315afb01d9c2af6a6d15a3d42053837bca"
@@ -277,7 +283,7 @@
       "contentHash": "f29ecfab602778e37107e96e8e5dd9e5891529179d7f48669c41adea2954b89f"
     },
     "scripts/k8s-validate.sh": {
-      "contentHash": "ea699b41afdf0fb9b6b6eb75e1a10b225d1aaa696f23b0b73a9804317d507043"
+      "contentHash": "a787f8b5550ffee4a114bc68eab3e7e7c41e45d5cf1e130dbcdbf87723cf9458"
     },
     "scripts/no-release-with-legacy-age.sh": {
       "contentHash": "ab2e8c46067073c850827c25588e7237556c976345b627a193809950eb2d790e"
