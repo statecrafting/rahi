@@ -19,27 +19,33 @@ set -eu
 root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 [ -d "$root/specs" ] || exit 0
 
-# Spec 051's resolution order: the explicit override, then the binary this
-# repository builds, then PATH. A repository that builds its own must be
-# governed by the one it builds.
-spec_spine_bin() {
-  if [ -n "${SPEC_SPINE_BIN:-}" ] && [ -x "${SPEC_SPINE_BIN}" ]; then echo "${SPEC_SPINE_BIN}"; return 0; fi
-  if [ -x "$1/target/release/spec-spine" ]; then echo "$1/target/release/spec-spine"; return 0; fi
-  command -v spec-spine 2>/dev/null
-}
-
-sc=$(spec_spine_bin "$root") || sc=''
-if [ -z "$sc" ]; then
-  echo '[pre-commit] spec-spine absent, freshness check skipped (spec 046 3.5)'
-  exit 0
-fi
-
 refuse() {
   echo "[pre-commit] REFUSED: $1"
   echo "[pre-commit] fix: $2"
   echo '[pre-commit] bypass this one commit: git commit --no-verify'
   exit 1
 }
+
+# The engine is the first of these whose version is the pin (spec 001 D-34):
+# the one `make tools` installs, the one this repository builds, then PATH.
+# A file with no exact `=` pin gives an empty pin, and that refuses on purpose:
+# the install script and CI refuse it too, and an unpinned engine judges nothing.
+pin=$(sed -n 's/^required_version = "=\(.*\)"/\1/p' "$root/spec-spine.toml")
+sc=''
+passed=''
+for c in "$root/.bin/spec-spine" "$root/target/release/spec-spine" "$(command -v spec-spine 2>/dev/null || true)"; do
+  [ -n "$c" ] && [ -x "$c" ] || continue
+  v=$("$c" --version 2>/dev/null | awk '{print $NF}') || v=''
+  if [ "$v" = "$pin" ]; then sc=$c; break; fi
+  passed="$passed $c (${v:-no answer})"
+done
+if [ -z "$sc" ] && [ -n "$passed" ]; then
+  refuse "no spec-spine here is the pinned ${pin:-(no exact pin read)}; found:$passed" 'make tools'
+fi
+if [ -z "$sc" ]; then
+  echo '[pre-commit] spec-spine absent, freshness check skipped (spec 046 3.5)'
+  exit 0
+fi
 
 # 1. Freshness. `check` reads both committed trees and never writes (spec 075),
 # which is the property that lets a hook call it at all.
