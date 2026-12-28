@@ -6,7 +6,7 @@ kind: tooling
 domain: ops
 created: "2026-12-23"
 authors: ["Bartek Kus"]
-implementation: complete
+implementation: in-progress
 risk: low
 wave: 3
 depends_on:
@@ -27,7 +27,9 @@ summary: >
   makes "no release inside that window" a control rather than a promise: a step
   in the release path refuses to cut a `v*` tag while the workspace `age`
   dependency enables either legacy feature, so the window can exist on `main`
-  without any released tree ever carrying X25519.
+  without any released tree ever carrying X25519. The same step also refuses
+  while spec 063, the verb that re-keys a cell's backup key in place, is not
+  approved and complete (056 D-4).
 ---
 
 ## Purpose
@@ -47,7 +49,8 @@ a legacy feature is on, so the window is safe by construction.
 One script, `scripts/no-release-with-legacy-age.sh`, and two tag-only steps that
 run it: in `.github/workflows/release.yml`'s `package` job and in
 `.github/workflows/image.yml`'s `build` job. No crate changes.
-The check reads the workspace `age` dependency in `Cargo.toml`; rauthy's and
+The check reads the workspace `age` dependency in `Cargo.toml` and the front
+matter of spec 063's `spec.md`; rauthy's and
 hiqlite's own age usage is upstream and not in scope.
 
 ## Behavior
@@ -68,6 +71,11 @@ hiqlite's own age usage is upstream and not in scope.
   comment or elsewhere in the file, so it neither misses a multi-line features
   list nor trips on prose.
 
+- **B-4 (the re-key verb comes first; added 2026-12-28, D-6).** The same step
+  refuses while spec 063's front matter does not say `status: approved` and
+  `implementation: complete`, whatever `Cargo.toml` says. A spec that is
+  missing or unreadable, or that gives either key twice, refuses.
+
 ## Functional requirements
 
 - **FR-001.** `scripts/no-release-with-legacy-age.sh [CARGO_TOML]` exits 1 when
@@ -82,12 +90,18 @@ hiqlite's own age usage is upstream and not in scope.
   multi-line legacy list, a legacy feature further down a multi-line list, and
   a clean line under a comment naming "legacy") and
   asserts the check's verdict on each; it exits 0 only when all pass (B-3).
+- **FR-004 (added 2026-12-28, D-6).** The script reads
+  `specs/063-operator-backup-key-rekey/spec.md` beside the named `Cargo.toml`
+  and exits 1 when B-4 refuses. The self-test covers an approved and complete
+  spec, and a pending, in-progress, draft, missing, empty and contradictory one.
 
 ## Acceptance criteria
 
 - **AC-1.** `sh scripts/no-release-with-legacy-age.sh --self-test` exits 0.
 - **AC-2.** `sh scripts/no-release-with-legacy-age.sh Cargo.toml` exits 0 on
-  this workspace (the released tree carries no legacy feature).
+  this workspace (the released tree carries no legacy feature, and spec 063 is
+  complete). Until both hold it exits 1, and so does this spec's verification
+  (D-6).
 - **AC-3.** `.github/workflows/release.yml` runs the script in the `package`
   job and `.github/workflows/image.yml` in the `build` job, both guarded by
   `startsWith(github.ref, 'refs/tags/v')`.
@@ -138,6 +152,25 @@ hiqlite's own age usage is upstream and not in scope.
   back on, is refused. B-1 to B-3 hold unchanged; the check refuses more, never
   less. Rejected: resolved features from `cargo tree`, for D-1's reason and
   because the image job would then need a cargo step.
+- **D-6 (2026-12-28, owner decision; the guard waits for the re-key verb).**
+  Spec 056 D-4 allows no release before the re-key verb exists, and only the
+  first half of that was enforced: once 056's last part removes the legacy
+  features, this guard would have passed. It now also waits for spec 063.
+  `approved` alone says nothing here, because 063 was approved before it was
+  built; `complete` is what says the verb exists. The check trusts the spec's
+  recorded state and does not run the verb, which 063's own verification does.
+  It reads the spec's source and not the derived artifacts, which are read only
+  through `spec-spine`, a tool the image job does not have. The script keeps its
+  name, because two workflows call it. Until 063 completes, this spec's own
+  verification fails at AC-2. That is the hold, not a defect, and this spec is
+  `in-progress` until then (Status).
+
+## Status
+
+- **2026-12-28 (in-progress; AC-2 open).** B-4 and FR-004 are built, and AC-1
+  and AC-3 hold. AC-2 waits for two changes: 056's last part, which removes the
+  legacy features, and spec 063, which builds the re-key verb. When both have
+  landed, the script exits 0 here and this spec can be `complete` again.
 
 ## Verification
 

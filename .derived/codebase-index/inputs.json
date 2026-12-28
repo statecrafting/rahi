@@ -286,7 +286,7 @@
       "contentHash": "a787f8b5550ffee4a114bc68eab3e7e7c41e45d5cf1e130dbcdbf87723cf9458"
     },
     "scripts/no-release-with-legacy-age.sh": {
-      "contentHash": "ab2e8c46067073c850827c25588e7237556c976345b627a193809950eb2d790e"
+      "contentHash": "ed476d4574e71a85a90b9f32c7103864cd776a58af818a4e0ce5df9ce4cc0cdd"
     },
     "scripts/rauthy-pin-is-consistent.sh": {
       "contentHash": "7e67116fcc2d9fde68128b02043925622a3cdfc995e0c4861b2ee5378d222950"

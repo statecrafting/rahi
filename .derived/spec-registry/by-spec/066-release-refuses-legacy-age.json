@@ -47,17 +47,18 @@
       "wave": 3
     },
     "id": "066-release-refuses-legacy-age",
-    "implementation": "complete",
+    "implementation": "in-progress",
     "kind": "tooling",
     "risk": "low",
     "sectionDigests": {
-      "acceptance-criteria": "34271d40fea44227d8c3ecc2fb85db6828c0bef417a5b488fbbe295bab82d551",
-      "behavior": "b9fd58197f07d2a883577196f06338e6a1d06a9984499c9984b700fca1f45327",
-      "functional-requirements": "1b31a552bb48d28183cf0594d069f44c3f748faf86d9dde96578ee3d2a21e831",
+      "acceptance-criteria": "b3aa154b52d089fc9e4280d6d9a7106957729490bc13c1d483cc8c1379dd6903",
+      "behavior": "a308589cb5722f2f4d5f313d3ece8b3a707350ba16f8506229493766bb859fc0",
+      "functional-requirements": "ef94559eafd10643201c2ba5838d86eb4947fe82c261f15cc954f890a522a69f",
       "out-of-scope": "db97bc5e2ce377b71b0d7385bcc5ceb235fdbc1d8a65c2a4046e30dbc258bfed",
       "purpose": "9f11da686f55cdb5c7106f6fbf781a47b05bacc1f143e3b2d67aee25f54809c3",
-      "resolved-decisions": "939da7ed0a5bc5bdef0ccc87ab83f0741af20a4c81a5bc4244df15b9cae5ae12",
-      "territory": "bc352235b3f354a9775a78dc504d23e57c1c7b8fe90e5af4c7356189c2295291",
+      "resolved-decisions": "cac99382623b1942daf094de2aefb4757734a7882fd7917d839e0318c21786f6",
+      "status": "abddac75fcd615cb21d0625c1efd3e001fd09ba1e632b9ed442f485b3db902d0",
+      "territory": "43241a5511a88f6b6cfe88c11d6536cc5ce288f9144cecdbd016beecce298d34",
       "verification": "713aef15ac3496be1d296348c4bf21fcd8c3556f2827d7370ec6bbfae7f5c748"
     },
     "sectionHeadings": [
@@ -68,13 +69,14 @@
       "Acceptance criteria",
       "Out of scope",
       "Resolved decisions",
+      "Status",
       "Verification"
     ],
     "specPath": "specs/066-release-refuses-legacy-age/spec.md",
     "status": "approved",
-    "summary": "Spec 056's age 0.13 migration lands in parts (056 D-3), and between the part that turns age's `legacy` / `legacy-decrypt` features on and the part that turns them off there is a window on `main` where a backup would seal a classic X25519 recipient, which 056 B-1 and B-6 forbid in a released tree. This spec makes \"no release inside that window\" a control rather than a promise: a step in the release path refuses to cut a `v*` tag while the workspace `age` dependency enables either legacy feature, so the window can exist on `main` without any released tree ever carrying X25519.\n",
+    "summary": "Spec 056's age 0.13 migration lands in parts (056 D-3), and between the part that turns age's `legacy` / `legacy-decrypt` features on and the part that turns them off there is a window on `main` where a backup would seal a classic X25519 recipient, which 056 B-1 and B-6 forbid in a released tree. This spec makes \"no release inside that window\" a control rather than a promise: a step in the release path refuses to cut a `v*` tag while the workspace `age` dependency enables either legacy feature, so the window can exist on `main` without any released tree ever carrying X25519. The same step also refuses while spec 063, the verb that re-keys a cell's backup key in place, is not approved and complete (056 D-4).\n",
     "title": "The release path refuses to cut a tag while age's legacy features are on"
   },
-  "shardHash": "c82e28d5abf50d7f22cb41f135dadbe895b21814b3027a9df34eb99c54e472f1",
+  "shardHash": "335289b0a72cbad2437c04c0ea356abc75f853ca458f11187aae52bacf8f985d",
   "specVersion": "1.11.0"
 }
