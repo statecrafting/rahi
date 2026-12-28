@@ -1,7 +1,7 @@
 ---
 id: "074-service-client-tokens"
 title: "A service client's token names the client, and a service client is one an administrator created"
-status: draft
+status: approved
 kind: feature
 domain: identity
 created: "2026-12-27"

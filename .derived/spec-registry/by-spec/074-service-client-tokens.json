@@ -83,10 +83,10 @@
       "Verification"
     ],
     "specPath": "specs/074-service-client-tokens/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "A route can be declared service-callable (spec 025 B-4), but rauthy leaves the subject out of a client credentials token by default, and a token without a subject is refused everywhere. This spec adds `CLIENT_CREDENTIALS_MAP_SUB=true` to rauthy's fixed settings, so such a token names its client and the declaration works. It also states who may be a service: a client an administrator created. A service token of a client that registered itself is refused on every route.\n",
     "title": "A service client's token names the client, and a service client is one an administrator created"
   },
-  "shardHash": "11cbc9f4adc46da28fa688c5776d3d26ef7de6adf1a7de83ce8cf5818a74b00a",
+  "shardHash": "27489743ed9a1ed843d6601338c6870acd0157e5ca6455e9ac4bcedcfc67affb",
   "specVersion": "1.11.0"
 }
