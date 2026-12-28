@@ -6,7 +6,7 @@ kind: feature
 domain: ops
 created: "2026-12-22"
 authors: ["Bartek Kus"]
-implementation: pending
+implementation: in-progress
 risk: critical
 wave: 3
 depends_on:
@@ -32,6 +32,12 @@ extends:
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/lib.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/lib.rs", nature: additive }
   - { spec: "056-age-post-quantum-backup-key", unit: "crates/rahi-ops/src/lib.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/backup.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/verbs.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/tests/cli.rs", nature: additive }
+  - { spec: "053-upstream-dependency-return", unit: "crates/rahi-cli/tests/patched_volume_refused.rs", nature: additive }
+  - { spec: "032-cluster-topology", unit: "deploy/README.md", nature: additive }
+  - { spec: "032-cluster-topology", unit: "deploy/k8s/secret.example.yaml", nature: additive }
 establishes:
   - "crates/rahi-ops/src/rekey.rs"
   - "crates/rahi-ops/tests/rekey.rs"
@@ -214,6 +220,40 @@ rauthy environment.
   disaster-recovery time that the new key was never exercised. Alternative
   rejected: switching the key and reporting success without a round trip,
   which leaves the first real backup unverified.
+- **D-4 (2026-12-28, build decision; one atomic exchange).** FR-002 says the
+  classic key is renamed, and B-7 says `backup.key` is never missing. Two
+  plain renames leave an instant without it. The new key is written whole
+  under a staging name, `.backup.key.rekey`, exchanged with `backup.key` in
+  one call (`RENAME_EXCHANGE`), and the classic key, now under the staging
+  name, is renamed to its kept name. Both rules hold, and a re-run finishes
+  the last rename. Rejected: a hard link to the kept name, because while both
+  names are one file, any write to `backup.key` in place would destroy the
+  kept key too.
+- **D-5 (2026-12-28, build decision; a lock backups hold).** B-4 names the
+  mutual exclusion `backup` already observes. Between processes there was
+  none: `cell.lock` belongs to the running cell, and a backup attaches beside
+  it. `backup.lock`, beside the app store, is that exclusion now: every backup
+  holds it shared, so backups still run side by side, and a re-key holds it
+  alone. While a re-key runs, a backup refuses.
+- **D-6 (2026-12-28, build decision; the proof is recorded).** B-7 asks a
+  re-run to see that no backup under the new key was verified. A successful
+  re-key writes `rekey.marker` in the data directory: the hash of the new
+  recipient and the archive that was opened. It holds no secret. A record of
+  another key counts as none.
+- **D-7 (2026-12-28, build decision; the kept key is outside the key set).**
+  `KeySet::export` copied every file in the key directory into each archive,
+  so it would have read the kept classic key and sealed it into every new
+  backup. It skips the kept and the staging name, as B-5 requires.
+- **D-8 (2026-12-28, build decision; what is refused before the switch).**
+  Besides B-4's cases, the verb changes nothing when Rauthy does not answer,
+  because the proving backup needs it; when the key directory cannot be
+  written, as with a mounted Secret; and when a kept classic key is already
+  there, which it never overwrites. A mounted Secret is changed by its
+  operator, and the upgrade note in `deploy/README.md` says how.
+- **D-9 (2026-12-28, build decision; a rollback ends the run).** When
+  `backup.key` is missing and the classic key was moved aside, the verb puts
+  it back, exits 1 and says to run it again. It does not go on to re-key in
+  the same run, because FR-005 asks for the classic key at `backup.key`.
 
 ## Verification
 

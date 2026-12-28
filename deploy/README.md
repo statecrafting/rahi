@@ -391,6 +391,46 @@ B-8 (053 B-14). With no process on the volume, move
 `state_machine/db` and `state_machine/lock` aside and start again: the node
 rebuilds its state machine from its own log. Or restore a backup.
 
+## Upgrading a classic backup key (specs 056 and 063)
+
+Backups are sealed to a post-quantum age key. A cell first booted before that
+change holds a classic one: its `keys/backup.key` starts with
+`AGE-SECRET-KEY-1`. The cell still starts, but `preflight` fails and `backup`
+refuses until the key is replaced, so replace it right after the upgrade.
+
+**Before you start, know what happens to older archives.** Every archive taken
+before the re-key is sealed to the classic key. It can be restored only by a
+pre-056 release that is given that key. The new key does not open it, and
+nothing converts it. Keep the classic key for as long as you keep those
+archives.
+
+**When the key directory is on the volume,** run this once inside the running
+container:
+
+```sh
+rahi backup rekey
+```
+
+It refuses while a backup is running, and changes nothing if Rauthy does not
+answer. Otherwise it installs a new post-quantum key, moves the classic one to
+`keys/backup.key.classic-pre-056`, takes a backup into `<data>/backups` and
+opens that backup with the new key. Exit `0` means all of that worked. If it
+was interrupted, or says that the backup failed, run it again.
+
+Then copy `backup.key.classic-pre-056` offline and remove it from the volume.
+Archives never carry it. Take the next `rahi backup --to s3://...` at once: the
+bucket holds nothing sealed to the new key until then.
+
+**When the keys are a mounted Secret,** the verb refuses, because it cannot
+write there. Replace the key in the Secret:
+
+1. Save the Secret's current `backup.key` offline.
+2. Mint a new one: `rahi first-boot --export` prints a complete new key set.
+   Take only its `backup.key` value, and discard the rest.
+3. Put that value into the cell's Secret as `backup.key`. Change no other key.
+4. Restart the pod, run `rahi preflight`, then take a backup and check that it
+   is in the bucket.
+
 ## Token lifetimes and revocation
 
 Spec 025 B-5, spec 038 and spec 043 B-6. As built:

@@ -15,6 +15,7 @@ pub const VERBS: &[&str] = &[
     "preflight",
     "migrate",
     "backup",
+    "backup rekey",
     "restore",
     "ledger verify",
     "ledger export",
@@ -63,6 +64,8 @@ pub enum Verb {
         /// absent.
         to: Option<String>,
     },
+    /// Spec 063: move a classic backup key to a post-quantum one in place.
+    BackupRekey,
     /// B-6; `key` is `--key`, the backup identity file when the volume has
     /// no key set yet; `adopt` is `--adopt` (spec 036 B-9).
     Restore {
@@ -160,6 +163,10 @@ pub fn usage() -> String {
             "one encrypted archive: both stores, the keys, a manifest",
         ),
         (
+            "backup rekey",
+            "MUTATES: replace a classic backup key, once, and prove the new one (spec 063)",
+        ),
+        (
             "restore <archive> [--key <file>] [--adopt]",
             "a cluster reset from one archive; single-shot by marker",
         ),
@@ -250,6 +257,7 @@ where
         "migrate" => migrate_flags(&rest),
         "backup" => match rest.as_slice() {
             [] => Ok(Verb::Backup { to: None }),
+            ["rekey"] => Ok(Verb::BackupRekey),
             ["--to", to] => Ok(Verb::Backup {
                 to: Some((*to).to_owned()),
             }),

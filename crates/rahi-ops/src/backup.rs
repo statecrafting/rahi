@@ -15,6 +15,7 @@ use rahi_types::{Config, Error, Result};
 
 use crate::KeySet;
 use crate::archive::{self, APP_DIR, ArchiveManifest, ArchiveSchema, KEYS_DIR, Part, RAUTHY_DIR};
+use crate::cell_lock::LockFile;
 use crate::rauthy_api::RauthyApi;
 
 /// The scheme `--to` uses for a bucket.
@@ -33,6 +34,32 @@ pub const ENV_S3_ACCESS_KEY: &str = "RAHI_BACKUP_S3_ACCESS_KEY";
 pub const ENV_S3_SECRET_KEY: &str = "RAHI_BACKUP_S3_SECRET_KEY";
 /// See [`ENV_S3_ENDPOINT`]; `true` for path-style addressing.
 pub const ENV_S3_PATH_STYLE: &str = "RAHI_BACKUP_S3_PATH_STYLE";
+
+/// The lock every backup holds shared and a re-key holds exclusively (spec
+/// 063 B-4), beside the app store.
+pub const BACKUP_LOCK_FILE: &str = "backup.lock";
+
+/// Take [`BACKUP_LOCK_FILE`] beside the app store at `store_dir`, or refuse:
+/// backups may run side by side, and a re-key runs alone.
+///
+/// # Errors
+///
+/// [`Error::Conflict`] when the lock is held the other way; [`Error::Io`]
+/// when it cannot be opened.
+pub fn lock(store_dir: &Path, exclusive: bool) -> Result<LockFile> {
+    let path = store_dir.with_file_name(BACKUP_LOCK_FILE);
+    crate::cell_lock::try_lock(&path, exclusive)?.ok_or_else(|| {
+        Error::Conflict(format!(
+            "{} is held: {}; nothing was changed (spec 063 B-4)",
+            path.display(),
+            if exclusive {
+                "a backup or another re-key is running on this cell"
+            } else {
+                "the backup key is being re-keyed, so no backup may start"
+            }
+        ))
+    })
+}
 
 /// Where an archive goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,8 +202,23 @@ pub async fn run(
 ///
 /// # Errors
 ///
-/// As [`run`].
+/// As [`run`], plus [`Error::Conflict`] while the backup key is being
+/// re-keyed (spec 063 B-4).
 pub async fn run_at_epoch(
+    store: &Store,
+    rauthy: &RauthyApi,
+    keys: &KeySet,
+    manifest_hash: &str,
+    epoch: Option<crate::archive::ArchiveEpoch>,
+    to: &Destination,
+    env: &dyn rahi_types::EnvReader,
+) -> Result<Outcome> {
+    let _shared = lock(&store.config().data_dir, false)?;
+    run_locked(store, rauthy, keys, manifest_hash, epoch, to, env).await
+}
+
+/// [`run_at_epoch`] for a caller that already holds [`BACKUP_LOCK_FILE`].
+pub(crate) async fn run_locked(
     store: &Store,
     rauthy: &RauthyApi,
     keys: &KeySet,
