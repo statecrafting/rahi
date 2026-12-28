@@ -6,7 +6,7 @@ kind: tooling
 domain: ops
 created: "2026-12-23"
 authors: ["Bartek Kus"]
-implementation: complete
+implementation: in-progress
 risk: low
 wave: 3
 depends_on:
@@ -162,7 +162,15 @@ hiqlite's own age usage is upstream and not in scope.
   It reads the spec's source and not the derived artifacts, which are read only
   through `spec-spine`, a tool the image job does not have. The script keeps its
   name, because two workflows call it. Until 063 completes, this spec's own
-  verification fails at AC-2. That is the hold, not a defect.
+  verification fails at AC-2. That is the hold, not a defect, and this spec is
+  `in-progress` until then (Status).
+
+## Status
+
+- **2026-12-28 (in-progress; AC-2 open).** B-4 and FR-004 are built, and AC-1
+  and AC-3 hold. AC-2 waits for two changes: 056's last part, which removes the
+  legacy features, and spec 063, which builds the re-key verb. When both have
+  landed, the script exits 0 here and this spec can be `complete` again.
 
 ## Verification
 
