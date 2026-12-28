@@ -31,7 +31,7 @@
       "contentHash": "5e39637ab19f54b29c19154a13161c94da5511ad696b8ff1626950da68412e29"
     },
     ".claude/settings.json": {
-      "contentHash": "587977f76044ea315e4b6954cb5713e1de6faa6bef4675b646a166463255e9cd"
+      "contentHash": "3dbe63bca4db9c8441efa508ef660491f91a3fa26367e0025637c9f9d4816133"
     },
     ".claude/skills.sha256": {
       "contentHash": "72792b6c24ccafb6e6c20efd349867262907915e2c2b0b95e59480f583687b00"
@@ -79,7 +79,7 @@
       "contentHash": "db2adc9daa741b04b6ab1e75bcc1eeacfec078f1e4a0134d299103f1c9304b81"
     },
     ".githooks/pre-commit": {
-      "contentHash": "1e44a987b066fd127395b8212285e9bb3e71d1eb69165990c1cb0df4e3972b18"
+      "contentHash": "9b01ff1ee9cf9a00673ab44875b7f580c2cc68ac3ee5f41d0a08a138b29af24a"
     },
     ".github/consumer-cell/Cargo.registry.toml.in": {
       "contentHash": "e3d51f9bb3d19865fa3552f07b9cf8b1e285616fb9c099c1dcd79b1246909f02"
@@ -124,16 +124,16 @@
       "contentHash": "267962ad307e5707f2a025ce1fa40b80d52cd0cf3f8c8bdb25d03a6459366a1a"
     },
     "AGENTS.md": {
-      "contentHash": "10bc1c1124191255391cc85dd1fde6c25ff607106fc8c75c2cfb21141885342d"
+      "contentHash": "deaf5bc1a04ec89bbf1a13de5435386e60053569b409c087d84b682778103fdc"
     },
     "CLAUDE.md": {
-      "contentHash": "86c7df2b54c374f1ae66a0c7b2592ceb003511f1601b70deba10b6ae83ea7b16"
+      "contentHash": "1ded8f063b957d1136238a0c3f6de96ed9b5a206d3323a8ba88e82a78afea6f3"
     },
     "CODEOWNERS": {
       "contentHash": "be9b4a2ce0c6f28cfbcce6e455c79929f85229a3751d3b1634d4230d41aae3b0"
     },
     "Makefile": {
-      "contentHash": "5d8f87b7cf9e20861e94634f77336a2f457172076076646e136424ee30bf133e"
+      "contentHash": "0851567040b714aef481ec8b25a45d211c73f21bb2aea29e35525fcf04b5f044"
     },
     "crates/rahi-ops/rauthy.env.template": {
       "contentHash": "4987166bc41e2a62f08203e960c40deb4f018a6b73d1d3480080796c13e8bd71"
