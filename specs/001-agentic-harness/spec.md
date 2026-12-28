@@ -42,8 +42,8 @@ summary: >
   backlog protocol, prime, setup, next, build, verify, spec, ship, shepherd,
   and the two it calls, commit and code-review), the four pipeline agents,
   the standing and path-scoped rules (including the chassis invariants
-  checklist), the hooks that report derived-artifact freshness and block an
-  ungated PR, the Makefile that is the one source of truth for what CI
+  checklist), the reliance on Statecraft's own hooks, the commit-boundary
+  hook, the Makefile that is the one source of truth for what CI
   validates, and the CI workflow that re-runs the same gate. The harness
   is what makes the corpus buildable by claude-observatory.
 ---
@@ -133,20 +133,18 @@ may not change the protocol's substance without an amendment.
   --no-verify` bypasses one commit. A commit-time run has no PR body, so a
   change needing a `Spec-Drift-Waiver:` is refused here and waived at the
   PR, where the gate judges the pushed commits.
-- **B-4 (hooks).** `.claude/settings.json` wires: `SessionStart` (report
-  registry and index freshness through `spec-spine check`), `PostToolUse` on
-  `Edit|Write` (recompile after a spec edit; freshness check after any
-  hashed-input edit), `PreToolUse` on `Bash` (block `gh pr create` unless the
-  freshness read answered fresh, `.derived/` is committed, and the coupling
-  gate is green or a `Spec-Drift-Waiver:` is inline in the body; block a
-  `git push` that would update the default branch, which a tag push does
-  not), and `Stop` (report a stale tree, never regenerate one). Every hook
-  resolves the repository the command acts on and the binary that governs it
-  ($SPEC_SPINE_BIN, then that repository's own release build, then PATH), and
-  the PR gate reads `check`'s four exit codes distinctly, so a binary too old
-  to answer is reported as a read that did not happen rather than as
-  staleness. Permissions allow the read-only git verbs, `cargo`, `make`, and
-  `spec-spine`; they deny publishing and destructive `gh` verbs.
+- **B-4 (hooks; amended 2026-12-27, D-34).** This repository carries no
+  Claude Code hooks: `.claude/settings.json` holds permissions and attribution
+  only. The local hooks are Statecraft's own. `statecraft-cli home apply`
+  installs them once per machine, for every repository that has
+  `.statecraft/environment.json`. They report freshness at session start and
+  at stop, recompile the registry after a spec edit, check freshness after a
+  hashed-input edit, and refuse a `gh pr create` whose tree does not pass and
+  a `git push` that would update the default branch. A machine or cloud
+  session without `home apply` has no local gate but the opt-in commit
+  boundary of B-10, and CI. Permissions allow the read-only git verbs,
+  `cargo`, `make`, and `spec-spine`; they deny publishing and destructive `gh`
+  verbs.
 - **B-5 (skills).** `.claude/skills/` ships ten skills, the closed graph
   the protocol reaches: eight that sequence "Working the backlog" (`/prime`,
   `/setup`, `/next`, `/build <id>`, `/verify <id>`, `/spec`, `/ship`,
@@ -185,10 +183,14 @@ may not change the protocol's substance without an amendment.
   section. `make verify SPEC=<id>` and `/verify <id>` both wrap that verb,
   and the orchestrator's verify stage runs the same one after merge. This
   repository ships no second implementation of it.
-- **FR-003.** Every hook exits 0 when `spec-spine` or `jq` is absent,
-  printing what was skipped, so a missing tool never blocks a session.
-- **FR-004.** The `PreToolUse` PR gate refreshes the index before coupling
-  and blocks when `.derived/` is left uncommitted by that refresh.
+- **FR-003 (amended 2026-12-27, D-34).** `.githooks/pre-commit` exits 0 when
+  `spec-spine` is absent, and stops after its freshness check when `jq` is,
+  printing what was skipped. When engines are present and none is the version
+  `spec-spine.toml` pins exactly, or it pins none, it refuses and names
+  `make tools`.
+- **FR-004 (amended 2026-12-27, D-34).** `make tools` installs the pinned
+  engine into `.bin/`, where the commit-boundary hook and Statecraft's hooks
+  look first.
 
 ## 5. Acceptance criteria
 
@@ -1203,6 +1205,28 @@ They now run `scripts/statecraft/install-spec-spine.sh`, which
 and builds with cargo when the release cannot be fetched. The same version
 is installed as before. The Makefile's local setup target is unchanged.
 
+D-34 (2026-12-27, owner decision; Statecraft's own hooks). The owner decided
+that Statecraft's own hooks replace the ones this repository carried, which
+were a copy of the spec-spine kit's. The kit was removed upstream in 0.23.0,
+so the copy received no fixes, and it chose the engine without reading the pin
+(D-14 measured that hazard). `.claude/settings.json` loses its `hooks`;
+permissions and attribution stay. B-4, FR-003, FR-004 and the summary are
+amended to match.
+
+The owner accepted the consequence: a machine or cloud session without
+`home apply` has no local gate, only CI, unless the clone enabled the commit
+boundary (B-10). CI judges the same tree and is unchanged.
+
+`.githooks/pre-commit` had the same engine lookup. It now takes the first of
+`.bin/spec-spine`, `target/release/spec-spine` and `PATH` whose version is the
+pin, and no longer reads `SPEC_SPINE_BIN`. `make tools` runs the profile's
+install script. FR-004 described a refresh inside the pull-request gate, which
+B-4 had already ruled out.
+
+The ten skills stay the frozen bytes of D-15. `/setup` still says that the
+hooks in `.claude/settings.json` use `jq`; `AGENTS.md` states what is true
+now, as B-5 asks of a project fact.
+
 ## Verification
 
 ```verify:cli
@@ -1257,6 +1281,10 @@ test -f CODEOWNERS
 # B-10 / AC-5: the commit boundary is executable and opt-in per clone.
 test -x .githooks/pre-commit
 test -x .githooks/enable-hooks.sh
+# D-34 / B-4: no Claude Code hooks here; the commit boundary reads the pin.
+python3 -c 'import json; assert "hooks" not in json.load(open(".claude/settings.json"))'
+sh -c '! grep -q SPEC_SPINE_BIN .githooks/pre-commit'
+grep -q 'install-spec-spine.sh' Makefile
 # B-10: it judges the change being committed, and it refuses rather than
 # repairs, so neither writing verb may appear in it.
 grep -q -- '--include-uncommitted' .githooks/pre-commit

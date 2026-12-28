@@ -123,6 +123,7 @@ const MAX_RAUTHY_DURATION_SECS: u64 = u32::MAX as u64;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DynamicClients {
     resource: String,
+    allowed_resources: Vec<String>,
     scopes: BTreeSet<String>,
     token_lifetime_secs: u64,
     reg_interval: String,
@@ -133,7 +134,8 @@ impl DynamicClients {
     /// the cell's access token lifetime in seconds.
     ///
     /// [`SCOPE_OPENID`] is always among the scopes. The resource is the
-    /// published one and nothing else: no wildcard, no second form.
+    /// published one and nothing else, allowed in each form that names it
+    /// ([`Resource::forms`], spec 052 D-4): no wildcard, no other path.
     ///
     /// # Errors
     ///
@@ -145,6 +147,7 @@ impl DynamicClients {
         I: IntoIterator<Item = S>,
         S: Into<String>,
     {
+        let allowed_resources = resource.forms().map(str::to_owned).collect();
         let resource = resource.as_str();
         if !is_one_entry(resource) {
             return Err(Error::Config(format!(
@@ -171,6 +174,7 @@ impl DynamicClients {
         }
         Ok(Self {
             resource: resource.to_owned(),
+            allowed_resources,
             scopes: granted,
             token_lifetime_secs,
             reg_interval: RAUTHY_RATE_LIMIT_REG.to_owned(),
@@ -226,6 +230,13 @@ impl DynamicClients {
     #[must_use]
     pub fn resource(&self) -> &str {
         &self.resource
+    }
+
+    /// The strings rauthy's allow-list holds for that one resource (spec 052
+    /// D-4): the published form first.
+    #[must_use]
+    pub fn allowed_resources(&self) -> &[String] {
+        &self.allowed_resources
     }
 
     /// The scopes a dynamic client may be granted (B-4), ordered.
@@ -466,7 +477,10 @@ impl Registration {
             Self::Off => vec![(RAUTHY_ENABLE_VAR, "false".to_owned())],
             Self::Token | Self::Open => vec![
                 (RAUTHY_ENABLE_VAR, "true".to_owned()),
-                (RAUTHY_ALLOWED_RESOURCES_VAR, settings.resource.clone()),
+                (
+                    RAUTHY_ALLOWED_RESOURCES_VAR,
+                    settings.allowed_resources.join("\n"),
+                ),
                 (
                     RAUTHY_ALLOWED_SCOPES_VAR,
                     settings
@@ -618,8 +632,8 @@ mod tests {
         let env = Registration::Open.rauthy_env(&settings);
         assert_eq!(
             value(&env, RAUTHY_ALLOWED_RESOURCES_VAR),
-            Some("https://cell.example.com"),
-            "the published resource and nothing else: one line, no wildcard, no second form"
+            Some("https://cell.example.com\nhttps://cell.example.com/"),
+            "the published resource in its two equal forms and nothing else (D-4)"
         );
         assert_eq!(
             value(&env, RAUTHY_ALLOWED_SCOPES_VAR),

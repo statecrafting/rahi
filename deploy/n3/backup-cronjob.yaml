@@ -1,0 +1,43 @@
+# Three replicas: the verb exits 2 on a follower, so the job walks the pods in
+# ordinal order until the leader has made the backup (spec 032 B-5, D-6).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: rahi-backup
+spec:
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: backup
+              # The loop needs a shell, which the Kubernetes project's kubectl
+              # image does not have. This is a community image, pinned by
+              # digest; nobody here has audited it, and this job may run
+              # commands inside the cell's pods. Choose the image you trust: it
+              # needs kubectl, /bin/sh and sort.
+              image: alpine/kubectl:1.36.4@sha256:a2cd8ee034cbe04d651e565b3373299b31921de5c2af86490559e21b3e197808
+              command: ["/bin/sh", "-ec"]
+              args:
+                - |
+                  pods=$(kubectl get pods -l app.kubernetes.io/name=rahi \
+                    -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | sort)
+                  [ -n "$pods" ] || { echo "no rahi pods"; exit 1; }
+                  for pod in $pods; do
+                    echo "backup: trying $pod"
+                    # Read the status here: after an `if ... fi` whose
+                    # condition was false, `$?` is 0 and hides the failure.
+                    code=0
+                    kubectl exec "$pod" -c rahi -- rahi backup --to "$RAHI_BACKUP_TARGET" || code=$?
+                    if [ "$code" -eq 0 ]; then
+                      echo "backup: $pod is the leader; done"
+                      exit 0
+                    fi
+                    if [ "$code" -ne 2 ]; then
+                      echo "backup: $pod failed with $code"
+                      exit "$code"
+                    fi
+                    echo "backup: $pod is a follower (exit 2); next"
+                  done
+                  echo "backup: no leader among: $pods"
+                  exit 2

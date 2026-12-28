@@ -112,9 +112,11 @@ fn a_classic_x25519_backup_key_is_refused_by_name() {
 fn an_archive_sealed_only_to_a_classic_x25519_recipient_is_refused_by_name() {
     // An age v1 header carrying a single `X25519` recipient stanza, built
     // from bytes so no `legacy` feature is linked to produce it. Each
-    // base64 field is 43 characters (base64 of 32 zero bytes, unpadded),
-    // which is what age's `--- ` MAC line and a one-line stanza body expect;
-    // the refusal fires on the stanza tag before any decryption, so the
+    // base64 field is 43 characters (base64 of 32 zero bytes, unpadded):
+    // the ephemeral share is 32 bytes, the wrapped file key is 32 bytes, and
+    // the MAC is HMAC-SHA-256, 32 bytes, which age 0.13 reads as exactly 43
+    // characters (`ENCODED_MAC_LENGTH` in its `format.rs`). A header age
+    // could not parse would fail this test, not pass it. The refusal fires on the stanza tag before any decryption, so the
     // bytes need not be a cryptographically valid archive.
     let field = "A".repeat(43);
     let mut bytes =

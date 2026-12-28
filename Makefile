@@ -40,7 +40,7 @@ OWNERSHIP ?= auto
 COUPLE ?= 1
 PR_BODY ?=
 
-.PHONY: setup gate refresh spec-dag k8s ci build test lint fmt deny coverage attest verify help
+.PHONY: setup tools gate refresh spec-dag k8s ci build test lint fmt deny coverage attest verify help
 
 ## setup: install the pinned spec-spine and prove the governed loop once
 setup:
@@ -52,6 +52,12 @@ setup:
 	    || SPEC_SPINE_VERSION="v$(SPEC_SPINE_VERSION)" sh -c 'curl -fsSL https://raw.githubusercontent.com/statecrafting/spec-spine/main/install.sh | sh'; \
 	fi
 	$(SPEC_SPINE) --version
+
+## tools: install the spec-spine that spec-spine.toml pins into .bin/, where the hooks look first
+# The script is on main already: the setup profile renders it, and CI installs
+# spec-spine with it.
+tools:
+	sh scripts/statecraft/install-spec-spine.sh
 
 ## gate: the governed loop, READ-ONLY throughout (check, lint, coverage, couple, dag); OWNERSHIP=auto|1|0 COUPLE=1|0 PR_BODY=<file>
 # A gate that writes repairs what it is meant to judge, so this uses `check`

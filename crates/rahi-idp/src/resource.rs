@@ -65,6 +65,7 @@ pub struct ResourceMetadata {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Resource {
     origin: String,
+    with_root_path: Option<String>,
     authorization_server: String,
     documentation: String,
     registration: Registration,
@@ -88,6 +89,7 @@ impl Resource {
         })?;
         Ok(Self {
             origin: origin.to_owned(),
+            with_root_path: root_path_form(origin),
             authorization_server: idp.issuer.clone(),
             documentation: format!("{origin}{DOCUMENTATION_PATH}"),
             registration: Registration::default(),
@@ -121,6 +123,19 @@ impl Resource {
     #[must_use]
     pub fn audience(&self) -> &str {
         &self.origin
+    }
+
+    /// Every string that names this resource: the published one, and, when it
+    /// is an origin with no path, the same origin followed by `/`.
+    ///
+    /// RFC 3986 section 6.2.3 makes an empty path and `/` equivalent under
+    /// `http` and `https`, and a client that builds the value with a URL
+    /// parser sends the second form (spec 052 D-4, D-20). Nothing else is
+    /// equal: a public URL that has a path keeps its one form, and no other
+    /// path, port, host or scheme is in this list. [`Resource::as_str`] stays
+    /// the only form this cell publishes.
+    pub fn forms(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.origin.as_str()).chain(self.with_root_path.as_deref())
     }
 
     /// The authorization server: the origin plus rauthy's issuer path.
@@ -179,6 +194,12 @@ impl Resource {
     pub fn challenge_with(&self, error: &str) -> String {
         format!("{}, error=\"{error}\"", self.challenge())
     }
+}
+
+/// `url` followed by `/` when it is a scheme and an authority with no path.
+fn root_path_form(url: &str) -> Option<String> {
+    let (_, rest) = url.split_once("://")?;
+    (!rest.is_empty() && !rest.contains('/')).then(|| format!("{url}/"))
 }
 
 /// The one route this module serves: the metadata document, unauthenticated
@@ -254,6 +275,30 @@ mod tests {
         assert_eq!(
             document.resource_documentation,
             "https://cell.example.com/docs/api"
+        );
+    }
+
+    /// Spec 052 D-4: an origin and the origin plus `/` are one resource, the
+    /// published form comes first, and a URL with a path has one form.
+    #[test]
+    fn only_an_origin_with_no_path_has_a_second_form() {
+        for origin in [
+            "https://cell.example.com",
+            "https://cell.example.com:8443",
+            "http://localhost:8080",
+        ] {
+            let resource = resource(origin);
+            let slashed = format!("{origin}/");
+            assert_eq!(
+                resource.forms().collect::<Vec<_>>(),
+                vec![origin, slashed.as_str()]
+            );
+            assert_eq!(resource.metadata().resource, origin, "one form published");
+        }
+        let nested = resource("https://cell.example.com/app");
+        assert_eq!(
+            nested.forms().collect::<Vec<_>>(),
+            vec!["https://cell.example.com/app"]
         );
     }
 
