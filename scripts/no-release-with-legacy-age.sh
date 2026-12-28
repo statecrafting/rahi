@@ -9,13 +9,21 @@
 # path, it fails if the root manifest or any workspace member enables either
 # legacy feature of `age`. It makes the "no release inside the window" a control, not a promise.
 #
+# It also refuses while spec 063, the verb that re-keys a cell's backup key in
+# place, is not approved and complete (spec 066 B-4). A release refuses a cell's
+# classic backup key, so its operator needs that verb (spec 056 D-4). The spec
+# is read beside CARGO_TOML, and one that is missing or unreadable refuses.
+#
 # Usage:
 #   no-release-with-legacy-age.sh [CARGO_TOML]   # default ./Cargo.toml
 #   no-release-with-legacy-age.sh --self-test
 #
-# Exit 0 if no legacy feature is enabled, 1 if one is, 2 on a usage error.
+# Exit 0 if a release may be cut, 1 if a legacy feature is enabled or the re-key
+# verb is not complete, 2 on a usage error.
 
 set -eu
+
+REKEY_SPEC=specs/063-operator-backup-key-rekey/spec.md
 
 list=$(mktemp)
 trap 'rm -f "$list"' EXIT
@@ -54,6 +62,39 @@ check_manifest() {
   settings=$(age_settings "$1")
   if printf '%s\n' "$settings" | grep -E '"legacy"|"legacy-decrypt"|"default"|"age\??/(legacy|default)|default-features[[:space:]]*=[[:space:]]*true' >&2; then
     echo "no-release-with-legacy-age: $1 enables a classic X25519 feature of age, by name or through its default features (above); a release must not seal X25519 (spec 056 B-1, B-6)" >&2
+    return 1
+  fi
+}
+
+# Print the value of a top-level key in a spec's front matter, which is the
+# block between a `---` on the first line and the next one. A key given twice
+# prints twice, and a block that never closes prints nothing.
+front_matter() { # $1: the spec; $2: the key
+  awk -v key="$2" '
+    { sub(/\r$/, "") }
+    NR == 1 { if ($0 != "---") exit; next }
+    $0 == "---" { printf "%s", out; exit }
+    index($0, key ":") == 1 {
+      value = substr($0, length(key) + 2)
+      sub(/[[:space:]]+#.*/, "", value)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+      gsub(/^"|"$/, "", value)
+      out = out value "\n"
+    }
+  ' "$1"
+}
+
+# Refuse unless the re-key verb is ratified and built (spec 066 B-4).
+check_rekey() { # $1: the repository root
+  spec="$1/$REKEY_SPEC"
+  if [ ! -f "$spec" ] || [ ! -r "$spec" ]; then
+    echo "no-release-with-legacy-age: cannot read $spec, which says whether the backup re-key verb exists (spec 066 B-4)" >&2
+    return 1
+  fi
+  status=$(front_matter "$spec" status)
+  built=$(front_matter "$spec" implementation)
+  if [ "$status" != approved ] || [ "$built" != complete ]; then
+    echo "no-release-with-legacy-age: spec 063 is status '$status', implementation '$built'; a release needs its re-key verb approved and complete (spec 066 B-4, spec 056 D-4)" >&2
     return 1
   fi
 }
@@ -98,14 +139,25 @@ check_cargo() {
       check_manifest "$member" || bad=1
     done
   done < "$list"
+  check_rekey "$root" || bad=1
   [ "$bad" -eq 0 ] || return 1
-  echo "no-release-with-legacy-age: age carries no legacy feature in $n manifest(s); safe to release."
+  echo "no-release-with-legacy-age: age carries no legacy feature in $n manifest(s), and the re-key verb is complete; safe to release."
 }
 
 self_test() {
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp" "$list"' EXIT
   rc=0
+
+  # The fixtures sit beside a built spec 063, so each case below is judged on
+  # its manifest alone; case 8 is about the spec.
+  ready='---\nid: "063"\nstatus: approved\nimplementation: complete\n---\n'
+  rekey() { # $1: the repository root; $2: the spec's text
+    mkdir -p "$1/${REKEY_SPEC%/*}"
+    printf '%b' "$2" > "$1/$REKEY_SPEC"
+  }
+  rekey "$tmp" "$ready"
+  rekey "$tmp/ws" "$ready"
 
   # 1. The end-state line (no legacy) passes.
   printf '[workspace.dependencies]\nage = { version = "0.13", default-features = false }\n' > "$tmp/clean.toml"
@@ -178,6 +230,31 @@ self_test() {
   member allowed "a plain age dependency (multi-line members list)" '[dependencies]\nage = { workspace = true }\n'
   member refused "an inline legacy feature (multi-line members list)" '[dependencies]\nage = { workspace = true, features = ["legacy"] }\n'
   member refused "a crate feature naming age/legacy" '[features]\nold = [\n  "age/legacy-decrypt",\n]\n'
+
+  # 8. Spec 063 must say approved and complete, in its front matter, once each
+  # (the workspace is clean of legacy features here).
+  spec063() { # $1: allowed or refused; $2: what; $3: the spec's text
+    printf '[dependencies]\nage = { workspace = true }\n' > "$tmp/ws/crates/b/Cargo.toml"
+    rekey "$tmp/ws" "$3"
+    got=0; check_cargo "$tmp/ws/Cargo.toml" > /dev/null 2>&1 || got=$?
+    case "$1 $got" in
+      "allowed 0" | "refused 1") echo "ok: a spec 063 $2 is $1" ;;
+      *) echo "FAIL: a spec 063 $2 should be $1 (exit $got)"; rc=1 ;;
+    esac
+  }
+  spec063 allowed "approved and complete" "$ready"
+  spec063 allowed "approved and complete, quoted, with a comment" '---\nstatus: "approved"\nimplementation: complete # built\n---\n'
+  spec063 refused "approved and pending" '---\nstatus: approved\nimplementation: pending\n---\n'
+  spec063 refused "approved and in progress" '---\nstatus: approved\nimplementation: in-progress\n---\n'
+  spec063 refused "complete but still a draft" '---\nstatus: draft\nimplementation: complete\n---\n'
+  spec063 refused "without an implementation key" '---\nstatus: approved\n---\n'
+  spec063 refused "complete only in its text" '---\nstatus: approved\nimplementation: pending\n---\nimplementation: complete\n'
+  spec063 refused "that says both pending and complete" '---\nstatus: approved\nimplementation: pending\nimplementation: complete\n---\n'
+  spec063 refused "whose front matter never closes" '---\nstatus: approved\nimplementation: complete\n'
+  spec063 refused "that is empty" ''
+  rm "$tmp/ws/$REKEY_SPEC"
+  got=0; check_cargo "$tmp/ws/Cargo.toml" > /dev/null 2>&1 || got=$?
+  if [ "$got" -eq 1 ]; then echo "ok: a missing spec 063 is refused"; else echo "FAIL: a missing spec 063 should be refused (exit $got)"; rc=1; fi
 
   if [ "$rc" -eq 0 ]; then echo "no-release-with-legacy-age: self-test passed"; else echo "no-release-with-legacy-age: self-test FAILED" >&2; fi
   return "$rc"
