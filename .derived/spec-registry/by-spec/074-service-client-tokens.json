@@ -1,0 +1,92 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2026-12-27",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "025-api-tokens-and-resource-server",
+      "052-self-registered-client-tokens",
+      "071-rauthy-fixed-settings-every-start"
+    ],
+    "domain": "identity",
+    "extends": [
+      {
+        "nature": "amending",
+        "spec": "025-api-tokens-and-resource-server",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/src/bearer.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "025-api-tokens-and-resource-server",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/tests/bearer.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "031-single-container-packaging",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/rauthy_env.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "039-release-and-out-of-tree-packaging",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/rauthy.env.template"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "052-self-registered-client-tokens",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/tests/self_registered.rs"
+        }
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "074-service-client-tokens",
+    "implementation": "complete",
+    "kind": "feature",
+    "risk": "high",
+    "sectionDigests": {
+      "074-service-client-tokens": "539ed1ba9a29210952cb0626004075661123204c09bd3a6edabbd24e01d185e3",
+      "1-purpose": "c31bb5b0211813106d1f031087f3ba6e2ef79dd84d9efb4b0a1beccb013f908e",
+      "2-territory": "670113c513a8fc233fd9ac0052a7a6fd1d0429e61d50de8478be10dffa000be6",
+      "3-behavior": "9eecee32d0012ab2b2d51e6f41cdce70023ab442728bd0ee7b62330344d23aa3",
+      "4-functional-requirements": "2e4aecbfddb7fe5ff09822a835e70bdb06e86ec0af0d41b211fcc734e68ce5d1",
+      "5-acceptance-criteria": "5c796c6f8466121823f09d16916b475de99f27a06fadde04ff189620ea961204",
+      "6-what-else-changes-and-what-does-not": "044edadba5b952cd54ec01976933ff1e34720dad378ab3e4846e34597feab87c",
+      "7-resolved-decisions": "50f2cd056e1bbaa1b422dbad672c4b09312866b5e039c9362682ad819159ba9d",
+      "verification": "9502b273ce2c26809dbbbfd40aed9dc687249ec8baff503112add4c3b2c49f4c"
+    },
+    "sectionHeadings": [
+      "074: Service client tokens",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "4. Functional requirements",
+      "5. Acceptance criteria",
+      "6. What else changes, and what does not",
+      "7. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/074-service-client-tokens/spec.md",
+    "status": "approved",
+    "summary": "A route can be declared service-callable (spec 025 B-4), but rauthy leaves the subject out of a client credentials token by default, and a token without a subject is refused everywhere. This spec adds `CLIENT_CREDENTIALS_MAP_SUB=true` to rauthy's fixed settings, so such a token names its client and the declaration works. It also states who may be a service: a client an administrator created. A service token of a client that registered itself is refused on every route.\n",
+    "title": "A service client's token names the client, and a service client is one an administrator created"
+  },
+  "shardHash": "27489743ed9a1ed843d6601338c6870acd0157e5ca6455e9ac4bcedcfc67affb",
+  "specVersion": "1.11.0"
+}

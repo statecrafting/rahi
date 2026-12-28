@@ -1,7 +1,8 @@
 # The documented patch that sets three replicas (spec 032 B-1). Every
-# replica is identical; what changes is the count, the peer lists, and
+# replica is identical; what changes is the count, the peer lists,
 # the entrypoint's migrate step, which a follower refuses with exit 2
-# (spec 030 B-4) and which must not stop the pod.
+# (spec 030 B-4) and which must not stop the pod, and the backup job, which
+# has to find the leader (D-6).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
@@ -17,3 +18,11 @@ patches:
     target:
       kind: StatefulSet
       name: rahi
+  - path: backup-cronjob.yaml
+    target:
+      kind: CronJob
+      name: rahi-backup
+  - path: backup-role.yaml
+    target:
+      kind: Role
+      name: rahi-backup
