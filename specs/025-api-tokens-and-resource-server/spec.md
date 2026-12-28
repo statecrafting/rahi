@@ -353,6 +353,13 @@ consumer needs yet.
   admitted, B-2 publishes the same value as before, and D-2 stands: a token
   without the audience is refused.
 
+- **D-16 (2026-12-27, maintenance; records spec 074's amendment of B-4).** B-4
+  admits a client credentials token of any client on a service-callable route.
+  The owner decided in 074 D-1 that a service client is one an administrator
+  created: such a token of a client that registered itself is now refused on
+  every route, `401 invalid_token`, with no decision. For every other client B-4
+  stands as written.
+
 ## 8. Status
 
 - **2026-09-07 (build session).** B-1 to B-12, FR-001 to FR-006, and AC-1
