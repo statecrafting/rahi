@@ -6,7 +6,7 @@ kind: feature
 domain: edge
 created: "2026-12-27"
 authors: ["Bartek Kus"]
-implementation: pending
+implementation: complete
 risk: low
 wave: 3
 depends_on:
@@ -19,13 +19,16 @@ extends:
   - { spec: "020-edge-server", unit: "crates/rahi-edge/src/probes.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/cell.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: additive }
+  - { spec: "020-edge-server", unit: "crates/rahi-edge/tests/probes.rs", nature: additive }
+establishes:
+  - "crates/rahi-cli/tests/readiness.rs"
 summary: >
   `/readyz` answers for the store, the ledger and the identity provider, and
   an application cannot add to it. This spec adds a default-empty
   `Cell::readiness_checks`. A failing check is named in the answer, in the log
   and in a gauge, and leaves the cell ready: it reports a degraded
   application and never takes the cell out of service. Checks run after the
-  chassis's own, each under a deadline, and cannot hide a chassis failure.
+  chassis's own, all under one deadline, and cannot hide a chassis failure.
 ---
 
 # 073: A cell reports its own readiness checks
@@ -45,7 +48,8 @@ and does not need it to take the cell out of service.
 
 `crates/rahi-edge/src/probes.rs` (the check type and the answer),
 `Cell::readiness_checks` in `crates/rahi-cli/src/cell.rs`, and its
-registration in `serve.rs`. No manifest under `deploy/` changes.
+registration in `serve.rs`, with the tests in `crates/rahi-edge/tests/probes.rs`
+and `crates/rahi-cli/tests/readiness.rs`. No manifest under `deploy/` changes.
 
 ## 3. Behavior
 
@@ -60,8 +64,9 @@ registration in `serve.rs`. No manifest under `deploy/` changes.
   the store, the ledger and the chassis's own check have passed. They live in
   their own list; the chassis's `ReadinessCheck` slot is not shared, because
   that slot holds one check and a second would replace it.
-- **B-4 (bounds).** Application checks run side by side, each within one
-  second. A check that runs out of time or panics has failed.
+- **B-4 (bounds).** Application checks run side by side under one deadline of
+  500 milliseconds. A check that runs out of time or panics has failed, and one
+  that runs out of time is dropped (D-2).
 - **B-5 (names).** At most 16 checks. A name matches `[a-z][a-z0-9_]{0,47}`, is
   unique, and is none of `store`, `ledger`, `rauthy` or `identity`. `serve`
   refuses to boot on any other declaration and says which name is wrong.
@@ -107,10 +112,23 @@ registration in `serve.rs`. No manifest under `deploy/` changes.
 - **D-1 (2026-12-27, owner decision).** Only reported checks are built. The
   kind that answers 503 waits until something needs it. Rejected: shipping
   both kinds with a warning.
+- **D-2 (2026-12-28, build decision).** The deadline is 500 milliseconds for all
+  checks together. The draft said one second for each. The shipped readiness
+  probes name no `timeoutSeconds`, so Kubernetes waits one second for the whole
+  answer: a check that used its full second would have failed the probe and
+  taken the cell out of service, which B-2 forbids. The chassis's own reads come
+  out of the same second, so a chassis that needs more than half of it can still
+  fail the probe. Rejected: a longer `timeoutSeconds` in the shipped manifests,
+  because an adopter's own copy would not have it.
+- **D-3 (2026-12-28, build decision).** Every `/readyz` runs the checks, so
+  anyone who reaches the route can cause them. The type's documentation asks for
+  a cheap read that does not block its thread. Rejected: a remembered verdict,
+  because B-1 asks the real dependency.
 
 ## Verification
 
 ```verify:cli
 cargo test -p rahi-edge --locked
 cargo test -p rahi-cli --locked --lib
+cargo test -p rahi-cli --locked --test readiness
 ```

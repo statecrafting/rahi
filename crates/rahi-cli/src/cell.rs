@@ -8,6 +8,7 @@
 use std::path::PathBuf;
 
 use axum::Router;
+use rahi_edge::probes::CellReadiness;
 use rahi_edge::{AppState, Route};
 use rahi_idp::BearerRoutes;
 use rahi_ops::preflight_app::AppCheck;
@@ -87,6 +88,17 @@ pub trait Cell: Send + Sync + 'static {
     /// chassis's and reported as `app.<name>`. Empty by default, which is a
     /// cell whose preflight prints exactly what it printed before (B-9).
     fn preflight_checks() -> Vec<AppCheck> {
+        Vec::new()
+    }
+
+    /// The cell's own readiness checks (spec 073 B-1), run on every
+    /// `/readyz` after the chassis's. One that fails is named under
+    /// `degraded`, in the log and in the gauge `rahi_cell_readiness`, and the
+    /// cell stays ready. `serve` refuses to boot on a name it cannot report
+    /// (B-5). Empty by default, which is a cell whose `/readyz` answers
+    /// exactly what it answered before (B-8).
+    fn readiness_checks(state: AppState) -> Vec<CellReadiness> {
+        let _ = state;
         Vec::new()
     }
 

@@ -13,6 +13,12 @@
       "049-cell-preflight-checks"
     ],
     "domain": "edge",
+    "establishes": [
+      {
+        "kind": "file",
+        "path": "crates/rahi-cli/tests/readiness.rs"
+      }
+    ],
     "extends": [
       {
         "nature": "additive",
@@ -37,25 +43,33 @@
           "kind": "file",
           "path": "crates/rahi-cli/src/serve.rs"
         }
+      },
+      {
+        "nature": "additive",
+        "spec": "020-edge-server",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-edge/tests/probes.rs"
+        }
       }
     ],
     "extraFrontmatter": {
       "wave": 3
     },
     "id": "073-cell-readiness-checks",
-    "implementation": "pending",
+    "implementation": "complete",
     "kind": "feature",
     "risk": "low",
     "sectionDigests": {
-      "073-a-cell-reports-its-own-readiness-checks": "02a2d7f83b996d5d3f918e1b9ee05520bfe3fe6b795bd1256fe1705c3304fe7b",
+      "073-a-cell-reports-its-own-readiness-checks": "2a86d42a91344f90aa1da4d56063958de8185c95b165ec551da8c58440229fbe",
       "1-purpose": "aa622392100040773d59675f99366fbc2bee1aac5d8651124d96766fa9c75b31",
-      "2-territory": "bdde60523816a7d9ae610d1f096864ab8e0b2ea6f791381fb87e0ac36a821ac4",
-      "3-behavior": "f9afdcb122fa161c259f3d9ba704c6e0328c5b1c6c4b325569eece708a5ddc0d",
+      "2-territory": "8da6ecc0e566405f4e3e8e24e894827475bde243c896fa9835e41d515714415f",
+      "3-behavior": "ad2b4c5f014bd62c4e79e60d5d7538dc6a0621bc9fbfda6fdad482beb3bcdd32",
       "4-functional-requirements": "76cd98d67d5cbccb49cc1956d4c33b4b02c8ba0ba96e96280d398f77a572ca09",
       "5-acceptance-criteria": "e1a34f83e3816534667cc027bb18440ac511c011c3259818930db00b78dd984c",
       "6-out-of-scope": "0a63ff1c47d0eb51250a0260a2527a76a196068597175bbae4b877d081e6d0bd",
-      "7-resolved-decisions": "e5493af906193ebbd9ff3556d77ab751f6397b43329cb7686572d8d4f919afa4",
-      "verification": "03303c3439fce5a7639aa34a20dc06b1ab8e54b9c5f84af0a2b3ec83ae4be9b2"
+      "7-resolved-decisions": "054a56a27bd2cf99d249a4c97eff5a699155adde5320b4d4eb1678370757f3c8",
+      "verification": "d6783ab5b35897a2b95c757022833fd6ac992b3b0642d1456549f80202958825"
     },
     "sectionHeadings": [
       "073: A cell reports its own readiness checks",
@@ -70,9 +84,9 @@
     ],
     "specPath": "specs/073-cell-readiness-checks/spec.md",
     "status": "draft",
-    "summary": "`/readyz` answers for the store, the ledger and the identity provider, and an application cannot add to it. This spec adds a default-empty `Cell::readiness_checks`. A failing check is named in the answer, in the log and in a gauge, and leaves the cell ready: it reports a degraded application and never takes the cell out of service. Checks run after the chassis's own, each under a deadline, and cannot hide a chassis failure.\n",
+    "summary": "`/readyz` answers for the store, the ledger and the identity provider, and an application cannot add to it. This spec adds a default-empty `Cell::readiness_checks`. A failing check is named in the answer, in the log and in a gauge, and leaves the cell ready: it reports a degraded application and never takes the cell out of service. Checks run after the chassis's own, all under one deadline, and cannot hide a chassis failure.\n",
     "title": "A cell reports its own readiness checks"
   },
-  "shardHash": "24379189ad2d00fb83a26adbde9298352335228f58d49c1e015979afc0957feb",
+  "shardHash": "00acc51a41dccc813e1f930a951a7a93db4cf481affa7495379bdd4978f01e99",
   "specVersion": "1.11.0"
 }
