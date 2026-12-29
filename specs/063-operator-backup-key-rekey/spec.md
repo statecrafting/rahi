@@ -6,7 +6,7 @@ kind: feature
 domain: ops
 created: "2026-12-22"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: critical
 wave: 3
 depends_on:
