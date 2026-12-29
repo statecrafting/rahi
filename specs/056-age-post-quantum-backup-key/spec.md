@@ -263,6 +263,17 @@ hold for age 0.12. It establishes one test file.
   broke the rahi-cli preflight tests that assert `preflight::CHECKS`, which
   is why the validation is folded into the existing check instead.
 
+- **D-8 (2026-12-25, build decision).** B-7 is discharged: on the age 0.13
+  tree with neither legacy feature, the workspace resolves crypto-bigint
+  0.7.12 (not 0.5), curve25519-dalek 5.1.0 (the `>= 5.1.0` 010 D-9 waited
+  for, not 4.1.3), p256 0.14.0 and x25519-dalek 3.0.0, so neither
+  RUSTSEC-2026-0387 nor the 4.x half of RUSTSEC-2026-0620 matches a crate in
+  the tree. Both `deny.toml` ignores are removed and `cargo deny check`
+  passes without them (advisories ok, bans ok, licenses ok, sources ok), so
+  no ignore stays and B-7 needs no surviving-crate decision. The s3-simple
+  quick-xml ignores (RUSTSEC-2026-0194, RUSTSEC-2026-0195) are unrelated and
+  untouched.
+
 ## Verification
 
 ```verify:cli

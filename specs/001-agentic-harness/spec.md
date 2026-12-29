@@ -1227,6 +1227,13 @@ The ten skills stay the frozen bytes of D-15. `/setup` still says that the
 hooks in `.claude/settings.json` use `jq`; `AGENTS.md` states what is true
 now, as B-5 asks of a project fact.
 
+D-35 (2026-12-28, owner decision; the acceptance follows D-33). D-33 moved
+the reading of the pin out of `govern.yml` into the profile's installer, and
+the acceptance still looked for `required_version` in the workflow, so
+`spec-spine verify 001-agentic-harness` stopped there. It now asks that
+`govern.yml` runs `install-spec-spine.sh`, which reads the exact pin. What
+D-21 requires is unchanged: CI derives the pin from `spec-spine.toml`.
+
 ## Verification
 
 ```verify:cli
@@ -1271,7 +1278,7 @@ grep -q 'HEAD_SHA: ..{ github.event.pull_request.head.sha }' .github/workflows/g
 sh -c '! grep -q -- "--head HEAD" .github/workflows/govern.yml'
 # D-21: Makefile and CI derive the pin from spec-spine.toml.
 sh -c 'test -n "$(sed -n "s/^SPEC_SPINE_VERSION ?= //p" Makefile)"'
-grep -q "required_version" .github/workflows/govern.yml
+grep -q 'install-spec-spine.sh' .github/workflows/govern.yml
 # B-9: LF normalization, the merge-driver attribute, and the driver itself.
 grep -q 'text=auto eol=lf' .gitattributes
 grep -q 'merge=spec-spine-derived-regen' .gitattributes
