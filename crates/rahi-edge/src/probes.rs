@@ -11,11 +11,16 @@
 //! merely listening, which is why the readiness answer touches the real
 //! dependencies rather than a cached verdict.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
 use axum::Router;
 use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use prometheus::{IntGaugeVec, Opts, Registry};
 use rahi_types::Error;
 use serde_json::json;
 
@@ -70,6 +75,229 @@ impl std::fmt::Debug for ReadinessCheck {
             .field("component", &self.component)
             .finish_non_exhaustive()
     }
+}
+
+/// The most readiness checks a cell may declare (spec 073 B-5).
+pub const MAX_CELL_CHECKS: usize = 16;
+
+/// The longest name a cell's readiness check may have (spec 073 B-5).
+const MAX_CELL_CHECK_NAME: usize = 48;
+
+/// The components the chassis itself names in a readiness answer, which a
+/// cell's check may not claim (spec 073 B-5).
+const CHASSIS_COMPONENTS: [&str; 4] = ["store", "ledger", "rauthy", "identity"];
+
+/// How long the cell's checks may take, all of them together (spec 073 B-4).
+///
+/// Half of the one second an HTTP probe waits where its manifest names no
+/// `timeoutSeconds`, as the shipped ones do: a check that used the whole
+/// second would fail the probe, and so take the cell out of service.
+pub const CELL_CHECK_BUDGET: Duration = Duration::from_millis(500);
+
+/// Whether a cell's check passed when it last ran, by check (spec 073 B-6).
+pub const CELL_READINESS: &str = "rahi_cell_readiness";
+
+/// One check of the application's own state, which `/readyz` reports and
+/// never fails on (spec 073).
+///
+/// The check reads the real dependency each time it is called, and it is
+/// called on every `/readyz`, a route anybody who reaches the cell may ask;
+/// so it should be a cheap read. It must not block its thread: a check that
+/// runs out of time is dropped, which ends only one that is awaiting.
+#[derive(Clone)]
+pub struct CellReadiness {
+    name: String,
+    check: Arc<dyn Fn() -> CheckFuture + Send + Sync>,
+}
+
+impl CellReadiness {
+    /// A check named `name`, whose `Err` reports the cell as degraded.
+    ///
+    /// The name is judged when the cell boots, not here, so a declaration
+    /// never panics (B-5).
+    pub fn new<F, Fut>(name: impl Into<String>, check: F) -> Self
+    where
+        F: Fn() -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), Error>> + Send + 'static,
+    {
+        Self {
+            name: name.into(),
+            check: Arc::new(move || Box::pin(check())),
+        }
+    }
+
+    /// The name, as declared.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+impl std::fmt::Debug for CellReadiness {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CellReadiness")
+            .field("name", &self.name)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Every check a cell declared, judged and ready to run: the [`AppState`]
+/// extension the composer registers (spec 073 B-3). It is a list of its own,
+/// because the [`ReadinessCheck`] slot holds the chassis's one check.
+#[derive(Clone, Debug)]
+pub struct CellReadinessChecks {
+    checks: Arc<[Declared]>,
+    gauge: IntGaugeVec,
+}
+
+/// A declared check and whether it passed when it last ran.
+#[derive(Debug)]
+struct Declared {
+    check: CellReadiness,
+    passed: AtomicBool,
+}
+
+impl CellReadinessChecks {
+    /// Judge the declaration (B-5) and register the gauge (B-6).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`] naming the check whose name is malformed, taken by
+    /// the chassis or declared twice, when there are more than
+    /// [`MAX_CELL_CHECKS`], or when `registry` already holds the gauge.
+    pub fn new(checks: Vec<CellReadiness>, registry: &Registry) -> Result<Self, Error> {
+        judge(&checks)?;
+        let refused = |err| Error::Config(format!("the {CELL_READINESS} gauge was refused: {err}"));
+        let gauge = IntGaugeVec::new(
+            Opts::new(
+                CELL_READINESS,
+                "Whether the cell's own readiness check passed when it last ran, by check",
+            ),
+            &["check"],
+        )
+        .map_err(refused)?;
+        registry
+            .register(Box::new(gauge.clone()))
+            .map_err(refused)?;
+        for check in &checks {
+            gauge.with_label_values(&[check.name()]).set(0);
+        }
+        Ok(Self {
+            checks: checks
+                .into_iter()
+                .map(|check| Declared {
+                    check,
+                    passed: AtomicBool::new(true),
+                })
+                .collect(),
+            gauge,
+        })
+    }
+
+    /// Run every check side by side and name the ones that failed, in the
+    /// order they were declared (B-2, B-4).
+    async fn degraded(&self) -> Vec<&str> {
+        let deadline = tokio::time::Instant::now() + CELL_CHECK_BUDGET;
+        // Each check has its own task, so one that panics or blocks its
+        // thread costs only its own verdict.
+        let running: Vec<Running> = self
+            .checks
+            .iter()
+            .map(|declared| {
+                let check = declared.check.check.clone();
+                Running(tokio::spawn(async move { check().await }))
+            })
+            .collect();
+        let mut failed = Vec::new();
+        for (declared, mut task) in self.checks.iter().zip(running) {
+            let verdict = match tokio::time::timeout_at(deadline, &mut task.0).await {
+                Ok(Ok(verdict)) => verdict.map_err(|err| err.to_string()),
+                Ok(Err(_)) => Err("the check panicked".to_owned()),
+                Err(_) => Err(format!("no answer within {CELL_CHECK_BUDGET:?}")),
+            };
+            self.record(declared, &verdict);
+            if verdict.is_err() {
+                failed.push(declared.check.name());
+            }
+        }
+        failed
+    }
+
+    /// The gauge on every run, and the log when the result changed (B-6). A
+    /// cell is taken to have passed before its first run, so a boot with
+    /// nothing wrong logs nothing.
+    fn record(&self, declared: &Declared, verdict: &Result<(), String>) {
+        let name = declared.check.name();
+        let passed = verdict.is_ok();
+        self.gauge.with_label_values(&[name]).set(i64::from(passed));
+        if declared.passed.swap(passed, Ordering::SeqCst) == passed {
+            return;
+        }
+        match verdict {
+            Ok(()) => eprintln!("readiness: the cell's check {name} passes again"),
+            // Quoted, so a message with a line break stays one log line.
+            Err(why) => eprintln!("readiness: the cell's check {name} failed: {why:?}"),
+        }
+    }
+}
+
+/// A check in flight, ended when its probe no longer waits for it.
+struct Running(tokio::task::JoinHandle<Result<(), Error>>);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// Spec 073 B-5: how many checks, and what each may be called.
+fn judge(checks: &[CellReadiness]) -> Result<(), Error> {
+    if checks.len() > MAX_CELL_CHECKS {
+        return Err(Error::Config(format!(
+            "the cell declares {} readiness checks, and at most {MAX_CELL_CHECKS} are allowed \
+             (spec 073 B-5)",
+            checks.len()
+        )));
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for name in checks.iter().map(CellReadiness::name) {
+        let why = if !well_formed(name) {
+            "is not a lowercase letter followed by at most 47 of a-z, 0-9 and _"
+        } else if CHASSIS_COMPONENTS.contains(&name) {
+            "is a component the chassis itself reports"
+        } else if !seen.insert(name) {
+            "is declared twice"
+        } else {
+            continue;
+        };
+        return Err(Error::Config(format!(
+            "the cell's readiness check {name:?} {why} (spec 073 B-5)"
+        )));
+    }
+    Ok(())
+}
+
+/// `[a-z][a-z0-9_]{0,47}`.
+fn well_formed(name: &str) -> bool {
+    name.len() <= MAX_CELL_CHECK_NAME
+        && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// The body of a 200 (spec 020 B-6), naming the cell's own checks that
+/// failed, when any did (spec 073 B-2, B-8).
+fn ready_body(degraded: &[&str]) -> serde_json::Value {
+    if degraded.is_empty() {
+        return json!({ "status": "ready", "store": "up", "ledger": "verified" });
+    }
+    json!({
+        "status": "ready",
+        "store": "up",
+        "ledger": "verified",
+        "degraded": degraded,
+    })
 }
 
 /// The stop's readiness window (spec 043 B-9), registered by the composer as
@@ -176,10 +404,14 @@ async fn readyz(State(state): State<AppState>) -> Response {
     {
         return not_ready(extra.component(), &err);
     }
-    json_response(
-        StatusCode::OK,
-        &json!({ "status": "ready", "store": "up", "ledger": "verified" }),
-    )
+    // Spec 073 B-2, B-3: the cell's own checks come last, and change only
+    // what a ready answer says.
+    let cell = state.extension::<CellReadinessChecks>();
+    let degraded = match &cell {
+        Some(checks) => checks.degraded().await,
+        None => Vec::new(),
+    };
+    json_response(StatusCode::OK, &ready_body(&degraded))
 }
 
 /// The 503 of a store still in startup recovery (spec 043 D-15): not ready,
@@ -239,5 +471,137 @@ mod tests {
         let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(body["status"], "recovering");
         assert_eq!(body["store"], "recovering");
+    }
+
+    fn passing(name: &str) -> CellReadiness {
+        CellReadiness::new(name, || async { Ok(()) })
+    }
+
+    fn judged(checks: Vec<CellReadiness>) -> CellReadinessChecks {
+        CellReadinessChecks::new(checks, &Registry::new()).unwrap()
+    }
+
+    fn refusal(checks: Vec<CellReadiness>) -> String {
+        CellReadinessChecks::new(checks, &Registry::new())
+            .unwrap_err()
+            .to_string()
+    }
+
+    /// Spec 073 B-2, B-8: a failure is named, and an answer with nothing to
+    /// name is the one a cell without checks gives.
+    #[test]
+    fn a_ready_answer_names_only_the_checks_that_failed() {
+        assert_eq!(
+            ready_body(&[]).to_string(),
+            r#"{"ledger":"verified","status":"ready","store":"up"}"#
+        );
+        let body = ready_body(&["schema", "dead_letters"]);
+        assert_eq!(body["status"], "ready");
+        assert_eq!(body["degraded"], json!(["schema", "dead_letters"]));
+    }
+
+    /// Spec 073 B-5: each refusal names the check it refuses.
+    #[test]
+    fn a_name_the_answer_cannot_carry_is_refused() {
+        let long = "a".repeat(MAX_CELL_CHECK_NAME + 1);
+        for name in ["", "Schema", "1st", "_x", "a-b", "a b", "\u{e9}t", &long] {
+            let why = refusal(vec![passing("fine"), passing(name)]);
+            assert!(why.contains(&format!("{name:?}")), "{why}");
+        }
+        for name in CHASSIS_COMPONENTS {
+            let why = refusal(vec![passing(name)]);
+            assert!(why.contains(name) && why.contains("chassis"), "{why}");
+        }
+        let why = refusal(vec![passing("twin"), passing("twin")]);
+        assert!(why.contains("twin") && why.contains("twice"), "{why}");
+
+        let named = |count: usize| (0..count).map(|n| passing(&format!("c{n}"))).collect();
+        let why = refusal(named(MAX_CELL_CHECKS + 1));
+        assert!(why.contains("17"), "{why}");
+        judged(named(MAX_CELL_CHECKS));
+        judged(vec![
+            passing(&"a".repeat(MAX_CELL_CHECK_NAME)),
+            passing("b_2"),
+        ]);
+    }
+
+    /// Spec 073 B-4: one deadline covers every check, and one that never
+    /// returns, or panics, has failed without touching the others.
+    #[tokio::test]
+    async fn a_check_that_hangs_or_panics_has_failed_alone() {
+        let hang = |name: &str| CellReadiness::new(name, std::future::pending);
+        let checks = judged(vec![
+            hang("hang_a"),
+            passing("fine"),
+            CellReadiness::new("panics", || async { panic!("on purpose") }),
+            hang("hang_b"),
+        ]);
+        let asked = std::time::Instant::now();
+        assert_eq!(checks.degraded().await, ["hang_a", "panics", "hang_b"]);
+        assert!(asked.elapsed() >= CELL_CHECK_BUDGET);
+    }
+
+    /// Spec 073 B-4: side by side. Each of these passes only while the other
+    /// is running.
+    #[tokio::test]
+    async fn checks_run_side_by_side() {
+        let both = Arc::new(tokio::sync::Barrier::new(2));
+        let meets = |name: &str| {
+            let both = both.clone();
+            CellReadiness::new(name, move || {
+                let both = both.clone();
+                async move {
+                    both.wait().await;
+                    Ok(())
+                }
+            })
+        };
+        let checks = judged(vec![meets("one"), meets("two")]);
+        assert!(checks.degraded().await.is_empty());
+    }
+
+    /// Spec 073 B-4: a check whose probe is gone does not run on.
+    #[tokio::test]
+    async fn a_check_out_of_time_is_dropped() {
+        let held = Arc::new(());
+        let inside = held.clone();
+        let checks = judged(vec![CellReadiness::new("hang", move || {
+            let inside = inside.clone();
+            async move {
+                std::future::pending::<()>().await;
+                drop(inside);
+                Ok(())
+            }
+        })]);
+        assert_eq!(checks.degraded().await, ["hang"]);
+        tokio::task::yield_now().await;
+        assert_eq!(Arc::strong_count(&held), 2, "only the declaration holds it");
+    }
+
+    /// Spec 073 B-6: the gauge follows each run, in both directions.
+    #[tokio::test]
+    async fn the_gauge_follows_the_last_run() {
+        let up = Arc::new(AtomicBool::new(true));
+        let seen = up.clone();
+        let checks = judged(vec![CellReadiness::new("model", move || {
+            let up = seen.load(Ordering::SeqCst);
+            async move {
+                if up {
+                    Ok(())
+                } else {
+                    Err(Error::Upstream("no active model".to_owned()))
+                }
+            }
+        })]);
+        let gauge = || checks.gauge.with_label_values(&["model"]).get();
+        assert_eq!(gauge(), 0, "not passed before it ran");
+        assert!(checks.degraded().await.is_empty());
+        assert_eq!(gauge(), 1);
+        up.store(false, Ordering::SeqCst);
+        assert_eq!(checks.degraded().await, ["model"]);
+        assert_eq!(gauge(), 0);
+        up.store(true, Ordering::SeqCst);
+        assert!(checks.degraded().await.is_empty());
+        assert_eq!(gauge(), 1);
     }
 }

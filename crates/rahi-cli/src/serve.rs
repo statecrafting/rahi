@@ -598,6 +598,16 @@ pub async fn compose_parts<C: Cell>(
         )?);
     }
 
+    // Spec 073 B-1, B-5: the cell's own checks, judged before a request is
+    // accepted. A cell that declares none registers nothing (B-8).
+    let cell_checks = C::readiness_checks(state.clone());
+    if !cell_checks.is_empty() {
+        state = state.with_extension(rahi_edge::probes::CellReadinessChecks::new(
+            cell_checks,
+            metrics.registry(),
+        )?);
+    }
+
     // The app's routes are built first because building them is what
     // publishes the scopes its gates require (spec 025 B-2), and spec 038
     // B-2 holds the manifest's native clients to that published set. A
