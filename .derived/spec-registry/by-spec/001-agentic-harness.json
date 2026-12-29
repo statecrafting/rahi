@@ -121,15 +121,15 @@
     "kind": "governance",
     "risk": "high",
     "sectionDigests": {
-      "001-agentic-engineering-harness": "a655f47d0972d8fc88c0d4f214feec6c0e0d16c249554af655396f9756546023",
+      "001-agentic-engineering-harness": "c8265f8b907077c92f842b0c099908755c48af3f5a5ce0cbb0fd8f73869729d6",
       "1-purpose": "e2c3d5c8c5ff899830592aca1e93274ca6258d0e3dbdbf44b5e583a93c6989df",
       "2-territory": "2c6556e33dda9064ac36c1e516323c160b278646bc61c07f5a682992ce60ccd2",
       "3-behavior": "c835a33affbaf0795110c36806175566f726d649a805a3787bf64f40904a77d7",
       "4-functional-requirements": "7de00b53122eb49981058d6274d7dd9dae0109c897185ee171881406fb849eff",
       "5-acceptance-criteria": "69b48dc42aba77f2401c876f3070094bc4ca54ab8ada781137005351e8672472",
       "6-out-of-scope": "210d10961c22c44e55da8c30ef14e7dbfd91b815fb854d716eaf058f79df8e91",
-      "7-resolved-decisions": "61ecad8c49af488c08faf4c6146f95d69b45d338ef5065d31134e97b428bc218",
-      "verification": "def11451ae95d65b768fa1209a54e9ca3de2b6c8c3c386286e5420520b255126"
+      "7-resolved-decisions": "d9c401a3c78ba207b222853ea387f042e4de07ef100744a618180f744a583dd4",
+      "verification": "803ed0802c69ecabd9048c7f872f2311388ae1585896df4e04292cfa6f6c5b7f"
     },
     "sectionHeadings": [
       "001: Agentic engineering harness",
@@ -147,6 +147,6 @@
     "summary": "The governed-development loop every human and every driven session runs inside: the cross-agent New Sessions protocol and the Working the backlog protocol in AGENTS.md, the Claude Code skills (the eight that sequence the backlog protocol, prime, setup, next, build, verify, spec, ship, shepherd, and the two it calls, commit and code-review), the four pipeline agents, the standing and path-scoped rules (including the chassis invariants checklist), the reliance on Statecraft's own hooks, the commit-boundary hook, the Makefile that is the one source of truth for what CI validates, and the CI workflow that re-runs the same gate. The harness is what makes the corpus buildable by claude-observatory.\n",
     "title": "Agentic engineering harness: session protocol, skills, agents, hooks, gate"
   },
-  "shardHash": "d6dc19d6bb562a778a624754bb43bee538c5b2932a24df9f444d822bdb5b8f00",
+  "shardHash": "37eab840a64687a0f1e06bc59f75cbfe07a4082940ab21fd08c53635ecf8ae56",
   "specVersion": "1.11.0"
 }
