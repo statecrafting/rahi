@@ -45,9 +45,8 @@ runs.
 The write calls of `StoreHandle` (011), the readiness answer and the router's
 outermost layer (020), and `serve`'s watch over its store (030, 043 B-7), with
 one new test file in `rahi-store` and one in `rahi-cli`. `deploy/README.md`
-describes the rollout. This draft claims
-only its two test files; the change that builds it declares the units it
-extends.
+describes the rollout. This draft claims only its two test files; the
+change that builds it declares the units it extends.
 
 ## 3. Behavior
 
@@ -134,12 +133,15 @@ half of B-10 is unchanged. `deploy/README.md` says the same.
 
 ## 8. Resolved decisions
 
-- **D-1 (2026-12-29, drafting choice, for the owner).** The process stops
-  serving and stays up (B-5). Rejected: exiting as on a terminal store failure
-  (043 B-7).
-- **D-2 (2026-12-29, drafting choice, for the owner).** Both the check in each
-  write and the watch. Rejected: the watch alone, which leaves the time between
-  two reads; and the check alone, which a process that only reads never meets.
+- **D-1 (2026-12-29, owner decision).** The process stops serving and stays up
+  (B-5). Rejected: exiting as on a terminal store failure (043 B-7), which
+  could cost a migration its quorum.
+- **D-2 (2026-12-29, owner decision).** Both the check in each write and the
+  watch. Rejected: the watch alone, which leaves the time between two reads;
+  and the check alone, which a process that only reads never meets.
+- **D-3 (2026-12-29, owner decision).** A deploy with a migration that is not
+  additive answers 503 from that migration until the first replaced replica is
+  ready, and 036 B-10 is narrowed as section 6 says.
 
 ## Verification
 

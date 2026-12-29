@@ -35,15 +35,15 @@
     "kind": "feature",
     "risk": "high",
     "sectionDigests": {
-      "075-a-running-process-serves-only-a-schema-it-knows": "9d206c6747edc3d375e99d4ee05f2ecd7788546022039614012c8ebc499e59c8",
+      "075-a-running-process-serves-only-a-schema-it-knows": "95368cc5fbd5c0a1c6dbf15fac02b5e80e28b311cedc9c2277ef444208675884",
       "1-purpose": "43ffb49a24e00508b90f917e21fcb05b55ef8d2a1451e009a7eb62d343042a09",
-      "2-territory": "01a87938c4c74b99c0a4dc23c24b2b6d6dfa37264570b95083fb516e6d9b0892",
+      "2-territory": "0c9d8c3311643a1f66d5470855c3321a50dfa8d9ede9fafa92356a999b262475",
       "3-behavior": "6c4ece0c0fed25b252ae8c02e5171f5667e8b48d741c71656211033813fa3481",
       "4-functional-requirements": "6421fe204d0ad3830476813c71bbc7c54883c78b8aa63cc37e94ccd72dc4037b",
       "5-acceptance-criteria": "647e40ea6fbc4f6e6bfd2ae50cda3eab7f673f07162a102b78d3e0efdd031e98",
       "6-what-this-changes-in-spec-036": "c1f1bce4084622cad12b934b66cc92dd771c2617c8dbd661efb2e467035f8ea9",
       "7-out-of-scope": "191dc3b109ffb3dda8c5047a8a6c6eb3874805666cf177214b3850251ddaa05f",
-      "8-resolved-decisions": "f986b83cbfd166f295a708861a3bd06aec8f8adb3ea13143ea695a53e98a8743",
+      "8-resolved-decisions": "08de278a678950135de81c5c810f8467fb73e95a7cf2e160d83b83b455e81a8b",
       "verification": "374b77165519d04b34fa30ff3e248e862f830163682aa72c309243031ba729a2"
     },
     "sectionHeadings": [
@@ -63,6 +63,6 @@
     "summary": "A binary serves a store ahead of it only across migrations declared additive (036 B-8, 046 B-10), and `serve` asks this when it starts. This spec makes the same rule hold for as long as the process runs. A process whose store moves past it across a migration that is not additive stops serving: its writes are refused, it answers 503, and it stays a member of the store until it is replaced.\n",
     "title": "A running process serves only a schema it knows"
   },
-  "shardHash": "0028a5ddfa1ec40bcfdfb94a66f3d74dbeda08674d5659b0192afa13bac9ca56",
+  "shardHash": "7d37d5623c9d8c0ad06c317f4ef972a8bce69de37eb4fc0591a287f5b11e57a0",
   "specVersion": "1.11.0"
 }
