@@ -1,7 +1,7 @@
 ---
 id: "073-cell-readiness-checks"
 title: "A cell reports its own readiness checks"
-status: draft
+status: approved
 kind: feature
 domain: edge
 created: "2026-12-27"

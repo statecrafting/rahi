@@ -83,10 +83,10 @@
       "Verification"
     ],
     "specPath": "specs/073-cell-readiness-checks/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "`/readyz` answers for the store, the ledger and the identity provider, and an application cannot add to it. This spec adds a default-empty `Cell::readiness_checks`. A failing check is named in the answer, in the log and in a gauge, and leaves the cell ready: it reports a degraded application and never takes the cell out of service. Checks run after the chassis's own, all under one deadline, and cannot hide a chassis failure.\n",
     "title": "A cell reports its own readiness checks"
   },
-  "shardHash": "00acc51a41dccc813e1f930a951a7a93db4cf481affa7495379bdd4978f01e99",
+  "shardHash": "185585a5dd02289b674d79ff2d6415aab32e96267d6ef2376ad197a1a9735873",
   "specVersion": "1.11.0"
 }
