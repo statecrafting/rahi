@@ -164,8 +164,8 @@
       }
     ],
     "specId": "072-backup-destination-egress",
-    "specStatus": "draft"
+    "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "36326c8da176ed51cba540cba47d57f301938f46ab17eefb3a4fee5edbd6a355"
+  "shardHash": "efe5445ea8b307096c82ffb674faf2617b9cbda7c0802e4d1a437ab07167fef2"
 }

@@ -1,7 +1,7 @@
 ---
 id: "072-backup-destination-egress"
 title: "A backup to a bucket asks the manifest's egress ceiling first"
-status: draft
+status: approved
 kind: feature
 domain: ops
 created: "2026-12-27"

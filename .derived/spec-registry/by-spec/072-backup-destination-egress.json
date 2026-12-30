@@ -110,10 +110,10 @@
       "Verification"
     ],
     "specPath": "specs/072-backup-destination-egress/spec.md",
-    "status": "draft",
+    "status": "approved",
     "summary": "`rahi backup --to s3://` uploads to the endpoint its environment names and asks nothing of the manifest, so a cell can send its archive to a host its declared egress ceiling does not list. This spec makes the verb ask the kernel for the exact host it will contact, under the service `rahi-backup`, before it takes any snapshot. A refusal is a decision in the ledger and exit 1. Preflight reports the missing grant beforehand.\n",
     "title": "A backup to a bucket asks the manifest's egress ceiling first"
   },
-  "shardHash": "36326c8da176ed51cba540cba47d57f301938f46ab17eefb3a4fee5edbd6a355",
+  "shardHash": "efe5445ea8b307096c82ffb674faf2617b9cbda7c0802e4d1a437ab07167fef2",
   "specVersion": "1.11.0"
 }
