@@ -167,6 +167,33 @@ The S3 credentials are a second Secret, `rahi-s3`, whose keys are the
 `RAHI_BACKUP_S3_*` variables of `rahi backup`. The StatefulSet loads it
 when present, because the backup verb runs inside the pod.
 
+**The cell's manifest must grant the bucket's host** (spec 072). `rahi backup
+--to s3://` asks the egress ceiling before it takes a snapshot, and without
+the grant it exits 1, uploads nothing and records the refusal in the ledger.
+For the endpoint `https://fsn1.your-objectstorage.com` with
+`RAHI_BACKUP_S3_PATH_STYLE=true`, add:
+
+```toml
+[resources]
+egress = ["fsn1.your-objectstorage.com"]
+
+[[capabilities]]
+id = "backup-egress"
+kind = "http.egress"
+resource = "fsn1.your-objectstorage.com"
+
+[services.rahi-backup]
+capabilities = ["backup-egress"]
+```
+
+If the manifest already has a `[resources]` table, add the host to its
+`egress` list. The port is not part of the host. Without path-style addressing
+the host is `<bucket>.<endpoint host>`: grant that name, or
+`*.<endpoint host>`. The grant changes the manifest's hash, so the deploy step
+must run (`rahi migrate --adopt-manifest`); until it has, a backup to a bucket
+exits 2 and names that command, and a backup to a directory still runs.
+`rahi preflight` warns under `backup_egress` when the grant is missing.
+
 ## Rollout
 
 ```sh

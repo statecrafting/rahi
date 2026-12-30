@@ -453,6 +453,9 @@ async fn verbs_030<C: Cell>(verb: Verb, env: &dyn EnvReader) -> Result<()> {
             // Spec 048 B-5: everything that can refuse is read before the
             // node opens; a `?` after it would end the verb with the node up.
             let to = to.as_deref().map(Destination::parse).transpose()?;
+            if let Some(to) = &to {
+                rahi_ops::backup_egress::destination_host(to, env)?;
+            }
             let stopping = rahi_store::stop_on_signal()?;
             let booted = Booted::open_or_attach::<C>(env).await?;
             let to = to.unwrap_or_else(|| Destination::default_for(&booted.config));
@@ -671,7 +674,20 @@ async fn record_epoch<C: Cell>(
 }
 
 async fn backup(booted: &Booted, to: &Destination, env: &dyn EnvReader) -> Result<()> {
-    let (rauthy, current, epoch) = backup_inputs(booted).await?;
+    let rauthy = backup_rauthy(booted)?;
+    let ledger = booted.ledger().await?;
+    // Spec 072 B-1: a bucket's host is asked of the manifest's ceiling before
+    // either snapshot. A directory asks nothing.
+    rahi_ops::backup_egress::authorize(
+        &booted.manifest,
+        &booted.store,
+        &ledger,
+        to,
+        env,
+        rahi_ops::backup_egress::LEDGER_WAIT,
+    )
+    .await?;
+    let (current, epoch) = backup_chain(&ledger).await?;
     let outcome = rahi_ops::backup::run_at_epoch(
         &booted.store,
         &rauthy,
@@ -693,7 +709,8 @@ async fn backup_rekey(
     rekey: rahi_ops::rekey::Rekey,
     env: &dyn EnvReader,
 ) -> Result<()> {
-    let (rauthy, current, epoch) = backup_inputs(booted).await?;
+    let rauthy = backup_rauthy(booted)?;
+    let (current, epoch) = backup_chain(&booted.ledger().await?).await?;
     let dir = rahi_ops::backups_dir(&booted.config);
     let outcome = rekey
         .run(&booted.store, &rauthy, &current, Some(epoch), &dir, env)
@@ -704,34 +721,29 @@ async fn backup_rekey(
     Ok(())
 }
 
-/// What every backup needs from a booted cell: rauthy, the chain's current
-/// manifest, and the epoch.
-async fn backup_inputs(
-    booted: &Booted,
-) -> Result<(
-    rahi_ops::rauthy_api::RauthyApi,
-    String,
-    rahi_ops::archive::ArchiveEpoch,
-)> {
+/// The rauthy client every backup of a booted cell uses. It contacts nothing.
+fn backup_rauthy(booted: &Booted) -> Result<rahi_ops::rauthy_api::RauthyApi> {
     // The API key cannot take rauthy's backup; the dedicated backup admin's
     // passkey can (spec 037 B-1). A key set minted before spec 037 holds
     // none, and the verb says so by name rather than failing on a 401.
-    let rauthy = rahi_ops::rauthy_api::RauthyApi::new(
+    Ok(rahi_ops::rauthy_api::RauthyApi::new(
         rahi_idp::back_channel::base(&booted.config),
         booted.keys.admin_token()?,
     )?
-    .with_passkey(booted.keys.backup_passkey()?);
+    .with_passkey(booted.keys.backup_passkey()?))
+}
+
+/// What every backup records of the chain: its current manifest and the epoch.
+async fn backup_chain(ledger: &Ledger) -> Result<(String, rahi_ops::archive::ArchiveEpoch)> {
     // Spec 036 B-9: the archive records the chain's *current* manifest, which
     // is what a restore has to be checked against. On an adopted cell that is
     // the booted manifest; on one whose deploy step has not run it is not,
     // and recording the booted hash there would make a restore check itself
     // against a ceiling the chain never named.
-    let ledger = booted.ledger().await?;
     let current = ledger.current_manifest().await?;
     // Spec 041 B-11: and the epoch it is taken under.
     let epoch = ledger.current_epoch().await?;
     Ok((
-        rauthy,
         current.to_string(),
         rahi_ops::archive::ArchiveEpoch {
             number: epoch.number,

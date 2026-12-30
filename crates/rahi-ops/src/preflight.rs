@@ -26,7 +26,7 @@ use crate::rauthy_api::RauthyApi;
 pub const MIN_FREE_BYTES: u64 = 512 * 1024 * 1024;
 
 /// The check names, in the order they are reported.
-pub const CHECKS: [&str; 13] = [
+pub const CHECKS: [&str; 14] = [
     "config",
     "cell",
     "data_dir",
@@ -39,6 +39,7 @@ pub const CHECKS: [&str; 13] = [
     "registration",
     "ledger",
     "coverage",
+    "backup_egress",
     "disk",
 ];
 
@@ -349,6 +350,16 @@ async fn run_inner(env: &dyn EnvReader, manifest_text: &str, apps: Vec<AppCheck>
             checks.push(Check::skipped("coverage", "the store did not open"));
         }
     }
+
+    // Spec 072 B-6: a bucket backup the ceiling would refuse, told before the
+    // nightly job finds out.
+    checks.push(match Manifest::parse(manifest_text) {
+        Ok(manifest) => Check {
+            name: "backup_egress",
+            verdict: crate::backup_egress::preflight(&manifest, env),
+        },
+        Err(err) => Check::skipped("backup_egress", err.message()),
+    });
 
     checks.push(Check::of("disk", free_disk(&config)));
 

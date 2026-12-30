@@ -1,0 +1,119 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2026-12-27",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "015-kernel-manifest-and-adjudication",
+      "030-operational-verbs",
+      "032-cluster-topology",
+      "036-manifest-and-schema-evolution"
+    ],
+    "domain": "ops",
+    "establishes": [
+      {
+        "kind": "file",
+        "path": "crates/rahi-ops/src/backup_egress.rs"
+      },
+      {
+        "kind": "file",
+        "path": "crates/rahi-cli/tests/backup_egress.rs"
+      }
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "025-api-tokens-and-resource-server",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/tests/bearer.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/lib.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/backup.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/tests/backup.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/preflight.rs"
+        }
+      },
+      {
+        "nature": "amending",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/src/lib.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "032-cluster-topology",
+        "unit": {
+          "kind": "file",
+          "path": "deploy/README.md"
+        }
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "072-backup-destination-egress",
+    "implementation": "complete",
+    "kind": "feature",
+    "risk": "medium",
+    "sectionDigests": {
+      "072-a-backup-to-a-bucket-asks-the-egress-ceiling-first": "c0ecb98f758f07ff86149119697e9c5e55b5f2b6a024ce3513d5aa1fb3cf1bfe",
+      "1-purpose": "e490239307e8d0065774c58e16e4a0ca67d2a0d497d5b3a9aca827e80030c692",
+      "2-territory": "3ef139d7d180079cb27b161789a8bb9e990a93e7a232d695eeb3ba83b7fac5ee",
+      "3-behavior": "17d71bc49929b8e71c5d6876142a1bd99ac869318df8192b508d167ba1559213",
+      "4-functional-requirements": "7aaad045f0f6dd1d648646c766a1337fb9c7269067a5296849255bf060d63966",
+      "5-acceptance-criteria": "a114e2a42af9500809df7bf5e5c750bec5b529ca5fae7ce091c2880843ce211c",
+      "6-out-of-scope": "3e15ec479ae8c4d695438cb043999a349a7323b16c320f264e4a817228a70f66",
+      "7-resolved-decisions": "b8295524a734863d111f6a27418ac2e3bf82acca440a33219eec444fb7d42670",
+      "verification": "a85300d5be97a82486603e32587198d1834644911513e0a271dc103525375d1a"
+    },
+    "sectionHeadings": [
+      "072: A backup to a bucket asks the egress ceiling first",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "4. Functional requirements",
+      "5. Acceptance criteria",
+      "6. Out of scope",
+      "7. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/072-backup-destination-egress/spec.md",
+    "status": "approved",
+    "summary": "`rahi backup --to s3://` uploads to the endpoint its environment names and asks nothing of the manifest, so a cell can send its archive to a host its declared egress ceiling does not list. This spec makes the verb ask the kernel for the exact host it will contact, under the service `rahi-backup`, before it takes any snapshot. A refusal is a decision in the ledger and exit 1. Preflight reports the missing grant beforehand.\n",
+    "title": "A backup to a bucket asks the manifest's egress ceiling first"
+  },
+  "shardHash": "efe5445ea8b307096c82ffb674faf2617b9cbda7c0802e4d1a437ab07167fef2",
+  "specVersion": "1.11.0"
+}
