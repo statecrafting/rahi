@@ -206,6 +206,10 @@ half of B-10 is unchanged. `deploy/README.md` says the same.
   to both alike, because the check adds no log entry of its own. To repeat it:
   `cargo test --release -p rahi-store --test running_schema -- --ignored
   --nocapture`.
+- **D-11 (2026-12-29, owner decision).** A cell may lose `VACUUM` through its
+  store handle, as D-6 describes. Rejected: an exception for it, which would
+  leave one kind of write unchecked. The release note names it, because a cell
+  that runs `VACUUM` this way gets an error.
 
 ## Verification
 
