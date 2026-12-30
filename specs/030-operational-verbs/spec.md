@@ -69,7 +69,7 @@ boot, key generation, and supervision (031) are modules added to
   migrations() -> &'static [Migration]; fn routes(state: AppState) ->
   Router; fn operator_routes(state) -> Router { empty } }`. `rahi_cli::run
   (cell)` parses argv: `serve`, `preflight`, `migrate`, `backup`, `restore
-  <archive>`, `ledger verify [--full]`, `ledger export <path>`, `supervise`
+  <archive>`, `backup rekey` (063), `ledger verify [--full]`, `ledger export <path>`, `supervise`
   (031), `first-boot` (031), `ledger reindex <archive>` (042),
   `upgrade-cache --backup <archive>` (043), `idp registration-token` (060),
   `idp blocks` (058), `idp unblock <ip>` (058),

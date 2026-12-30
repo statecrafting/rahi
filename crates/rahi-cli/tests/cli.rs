@@ -1368,6 +1368,7 @@ fn argv_of(verb: &str, volume: &Path) -> Vec<String> {
         "serve" | "preflight" | "migrate" | "backup" | "supervise" | "first-boot" => {
             vec![verb.to_owned()]
         }
+        "backup rekey" => vec!["backup".to_owned(), "rekey".to_owned()],
         "restore" => vec!["restore".to_owned(), archive],
         "ledger verify" => vec!["ledger".to_owned(), "verify".to_owned()],
         "ledger export" => vec![

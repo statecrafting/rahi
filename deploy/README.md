@@ -35,10 +35,10 @@ refuses a render that names `:latest` or a cell image outside
 | `k8s/service.yaml` | the headless Service that names the pods (`rahi-<n>.rahi-hl`) and the ClusterIP Service the Ingress reaches |
 | `k8s/ingress.yaml` | TLS termination, `/metrics` and `/binding` closed at the edge |
 | `k8s/migrate-job.yaml` | the Job that runs a new image's `migrate --adopt-manifest` before a rollout (spec 036 B-3) |
-| `k8s/backup-cronjob.yaml` | the nightly `rahi backup --to s3://` against the leader, with the RBAC it needs |
+| `k8s/backup-cronjob.yaml` | the nightly `rahi backup --to s3://` inside the one replica, with the RBAC it needs |
 | `k8s/servicemonitor.yaml` | the in-cluster scrape of `/metrics` |
 | `k8s/secret.example.yaml` | the shape of `rahi-keys` and `rahi-s3`, which the operator custodies and applies by hand |
-| `n3/` | the three-replica patch: peers, replicas, anti-affinity, and the entrypoint wrapper (co-located, unqualified) |
+| `n3/` | the three-replica patch: peers, replicas, anti-affinity, the entrypoint wrapper, and the backup job that finds the leader (co-located, unqualified) |
 | `n3-split/` | the split N=3 layout of spec 044: rahi and rauthy as two StatefulSets, `rauthy-internal`, NetworkPolicies, PodDisruptionBudgets, the migration Job (unqualified) |
 
 ## Choose N before the first rollout
@@ -223,14 +223,22 @@ Raft replicates it to every replica, so a new pod finds the store current
 when its `serve` checks.
 
 One transition per deploy, appended here, before the rollout (036 B-10).
-Replicas still running the old image keep serving and keep stamping the old
-manifest hash on their decisions; a replica that **restarts** on the old
+When every migration of the deploy is declared additive, replicas still
+running the old image keep serving and keep stamping the old manifest hash on
+their decisions. Across any other migration they stop serving as soon as it is
+applied (spec 075): each answers 503 on every route except `/healthz`,
+`/startupz`, `/readyz` and `/metrics`, `/readyz` says `schema_ahead`, and the
+log names the migration. They stay up and keep voting, so the Job can finish,
+and the cell answers again when the first replaced replica is ready. Plan that
+deploy for a quiet hour, and run `kubectl apply -k deploy/n3` as soon as the
+Job completes. In both cases a replica that **restarts** on the old
 image after the Job has run refuses to boot (exit 2) rather than adjudicate
 under a ceiling the chain no longer names. Rolling back the image is the
 same command run with the old image: migration 2 stays applied, and an older
 binary may serve a store ahead of it only across migrations the cell
 declared additive (036 B-8). None of this reaches a binary built before spec
-036, which carries no such check.
+036, which carries no such check; and one built before spec 075 asks only
+when it starts, so while it runs it keeps serving across any migration.
 
 ### The deployment epoch (spec 041)
 
@@ -267,13 +275,29 @@ contain.
 
 ## Backups go to S3 from the leader
 
-`k8s/backup-cronjob.yaml` runs nightly. The job's container carries
-`kubectl` and walks the pods in ordinal order, running
-`rahi backup --to s3://<bucket>/<app>/` inside each. The verb attaches to
+`k8s/backup-cronjob.yaml` runs nightly. With one replica the job is a single
+`kubectl exec` that runs `rahi backup --to s3://<bucket>/<app>/` inside
+`rahi-0`, and it ends with that command's own exit code. The verb attaches to
 the pod's running node (it never starts a second one against the locked
 volume), builds one archive from that replica's snapshot, its rauthy, and
-its keys, and uploads it. On a follower it exits 2 and the job moves to
-the next pod; the leader's run exits 0 and ends the job.
+its keys, and uploads it.
+
+With three replicas only the leader can make the backup, so `deploy/n3`
+patches the job into a loop that asks the pods in ordinal order. On a follower
+the verb exits 2 and the job moves to the next pod; the leader's run exits 0
+and ends the job.
+
+**The job's image may run commands inside the cell's pods, so choose one you
+trust.** With one replica it is the Kubernetes project's own `kubectl`, pinned
+by digest. The loop needs a shell, which that image does not have, so
+`deploy/n3` names a community image, `alpine/kubectl`, pinned by digest and not
+audited here; put your own in `n3/backup-cronjob.yaml` if you prefer. Keep the
+minor version of either within one of your cluster's. The job's Role reaches
+only the cell's own pods; replace the Role together with the CronJob.
+
+Judge a backup by the bucket, not by the job's status: check that a recent
+archive is there. A CronJob applied from a copy of this file older than spec
+032 D-5 can report success without a backup, so apply the current one.
 
 Change the target in the CronJob's `RAHI_BACKUP_TARGET`. Retention is the
 bucket's lifecycle rule, not the chassis's. A restore is spec 030's
@@ -374,6 +398,46 @@ loss). The next start refuses with exit `3`, naming the marker and spec 048
 B-8 (053 B-14). With no process on the volume, move
 `state_machine/db` and `state_machine/lock` aside and start again: the node
 rebuilds its state machine from its own log. Or restore a backup.
+
+## Upgrading a classic backup key (specs 056 and 063)
+
+Backups are sealed to a post-quantum age key. A cell first booted before that
+change holds a classic one: its `keys/backup.key` starts with
+`AGE-SECRET-KEY-1`. The cell still starts, but `preflight` fails and `backup`
+refuses until the key is replaced, so replace it right after the upgrade.
+
+**Before you start, know what happens to older archives.** Every archive taken
+before the re-key is sealed to the classic key. It can be restored only by a
+pre-056 release that is given that key. The new key does not open it, and
+nothing converts it. Keep the classic key for as long as you keep those
+archives.
+
+**When the key directory is on the volume,** run this once inside the running
+container:
+
+```sh
+rahi backup rekey
+```
+
+It refuses while a backup is running, and changes nothing if Rauthy does not
+answer. Otherwise it installs a new post-quantum key, moves the classic one to
+`keys/backup.key.classic-pre-056`, takes a backup into `<data>/backups` and
+opens that backup with the new key. Exit `0` means all of that worked. If it
+was interrupted, or says that the backup failed, run it again.
+
+Then copy `backup.key.classic-pre-056` offline and remove it from the volume.
+Archives never carry it. Take the next `rahi backup --to s3://...` at once: the
+bucket holds nothing sealed to the new key until then.
+
+**When the keys are a mounted Secret,** the verb refuses, because it cannot
+write there. Replace the key in the Secret:
+
+1. Save the Secret's current `backup.key` offline.
+2. Mint a new one: `rahi first-boot --export` prints a complete new key set.
+   Take only its `backup.key` value, and discard the rest.
+3. Put that value into the cell's Secret as `backup.key`. Change no other key.
+4. Restart the pod, run `rahi preflight`, then take a backup and check that it
+   is in the bucket.
 
 ## Token lifetimes and revocation
 

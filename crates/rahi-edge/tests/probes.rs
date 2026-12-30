@@ -5,7 +5,9 @@
 mod common;
 
 use axum::http::StatusCode;
-use rahi_edge::{Edge, HEALTHZ_PATH, READYZ_PATH};
+use rahi_edge::probes::{CellReadiness, CellReadinessChecks};
+use rahi_edge::{Edge, HEALTHZ_PATH, READYZ_PATH, STARTUPZ_PATH};
+use rahi_types::Error;
 
 use common::{boot, get, send};
 
@@ -77,4 +79,51 @@ async fn the_probes_are_outside_the_guarded_layers() {
         );
     }
     cell.stop().await;
+}
+
+/// Spec 073 B-2, B-3, B-6, B-7: a cell's failing check is named in a 200 that
+/// keeps its message out, is not asked by the other probes, and never stands
+/// in for a chassis failure (AC-1, AC-2).
+#[tokio::test]
+async fn a_cells_failing_check_degrades_and_never_masks_the_store() {
+    let cell = boot("https://cell.example.com").await;
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    let checks = CellReadinessChecks::new(
+        vec![
+            CellReadiness::new("schema", || async { Ok(()) }),
+            CellReadiness::new("dead_letters", move || {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                async { Err(Error::Upstream("41 letters in queue-seven".to_owned())) }
+            }),
+        ],
+        &prometheus::Registry::new(),
+    )
+    .expect("the declaration is well formed");
+    let router = Edge::builder(cell.state.clone().with_extension(checks)).build();
+    let times = || asked.load(std::sync::atomic::Ordering::SeqCst);
+
+    for path in [HEALTHZ_PATH, STARTUPZ_PATH] {
+        let answer = send(&router, get(path)).await;
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+        assert!(!answer.body.contains("degraded"), "{}", answer.body);
+    }
+    assert_eq!(times(), 0, "only readiness asks the cell");
+
+    let ready = send(&router, get(READYZ_PATH)).await;
+    assert_eq!(ready.status, StatusCode::OK, "{}", ready.body);
+    assert_eq!(ready.json()["status"], "ready");
+    assert_eq!(
+        ready.json()["degraded"],
+        serde_json::json!(["dead_letters"])
+    );
+    assert!(!ready.body.contains("queue-seven"), "{}", ready.body);
+    assert_eq!(times(), 1);
+
+    cell.stop().await;
+    let ready = send(&router, get(READYZ_PATH)).await;
+    assert_eq!(ready.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(ready.json()["component"], "store", "{}", ready.body);
+    assert!(!ready.body.contains("dead_letters"), "{}", ready.body);
+    assert_eq!(times(), 1, "the chassis failed first");
 }

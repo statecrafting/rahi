@@ -201,6 +201,35 @@ Helm packaging; multi-cluster; the object store's own lifecycle rules.
   beside the base (kustomize only follows relative roots inside the
   tree) and expecting its own refusal. The script joins `make ci` and the
   govern workflow as a guarded step, both `extends` edges on spec 001.
+- **D-5 (2026-12-27, maintenance; reads B-5, B-7).** The CronJob's script
+  read `$?` after an `if ... fi` whose condition had been false, where a
+  shell sets it to 0. A failed backup therefore ended the job with success,
+  and a follower's exit 2 ended it before the next pod was asked, against
+  B-5. The script now takes the status from `kubectl exec` itself.
+  `scripts/k8s-validate.sh` runs the rendered script against a stand-in
+  `kubectl` and checks the job's exit code and the number of pods asked for
+  a leader, a failure and followers in each position. A cluster that applied
+  the earlier manifest needs the new CronJob applied; its past job results do
+  not show that an archive was written, and the bucket does. Rejected:
+  checking the script's text, which would not show what a shell does with it.
+- **D-6 (2026-12-27, owner decision; reads B-1, B-5, B-7).** The CronJob
+  named `bitnami/kubectl:1.31`, a tag Docker Hub no longer serves, so a node
+  that had not cached it could not start the job. The job's image may run
+  commands inside the cell's pods, so whose image it is matters. `deploy/k8s`
+  now names the Kubernetes project's own `registry.k8s.io/kubectl` by digest.
+  That image has no shell, and one replica needs none: the job is one
+  `kubectl exec` into `rahi-0` and ends with the verb's exit code.
+  `deploy/n3` patches in the loop of B-5 and D-5, which needs a shell, on a
+  community image pinned by digest and not audited; that overlay is
+  unqualified and its operator chooses the image. The Role is limited to the
+  cell's pods by name. On Kubernetes 1.36 `create` alone on
+  `pods/exec` was enough, and `get` alone was not. The Role grants both, as a
+  working deployment does, for servers said to check `get` when `kubectl`
+  opens the exec over a WebSocket; that is untested here, and `get` lets the
+  job into no other pod. `scripts/k8s-validate.sh`
+  runs both forms and checks the Role. Rejected: a community image for every
+  cell; a verb that finds the leader from inside a pod, which needs a new call
+  between pods; one job per pod, where the followers' jobs fail every night.
 
 ## 8. Status
 

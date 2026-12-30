@@ -95,6 +95,7 @@ pub mod notify;
 pub mod outbox;
 pub mod query;
 pub mod receipt;
+pub mod schema_guard;
 pub mod store;
 pub mod txn;
 pub mod txn_size;
@@ -124,6 +125,7 @@ pub use receipt::{
     Changed, Classification, ContentDigest, EraseScope, ReceiptKey, ReceiptMeta, ReceiptRevision,
     Receipts, receipt_set,
 };
+pub use schema_guard::SchemaGuard;
 pub use store::{
     Cache, PASSKEY_CREDENTIALS_TABLE_SQL, PasskeyCredentialRow, REVOCATION_FLOOR_TABLE_SQL,
     REVOCATION_JTI_TABLE_SQL, REVOCATION_SUB_TABLE_SQL, Store, StoreHandle,

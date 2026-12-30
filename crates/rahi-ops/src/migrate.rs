@@ -18,8 +18,8 @@ use std::collections::BTreeSet;
 use rahi_kernel::Manifest;
 use rahi_ledger::{BinaryVersions, Hash, Ledger, ManifestTransition, SYSTEM_DEPLOY};
 use rahi_store::{
-    Migration, MigrationReport, MigrationSet, RecordedMigration, SetHistories, SetMigrationReport,
-    SetName, Store, check_checksums, check_set_checksums,
+    Migration, MigrationReport, MigrationSet, RecordedMigration, SchemaGuard, SetHistories,
+    SetMigrationReport, SetName, Store, check_checksums, check_set_checksums,
 };
 use rahi_types::{Error, Result, Sub};
 
@@ -230,20 +230,44 @@ pub fn check_restorable(
 
 /// 036 B-8 per set, and D-8 for a set the binary does not carry.
 fn check_every_ahead(histories: &SetHistories, carried: &[MigrationSet]) -> Result<()> {
+    first_ahead(histories, carried).map_or(Ok(()), |(name, err)| Err(name_set(&name, err)))
+}
+
+/// The one judgement on a store ahead of the binary (spec 075 FR-001), for a
+/// start, a restore, a write and the watch: the first set that is ahead
+/// across a version not recorded additive, and [`check_ahead`]'s refusal.
+fn first_ahead(histories: &SetHistories, carried: &[MigrationSet]) -> Option<(SetName, Error)> {
     let empty = Vec::new();
     for set in carried {
         let history = histories.get(&set.name).unwrap_or(&empty);
-        check_ahead(history, set.last_version()).map_err(|e| name_set(&set.name, e))?;
+        if let Err(err) = check_ahead(history, set.last_version()) {
+            return Some((set.name.clone(), err));
+        }
     }
     for (name, history) in histories {
         if carried.iter().any(|set| &set.name == name) {
             continue;
         }
         // D-8: a set this binary does not carry is ahead from version 1.
-        check_ahead(history, rahi_store::migrate::BASELINE_VERSION)
-            .map_err(|e| name_set(name, e))?;
+        if let Err(err) = check_ahead(history, rahi_store::migrate::BASELINE_VERSION) {
+            return Some((name.clone(), err));
+        }
     }
-    Ok(())
+    None
+}
+
+/// The guard a running process writes through (spec 075 B-1): the question
+/// [`check_current_sets`] asks at the start about a store ahead of the
+/// binary, asked again for as long as the process runs.
+///
+/// Its refusal is [`Error::Stale`] and names the set in every case, `app`
+/// too (075 B-2).
+#[must_use]
+pub fn running_guard(migrations: &[Migration], sets: &[MigrationSet]) -> SchemaGuard {
+    let carried = carried_sets(migrations, sets);
+    SchemaGuard::new(move |histories| {
+        first_ahead(histories, &carried).map_or(Ok(()), |(name, err)| Err(prefix_set(&name, err)))
+    })
 }
 
 /// The cell's sets, `app` first.
@@ -267,6 +291,10 @@ fn name_set(name: &SetName, err: Error) -> Error {
     if name.is_app() {
         return err;
     }
+    prefix_set(name, err)
+}
+
+fn prefix_set(name: &SetName, err: Error) -> Error {
     match err {
         Error::Stale(message) => Error::Stale(format!("migration set {name}: {message}")),
         other => other,
@@ -804,4 +832,109 @@ pub fn render_adoption(adoption: &Adoption) -> String {
             .as_ref()
             .map_or_else(String::new, ToString::to_string)
     )
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    fn row(version: u32, additive: Option<bool>) -> RecordedMigration {
+        RecordedMigration {
+            version,
+            name: format!("m{version}"),
+            checksum: None,
+            additive,
+        }
+    }
+
+    fn histories(sets: &[(&str, Vec<RecordedMigration>)]) -> SetHistories {
+        sets.iter()
+            .map(|(set, rows)| {
+                let set = if *set == "app" {
+                    SetName::app()
+                } else {
+                    SetName::new(*set).unwrap()
+                };
+                let mut all = vec![row(0, None)];
+                all.extend(rows.iter().cloned());
+                (set, all)
+            })
+            .collect()
+    }
+
+    /// Spec 075 FR-001: a start and a running process give one answer, over
+    /// histories and no store. The guard answers for a write and the watch.
+    #[test]
+    fn a_start_and_a_running_process_judge_a_store_ahead_alike() {
+        let app = [Migration::new(1, "m1", "SELECT 1")];
+        let lib = MigrationSet::new("lib", vec![Migration::new(1, "m1", "SELECT 1")]).unwrap();
+        let sets = [lib];
+        let known = || vec![row(1, Some(false))];
+        let then = |rows: &[(u32, Option<bool>)]| {
+            let mut all = known();
+            all.extend(rows.iter().map(|(v, a)| row(*v, *a)));
+            all
+        };
+        let (yes, no) = (Some(true), Some(false));
+        // What the store records, and the set and version a refusal names.
+        let cases = [
+            (vec![("app", known()), ("lib", known())], None),
+            (
+                vec![("app", then(&[(2, yes)])), ("lib", then(&[(2, yes)]))],
+                None,
+            ),
+            (
+                vec![
+                    ("app", then(&[(2, yes), (3, no), (4, no)])),
+                    ("lib", known()),
+                ],
+                Some(("app", 3)),
+            ),
+            (
+                vec![("app", then(&[(2, None)])), ("lib", known())],
+                Some(("app", 2)),
+            ),
+            (
+                vec![("app", known()), ("lib", then(&[(2, no)]))],
+                Some(("lib", 2)),
+            ),
+            (
+                vec![
+                    ("app", known()),
+                    ("lib", known()),
+                    ("new", vec![row(1, no)]),
+                ],
+                Some(("new", 1)),
+            ),
+            (
+                vec![
+                    ("app", known()),
+                    ("lib", known()),
+                    ("new", vec![row(1, yes)]),
+                ],
+                None,
+            ),
+        ];
+        for (recorded, refused) in cases {
+            let histories = histories(&recorded);
+            let start = check_histories(&histories, &app, &sets);
+            let guard = running_guard(&app, &sets);
+            let running = guard.judge(&histories);
+            let Some((set, version)) = refused else {
+                assert_eq!((start, running), (Ok(()), Ok(())), "{recorded:?}");
+                continue;
+            };
+            let (Err(Error::Stale(start)), Err(Error::Stale(running))) = (start, running) else {
+                panic!("both refuse {recorded:?} as stale");
+            };
+            let named = format!("version {version} (m{version}) is not recorded additive");
+            assert!(start.contains(&named), "{start}");
+            assert!(running.contains(&named), "{running}");
+            assert!(
+                running.starts_with(&format!("migration set {set}: ")),
+                "{running}"
+            );
+        }
+    }
 }
