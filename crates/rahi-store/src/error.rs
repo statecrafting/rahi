@@ -19,6 +19,8 @@ use rahi_types::Error;
 /// variant or one folded into a transaction's.
 const TERMINAL_PREFIX: &str = "storage-fatal:";
 const UNAVAILABLE_PREFIX: &str = "unavailable:";
+/// hiqlite 0.17.0's `Client::shutdown` when its wait elapses, as displayed.
+const SHUTDOWN_TIMEOUT: &str = "Error: Timeout reached while shutting down Raft";
 
 pub(crate) fn map(err: hiqlite::Error) -> Error {
     use hiqlite::Error as H;
@@ -75,13 +77,15 @@ pub fn is_terminal(err: &Error) -> bool {
     }
 }
 
-/// Whether an error is hiqlite's `Error::Timeout`: what `Client::shutdown`
-/// answers when its caller-side wait ([`crate::SHUTDOWN_WAIT`]) elapses
-/// (spec 043 B-9, B-10's `store_timeout`).
+/// Whether an error is a hiqlite timeout: its `Error::Timeout`, or what
+/// `Client::shutdown` answers when its caller-side wait
+/// ([`crate::SHUTDOWN_WAIT`]) elapses (spec 043 B-9, B-10's
+/// `store_timeout`). hiqlite 0.17.0 reports the second as a plain
+/// `Error::Error`, so it is told apart by its text (spec 053 D-34).
 #[must_use]
 pub fn is_timeout(err: &Error) -> bool {
     match err {
-        Error::Upstream(msg) => msg.starts_with("Timeout:"),
+        Error::Upstream(msg) => msg.starts_with("Timeout:") || msg == SHUTDOWN_TIMEOUT,
         _ => false,
     }
 }
@@ -147,6 +151,12 @@ mod tests {
         ));
         assert!(is_timeout(&mapped));
         assert!(!is_terminal(&mapped) && !is_recovering(&mapped));
+        // hiqlite 0.17.0's own words, from `Client::shutdown`.
+        let shutdown = map(hiqlite::Error::Error(
+            "Timeout reached while shutting down Raft".into(),
+        ));
+        assert!(is_timeout(&shutdown));
+        assert!(!is_terminal(&shutdown) && !is_recovering(&shutdown));
         assert!(!is_timeout(&map(hiqlite::Error::Error("other".into()))));
     }
 
