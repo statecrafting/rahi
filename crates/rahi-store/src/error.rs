@@ -54,6 +54,17 @@ pub(crate) fn map(err: hiqlite::Error) -> Error {
     }
 }
 
+/// [`map`] for a single statement submitted as a transaction of its own: a
+/// storage failure is `Io` there too, as `execute` has always answered it.
+pub(crate) fn map_one_statement(err: hiqlite::Error) -> Error {
+    match &err {
+        hiqlite::Error::Transaction(message) if is_storage_failure(message) => {
+            Error::Io(err.to_string())
+        }
+        _ => map(err),
+    }
+}
+
 /// Whether an error represents a terminal storage failure: hiqlite's Raft
 /// core stopped with a fatal error (spec 043 B-7).
 #[must_use]

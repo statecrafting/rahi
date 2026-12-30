@@ -327,6 +327,10 @@ impl Stopping {
     }
 }
 
+/// What `/readyz`, and every refused route, calls a store whose schema this
+/// process does not know (spec 075 B-4).
+pub const SCHEMA_AHEAD: &str = "schema_ahead";
+
 /// The liveness path.
 pub const HEALTHZ_PATH: &str = "/healthz";
 /// The readiness path.
@@ -385,6 +389,14 @@ async fn readyz(State(state): State<AppState>) -> Response {
         return json_response(
             StatusCode::SERVICE_UNAVAILABLE,
             &json!({ "status": "stopping" }),
+        );
+    }
+    // Spec 075 B-4: the store holds a schema this process does not know, and
+    // no dependency's health changes that. The answer names neither.
+    if state.store().schema_refusal().is_some() {
+        return json_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            &json!({ "status": SCHEMA_AHEAD }),
         );
     }
     if let Err(err) = state.store().health().await {

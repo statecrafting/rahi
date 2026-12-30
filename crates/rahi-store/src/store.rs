@@ -14,7 +14,7 @@ use serde::de::DeserializeOwned;
 
 use crate::blob;
 use crate::config::StoreConfig;
-use crate::error::map;
+use crate::error::{map, map_one_statement};
 use crate::query::{Value, owned_row_to, params};
 use crate::txn::{ExecuteResult, Statement};
 
@@ -91,7 +91,7 @@ impl std::fmt::Debug for PasskeyCredentialRow {
 }
 
 /// Ensure that the chassis-managed tables for spec 043 exist, and spec
-/// 055's passkey credentials beside them.
+/// 055's passkey credentials and spec 075's check table beside them.
 ///
 /// # Errors
 ///
@@ -103,6 +103,7 @@ pub async fn ensure_chassis_tables(handle: &StoreHandle) -> Result<(), Error> {
         REVOCATION_FLOOR_TABLE_SQL,
         UPGRADE_TRANSITION_TABLE_SQL,
         PASSKEY_CREDENTIALS_TABLE_SQL,
+        crate::schema_guard::GUARD_TABLE_SQL,
     ] {
         handle.execute(sql, vec![]).await?;
     }
@@ -162,6 +163,9 @@ pub struct StoreHandle {
     /// clone of the handle shares it, and nothing it carries leaves the
     /// process.
     pub(crate) notify: crate::notify::Channel,
+    /// The schema check every write of this handle carries (spec 075 B-2);
+    /// `None` for the chassis's own handles.
+    pub(crate) guard: Option<crate::schema_guard::SchemaGuard>,
 }
 
 /// What an attached handle knows about the node it reaches: the node's
@@ -220,6 +224,7 @@ impl Store {
             backup_dir: Some(cfg.backup_dir()),
             max_value_bytes: blob::MAX_VALUE_BYTES,
             notify: crate::notify::Channel::new(),
+            guard: None,
         };
         if let Err(refused) = blob::assert_extensions_refused(&handle).await {
             // The node is already up and this process must not run: stop the
@@ -314,6 +319,7 @@ impl Store {
             attached: Some(Attached { local }),
             max_value_bytes: blob::MAX_VALUE_BYTES,
             notify: crate::notify::Channel::new(),
+            guard: None,
         };
         handle.health().await?;
         Ok(Self {
@@ -680,6 +686,17 @@ impl StoreHandle {
         let sql = sql.into();
         blob::check_values(&values, self.max_value_bytes)?;
         crate::txn_size::check_statement(&sql, &values)?;
+        if let Some(guard) = &self.guard {
+            let statement = Statement::with_params(sql, values);
+            let results = guard
+                .submit(self, vec![statement], map_one_statement)
+                .await?;
+            return results
+                .first()
+                .copied()
+                .map(ExecuteResult::from_rows)
+                .ok_or_else(|| Error::Integrity("a guarded write got no result".to_owned()));
+        }
         self.client
             .execute(sql, params(values))
             .await
@@ -706,15 +723,25 @@ impl StoreHandle {
         }
         blob::check_statements(&statements, self.max_value_bytes)?;
         crate::txn_size::check_transaction(&statements)?;
+        let results = match &self.guard {
+            Some(guard) => guard.submit(self, statements, map).await?,
+            None => self.submit(statements, map).await?,
+        };
+        Ok(results.into_iter().map(ExecuteResult::from_rows).collect())
+    }
+
+    /// One transaction, as given: no bound is checked and no guard is asked.
+    pub(crate) async fn submit(
+        &self,
+        statements: Vec<Statement>,
+        map: fn(hiqlite::Error) -> Error,
+    ) -> Result<Vec<usize>, Error> {
         let queries: Vec<(String, hiqlite::Params)> = statements
             .into_iter()
             .map(Statement::into_hiqlite)
             .collect();
         let results = self.client.txn(queries).await.map_err(map)?;
-        results
-            .into_iter()
-            .map(|r| r.map(ExecuteResult::from_rows).map_err(map))
-            .collect()
+        results.into_iter().map(|r| r.map_err(map)).collect()
     }
 
     /// Read the local replica.
