@@ -1009,6 +1009,27 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   (D-18), and the tag stays the owner's act (D-11). No GitHub Release object is
   created.
 
+- **D-42 (2026-12-30, release coordination under B-1 and B-2; 0.14.0
+  opens).** This pull request opens the 0.14.0 cycle: all nine chassis
+  versions, their internal requirements, and `hello-cell`, which inherits the
+  workspace version, move to 0.14.0 in `Cargo.toml` and `Cargo.lock`, and
+  nothing else changes. What the release carries is already on `main`. 0.14.0
+  is a minor bump under B-1 because the consumer contract changes. For an
+  operator: a backup to a bucket needs a grant in the manifest (072); a classic
+  `backup.key` is refused by `backup`, `restore` and `preflight` until
+  `rahi backup rekey` replaces it, and an archive sealed to one is refused
+  (056, 063); and a running process stops serving when a migration that is not
+  declared additive passes it, and a cell can no longer run `VACUUM` through
+  its store handle (075). For a program: `KeySet::backup_identity`,
+  `KeySet::backup_recipient` and `parse_backup_identity` in `rahi_ops` return
+  post-quantum types, `archive::open` takes an `age::Identity`, and
+  `preflight::CHECKS` has 14 elements. The `Cell` trait gains
+  `readiness_checks` with a default (073). The CHANGELOG, README, consumer
+  contract and both overlays' `newTag` follow in one release-notes pull
+  request, and the tag names that pull request's merge after CI (D-18). The
+  tag and the publication it starts stay the owner's act (D-11). No GitHub
+  Release object is created.
+
 ## Verification
 
 ```verify:cli
