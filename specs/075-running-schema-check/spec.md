@@ -1,7 +1,7 @@
 ---
 id: "075-running-schema-check"
 title: "A running process serves only a schema it knows"
-status: draft
+status: approved
 kind: feature
 domain: store
 created: "2026-12-29"
