@@ -6,7 +6,7 @@ kind: tooling
 domain: ops
 created: "2026-12-23"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: low
 wave: 3
 depends_on:
@@ -171,6 +171,9 @@ hiqlite's own age usage is upstream and not in scope.
   and AC-3 hold. AC-2 waits for two changes: 056's last part, which removes the
   legacy features, and spec 063, which builds the re-key verb. When both have
   landed, the script exits 0 here and this spec can be `complete` again.
+- **2026-12-30 (complete).** Both have landed: 056's last part in #323 and spec
+  063 in #327. The script exits 0 on this workspace, so AC-2 holds, and all four
+  verification commands pass.
 
 ## Verification
 
