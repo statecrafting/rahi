@@ -223,14 +223,22 @@ Raft replicates it to every replica, so a new pod finds the store current
 when its `serve` checks.
 
 One transition per deploy, appended here, before the rollout (036 B-10).
-Replicas still running the old image keep serving and keep stamping the old
-manifest hash on their decisions; a replica that **restarts** on the old
+When every migration of the deploy is declared additive, replicas still
+running the old image keep serving and keep stamping the old manifest hash on
+their decisions. Across any other migration they stop serving as soon as it is
+applied (spec 075): each answers 503 on every route except `/healthz`,
+`/startupz`, `/readyz` and `/metrics`, `/readyz` says `schema_ahead`, and the
+log names the migration. They stay up and keep voting, so the Job can finish,
+and the cell answers again when the first replaced replica is ready. Plan that
+deploy for a quiet hour, and run `kubectl apply -k deploy/n3` as soon as the
+Job completes. In both cases a replica that **restarts** on the old
 image after the Job has run refuses to boot (exit 2) rather than adjudicate
 under a ceiling the chain no longer names. Rolling back the image is the
 same command run with the old image: migration 2 stays applied, and an older
 binary may serve a store ahead of it only across migrations the cell
 declared additive (036 B-8). None of this reaches a binary built before spec
-036, which carries no such check.
+036, which carries no such check; and one built before spec 075 asks only
+when it starts, so while it runs it keeps serving across any migration.
 
 ### The deployment epoch (spec 041)
 

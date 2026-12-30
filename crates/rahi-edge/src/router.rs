@@ -433,22 +433,74 @@ fn refusing(err: Error) -> Router {
     })
 }
 
+/// `router`, answering 503 once `store`'s process may no longer serve it
+/// (spec 075 B-4), on every route except the probes and `/metrics`.
+///
+/// It goes outside every other layer, so a refused request reaches no
+/// session, no limiter and no handler. It asks again when the handler
+/// returns: a write refused by the first notice comes back as an error whose
+/// text names the schema, and no public answer may, so a server error is
+/// replaced once the notice is given.
+pub fn refusing_unknown_schema(
+    router: Router,
+    store: rahi_store::StoreHandle,
+    config: &rahi_types::Config,
+) -> Router {
+    // The refusal keeps the floor of headers and the observation every other
+    // answer of the edge has.
+    let refusal = Router::new()
+        .fallback(|| async {
+            error::refusal(
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                probes::SCHEMA_AHEAD,
+                "this process no longer serves requests",
+            )
+        })
+        .layer(from_fn_with_state(
+            SecurityHeaders::from_config(config),
+            security_headers::apply,
+        ));
+    let observed = refusal.clone().layer(from_fn(observation));
+    router.layer(from_fn(
+        move |request: axum::extract::Request, next: axum::middleware::Next| {
+            let (store, refusal, observed) = (store.clone(), refusal.clone(), observed.clone());
+            async move {
+                if crate::exposure::is_probe(request.uri().path()) {
+                    return next.run(request).await;
+                }
+                if store.schema_refusal().is_some() {
+                    return answer(observed, request).await;
+                }
+                let response = next.run(request).await;
+                if response.status().is_server_error() && store.schema_refusal().is_some() {
+                    // Already observed, under the route that served it.
+                    return answer(refusal, axum::extract::Request::default()).await;
+                }
+                response
+            }
+        },
+    ))
+}
+
+/// `router`'s answer to one request.
+async fn answer(router: Router, request: axum::extract::Request) -> axum::response::Response {
+    use tower::ServiceExt as _;
+    match router.oneshot(request).await {
+        Ok(response) => response,
+        Err(never) => match never {},
+    }
+}
+
 /// A router that serves whichever router `slot` holds when each request
 /// arrives, so a cell can replace its router in place (spec 044 B-5): a
 /// remote-identity cell answers its probes before Rauthy is reachable and
 /// gains its identity routes, without a restart, once they compose.
 pub fn switching(slot: std::sync::Arc<std::sync::RwLock<Router>>) -> Router {
-    use tower::ServiceExt as _;
     Router::new().fallback(move |request: axum::extract::Request| {
         let router = slot
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
-        async move {
-            match router.oneshot(request).await {
-                Ok(response) => response,
-                Err(never) => match never {},
-            }
-        }
+        answer(router, request)
     })
 }

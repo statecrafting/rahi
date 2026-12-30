@@ -117,7 +117,7 @@
       "wave": 3
     },
     "id": "075-running-schema-check",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "kind": "feature",
     "risk": "high",
     "sectionDigests": {
@@ -149,6 +149,6 @@
     "summary": "A binary serves a store ahead of it only across migrations declared additive (036 B-8, 046 B-10), and `serve` asks this when it starts. This spec makes the same rule hold for as long as the process runs. A process whose store moves past it across a migration that is not additive stops serving: its writes are refused, it answers 503, and it stays a member of the store until it is replaced.\n",
     "title": "A running process serves only a schema it knows"
   },
-  "shardHash": "f2231a7aca3d9a0667a621b825abe9fafaa90f3acce5fa094be017c79134780a",
+  "shardHash": "22b7f0c21839bfbf102bb57a826f753a407668e4fc46e5ba883e7f658756fea0",
   "specVersion": "1.11.0"
 }

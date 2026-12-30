@@ -6,7 +6,7 @@ kind: feature
 domain: store
 created: "2026-12-29"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: high
 wave: 3
 depends_on:

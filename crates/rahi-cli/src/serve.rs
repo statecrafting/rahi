@@ -418,6 +418,17 @@ pub async fn compose_parts<C: Cell>(
 ) -> Result<Composed> {
     rahi_ops::migrate::check_current_sets(&booted.store, C::migrations(), &C::migration_sets())
         .await?;
+    // Spec 075 B-2: the same question, asked from here on inside every write
+    // the cell can make: through its state, and through a governed lease,
+    // which the kernel performs. The chassis's own parts keep the plain
+    // handle (B-6).
+    let serving = booted
+        .store
+        .handle()
+        .guarded(rahi_ops::migrate::running_guard(
+            C::migrations(),
+            &C::migration_sets(),
+        ));
     let ledger = booted.ledger().await?;
     // Spec 041 B-8: the epoch this process boots under, read once after the
     // chain opened and before anything listens.
@@ -456,7 +467,7 @@ pub async fn compose_parts<C: Cell>(
     }
     let kernel = Kernel::boot_with(
         booted.manifest.clone(),
-        booted.store.handle(),
+        serving.clone(),
         ledger.clone(),
         KernelOptions {
             node_id: booted.store.config().node_id,
@@ -483,7 +494,7 @@ pub async fn compose_parts<C: Cell>(
 
     let mut state = AppState::new(
         kernel.clone(),
-        booted.store.handle(),
+        serving.clone(),
         ledger,
         booted.config.clone(),
     )
@@ -701,7 +712,7 @@ pub async fn compose_parts<C: Cell>(
         }
     };
     Ok(Composed {
-        router,
+        router: rahi_edge::router::refusing_unknown_schema(router, serving, &booted.config),
         kernel,
         stopping,
         state,
@@ -1383,6 +1394,7 @@ pub async fn serve_observed<C: Cell>(
     // declaration that fails, or names a service empty or twice, ends the
     // composition before anything listens.
     let cancel = std::sync::Arc::new(Cancel::new());
+    let serving = state.store().clone();
     let declared = C::services(state, cancel.subscribe())
         .and_then(|declared| service::validate(&declared).map(|()| declared));
     let declared = match declared {
@@ -1432,6 +1444,16 @@ pub async fn serve_observed<C: Cell>(
     // is what turns it into a stop.
     let (terminal_tx, terminal_rx) = tokio::sync::oneshot::channel::<Error>();
     let watch = tokio::spawn(watch_terminal(booted.store.handle(), terminal_tx));
+    // Spec 075 B-3, B-4: the running schema check, for the process's life.
+    let schema_watch = AbortOnDrop(Some(
+        tokio::spawn(watch_schema(
+            serving.clone(),
+            cancel.clone(),
+            streams.clone(),
+        ))
+        .abort_handle(),
+    ));
+    let leaving = stopping.clone();
     let stream_drain =
         std::sync::Arc::new(std::sync::Mutex::new(None::<(Duration, usize, Duration)>));
     // When the streams' drain ended: where C starts (spec 047 keeps C off the
@@ -1551,6 +1573,17 @@ pub async fn serve_observed<C: Cell>(
                 if let Some((name, ended)) = joined {
                     match ended {
                         Ended::Completed | Ended::Aborted => {}
+                        // Spec 075 B-5: the notice ends the services, not the
+                        // process. How one ended because of it is logged and
+                        // is no reason of a stop that comes later (D-8).
+                        Ended::Failed(reason)
+                            if ended_by_notice(&serving, &reason, leaving.is_stopping()) =>
+                        {
+                            eprintln!(
+                                "serve: managed service {name:?} ended after the schema notice: {}",
+                                reason.name()
+                            );
+                        }
                         Ended::Failed(reason) => {
                             eprintln!("serve: managed service {name:?} failed: {}", reason.name());
                             observed.reason(reason);
@@ -1571,13 +1604,18 @@ pub async fn serve_observed<C: Cell>(
                         "serve: managed service {name:?} still running {:?} after the stop; aborting it",
                         rahi_ops::stop::SERVICE_JOIN
                     );
-                    observed.reason(Reason::ServiceJoinTimeout { service: name });
+                    // Spec 075 D-8: before a stop, this is the notice's own
+                    // bound, and nothing is left running for the stop.
+                    if leaving.is_stopping() || serving.schema_refusal().is_none() {
+                        observed.reason(Reason::ServiceJoinTimeout { service: name });
+                    }
                 }
             }
         }
     }
     let served = served.unwrap_or(Ok(()));
     watch.abort();
+    drop(schema_watch);
     // Before the store goes away.
     drop(identity_task);
     if let Some(task) = completion {
@@ -1659,6 +1697,48 @@ async fn watch_terminal(store: rahi_store::StoreHandle, tx: tokio::sync::oneshot
             return;
         }
     }
+}
+
+/// How often `serve` asks its own replica whether it may still serve it
+/// (spec 075 B-3).
+const SCHEMA_POLL: Duration = Duration::from_secs(1);
+
+/// Spec 075 B-3, B-4: wait for the notice, from a write or from the watch,
+/// and then wind the serving down without ending the process. The edge reads
+/// the notice itself; what is left is the log, the services and the streams.
+async fn watch_schema(
+    store: rahi_store::StoreHandle,
+    cancel: std::sync::Arc<Cancel>,
+    streams: StreamHub,
+) {
+    let refused = tokio::select! {
+        err = store.schema_refused() => err,
+        () = async {
+            loop {
+                tokio::time::sleep(SCHEMA_POLL).await;
+                store.watch_schema().await;
+            }
+        } => return,
+    };
+    eprintln!("serve: no longer serving, and staying up until stopped or replaced: {refused}");
+    cancel.broadcast();
+    // A request admitted just before the notice can still open a stream
+    // after a drain, so the hub is drained until the process stops.
+    loop {
+        streams.drain().await;
+        tokio::time::sleep(SCHEMA_POLL).await;
+    }
+}
+
+/// Whether a service's failure follows from the schema notice (spec 075
+/// D-8): any that is joined after the notice and before a stop, and, during
+/// a stop, one whose error is the refusal itself.
+fn ended_by_notice(store: &rahi_store::StoreHandle, reason: &Reason, stopping: bool) -> bool {
+    let Some(refusal) = store.schema_refusal() else {
+        return false;
+    };
+    !stopping
+        || matches!(reason, Reason::ServiceError { error, .. } if *error == refusal.to_string())
 }
 
 /// Spec 043 B-10, B-6 (i) and B-5: the gauges set once per boot.

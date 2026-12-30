@@ -1,14 +1,4 @@
 {
-  "diagnostics": {
-    "errors": [],
-    "warnings": [
-      {
-        "code": "W-001",
-        "message": "spec '075-running-schema-check' file unit 'crates/rahi-cli/tests/running_schema.rs' does not exist",
-        "path": "crates/rahi-cli/tests/running_schema.rs"
-      }
-    ]
-  },
   "mapping": {
     "dependsOn": [
       "011-store-hiqlite",
@@ -24,6 +14,10 @@
     "implementingPaths": [
       {
         "path": "crates/rahi-cli/src/serve.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-cli/tests/running_schema.rs",
         "source": "spec-edge"
       },
       {
@@ -73,7 +67,11 @@
     ],
     "resolvedUnits": [
       {
-        "locations": [],
+        "locations": [
+          {
+            "file": "crates/rahi-cli/tests/running_schema.rs"
+          }
+        ],
         "ownership": true,
         "sourceField": "establishes",
         "unit": {
@@ -242,5 +240,5 @@
     "specStatus": "draft"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "f2231a7aca3d9a0667a621b825abe9fafaa90f3acce5fa094be017c79134780a"
+  "shardHash": "22b7f0c21839bfbf102bb57a826f753a407668e4fc46e5ba883e7f658756fea0"
 }
