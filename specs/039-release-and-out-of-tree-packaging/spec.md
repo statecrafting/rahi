@@ -1030,6 +1030,22 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   tag and the publication it starts stay the owner's act (D-11). No GitHub
   Release object is created.
 
+- **D-43 (2026-12-30, release coordination under B-1 and B-2; 0.14.0).** This
+  is the release-notes pull request for the cycle D-42 opened. The versions
+  moved to 0.14.0 then and do not move here. The `CHANGELOG.md` gains "0.14.0",
+  naming each change to the consumer contract since `v0.13.0`, with the grant a
+  bucket backup needs first (072 D-1), then the loss of `VACUUM` through a
+  cell's handle (075 D-11) and the `503` of older processes during a migration
+  that is not additive (075), then the backup key (056, 063). The README status
+  follows, the consumer contract's section 2.0 becomes 0.14.0 with 0.13.0
+  demoted to 2.0-0.13.0, and `deploy/k8s` and `deploy/n3-split` move to
+  `newTag: 0.14.0`. 0.14.0 is not reported verified until all nine crates carry
+  `trustpub_data.repository` `statecrafting/rahi` at 0.14.0 and, for `rahi`,
+  `rahi-runtime` and `rahi-hello-cell`, `gh attestation verify` passes for the
+  index's provenance and for a CycloneDX SBOM on each platform digest (D-35's
+  condition). The tag names this pull request's merge after CI (D-18), and the
+  tag stays the owner's act (D-11). No GitHub Release object is created.
+
 ## Verification
 
 ```verify:cli
