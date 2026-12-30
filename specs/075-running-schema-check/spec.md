@@ -6,7 +6,7 @@ kind: feature
 domain: store
 created: "2026-12-29"
 authors: ["Bartek Kus"]
-implementation: pending
+implementation: in-progress
 risk: high
 wave: 3
 depends_on:
@@ -19,7 +19,19 @@ depends_on:
   - "043-patched-dependency-adoption"
   - "046-named-migration-sets"
   - "047-managed-service-lifecycle"
+extends:
+  - { spec: "011-store-hiqlite", unit: "crates/rahi-store/src/store.rs", nature: additive }
+  - { spec: "011-store-hiqlite", unit: "crates/rahi-store/src/error.rs", nature: additive }
+  - { spec: "011-store-hiqlite", unit: "crates/rahi-store/src/lib.rs", nature: additive }
+  - { spec: "011-store-hiqlite", unit: "crates/rahi-store/src/migrate.rs", nature: additive }
+  - { spec: "046-named-migration-sets", unit: "crates/rahi-store/src/migration_set.rs", nature: additive }
+  - { spec: "020-edge-server", unit: "crates/rahi-edge/src/probes.rs", nature: additive }
+  - { spec: "020-edge-server", unit: "crates/rahi-edge/src/router.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/migrate.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: additive }
+  - { spec: "032-cluster-topology", unit: "deploy/README.md", nature: additive }
 establishes:
+  - "crates/rahi-store/src/schema_guard.rs"
   - "crates/rahi-store/tests/running_schema.rs"
   - "crates/rahi-cli/tests/running_schema.rs"
 summary: >
@@ -44,9 +56,9 @@ runs.
 
 The write calls of `StoreHandle` (011), the readiness answer and the router's
 outermost layer (020), and `serve`'s watch over its store (030, 043 B-7), with
-one new test file in `rahi-store` and one in `rahi-cli`. `deploy/README.md`
-describes the rollout. This draft claims only its two test files; the
-change that builds it declares the units it extends.
+one new test file in `rahi-store` and one in `rahi-cli`. The check itself is
+`crates/rahi-store/src/schema_guard.rs`. `deploy/README.md` describes the
+rollout.
 
 ## 3. Behavior
 
@@ -142,6 +154,58 @@ half of B-10 is unchanged. `deploy/README.md` says the same.
 - **D-3 (2026-12-29, owner decision).** A deploy with a migration that is not
   additive answers 503 from that migration until the first replaced replica is
   ready, and 036 B-10 is narrowed as section 6 says.
+
+- **D-4 (2026-12-29, build decision).** The check in a write (B-2) is one
+  statement, first in the transaction, that fails unless the version tables
+  hold as many rows as when they were last judged. Recorded versions are only
+  added, so an equal count is the same history. A failure rolls the
+  transaction back; the history is then read through the leader and judged,
+  and the write is submitted again or refused. The rule therefore stays in
+  `rahi_ops::migrate` alone (FR-001) and the store does not know it. Rejected:
+  a statement that states the rule in SQL, which would be a second judgement,
+  and would fail to prepare on a store without the tables or their columns.
+- **D-5 (2026-12-29, build decision).** The statement fails by offering NULL to
+  the one column of `rahi_schema_guard`, a table that never holds a row,
+  created when a node opens like the chassis's other tables. Its constraint
+  message is its own, so no failure of a caller's statement is mistaken for
+  it. A version table that did not exist is checked for still not existing.
+  After eight attempts with the history still moving, the write is not made and
+  the call returns `Error::Upstream`.
+- **D-6 (2026-12-29, build decision).** The writes covered are
+  `StoreHandle::execute` and `StoreHandle::txn`, the only two that submit SQL.
+  The outbox, leases and fenced transactions, receipts, work claims, the
+  governed facade and a migration run by the cell all go through them. A
+  governed lease writes through the kernel's handle, so the kernel is given the
+  guarded one; it writes nothing else with it. The ledger, identity, the
+  passkey record and the terminal watch keep the plain handle (B-6). The cache
+  group holds nothing durable and is not covered. Because
+  `execute` now runs in a transaction for a cell, a statement SQLite refuses
+  inside one, `VACUUM` for example, cannot be run through a cell's handle.
+- **D-7 (2026-12-29, build decision).** The refusal B-2 returns names the
+  schema, and a handler may put it in its answer, which B-4 forbids. The
+  outermost layer therefore asks for the notice again when a handler returns,
+  and replaces a server error (5xx) with its own 503. The layer is outside
+  the session and bearer layers, so a refused request reaches neither.
+- **D-8 (2026-12-29, build decision).** A managed service that fails after the
+  notice and before a stop is logged and is no reason of the later stop, nor is
+  one that outlasts the join bound then; 047 B-7's stop of the process does
+  not apply, because B-5 keeps the process up. During a stop, only a service
+  whose error is the refusal itself is excused; every other failure is
+  recorded as 047 says.
+- **D-9 (2026-12-29, build decision).** The streams are drained again once a
+  second after the notice, because a request admitted just before it can open a
+  stream after the first drain ended.
+- **D-10 (2026-12-29, build decision).** FR-003, measured: the check adds 9 to
+  16 microseconds to the median of one write. Three runs on one node of an
+  Apple M1 Max, release build, 2,000 single-row inserts each through a plain
+  and a guarded handle in turn, over a history of 60 `app` versions and 20 of
+  a named set: medians 202, 216 and 253 microseconds plain against 210, 232
+  and 266 guarded; means 324, 336 and 320 against 327, 349 and 354. The
+  machine carried other work (load average about 21), so the 95th percentiles
+  (0.7 to 0.9 ms both ways) show no difference to rely on. A slower disk adds
+  to both alike, because the check adds no log entry of its own. To repeat it:
+  `cargo test --release -p rahi-store --test running_schema -- --ignored
+  --nocapture`.
 
 ## Verification
 

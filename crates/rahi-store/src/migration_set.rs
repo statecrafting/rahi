@@ -510,6 +510,27 @@ struct TableRow {
     name: String,
 }
 
+/// Add every named set's recorded rows to `histories`.
+fn add_sets(histories: &mut SetHistories, rows: Vec<SetRow>) -> Result<(), Error> {
+    for row in rows {
+        let set = SetName::reference(row.set_name).map_err(|e| {
+            Error::Integrity(format!("schema_set_version holds a bad set name: {e}"))
+        })?;
+        let version = u32::try_from(row.version).map_err(|_| {
+            Error::Integrity(format!(
+                "schema_set_version holds a negative version in {set}"
+            ))
+        })?;
+        histories.entry(set).or_default().push(RecordedMigration {
+            version,
+            name: row.name,
+            checksum: Some(row.checksum),
+            additive: Some(row.additive != 0),
+        });
+    }
+    Ok(())
+}
+
 impl StoreHandle {
     /// Every set's recorded history (B-5): `app` from `schema_version`,
     /// every other set from `schema_set_version`. Creates nothing: a store
@@ -532,23 +553,19 @@ impl StoreHandle {
         if tables.is_empty() {
             return Ok(histories);
         }
-        let rows: Vec<SetRow> = self.query_consistent(SET_RECORDED_SQL, vec![]).await?;
-        for row in rows {
-            let set = SetName::reference(row.set_name).map_err(|e| {
-                Error::Integrity(format!("schema_set_version holds a bad set name: {e}"))
-            })?;
-            let version = u32::try_from(row.version).map_err(|_| {
-                Error::Integrity(format!(
-                    "schema_set_version holds a negative version in {set}"
-                ))
-            })?;
-            histories.entry(set).or_default().push(RecordedMigration {
-                version,
-                name: row.name,
-                checksum: Some(row.checksum),
-                additive: Some(row.additive != 0),
-            });
-        }
+        add_sets(
+            &mut histories,
+            self.query_consistent(SET_RECORDED_SQL, vec![]).await?,
+        )?;
+        Ok(histories)
+    }
+
+    /// [`Self::recorded_set_migrations`] from this node's own replica, which
+    /// must hold both tables (spec 075 B-3).
+    pub(crate) async fn local_set_migrations(&self) -> Result<SetHistories, Error> {
+        let mut histories = SetHistories::new();
+        histories.insert(SetName::app(), self.local_migrations().await?);
+        add_sets(&mut histories, self.query(SET_RECORDED_SQL, vec![]).await?)?;
         Ok(histories)
     }
 
@@ -624,13 +641,10 @@ impl StoreHandle {
                 )
             });
             self.txn(statements).await.map_err(|e| {
-                Error::Validation(format!(
-                    "set {}: migration {} ({}) failed and was rolled back: {}",
-                    step.set,
-                    m.version,
-                    m.name,
-                    e.message()
-                ))
+                crate::migrate::rolled_back(
+                    e,
+                    &format!("set {}: migration {} ({})", step.set, m.version, m.name),
+                )
             })?;
             report.applied.push((step.set.to_string(), m.version));
             report.current.insert(step.set.to_string(), m.version);

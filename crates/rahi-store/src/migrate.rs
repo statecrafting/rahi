@@ -257,14 +257,9 @@ impl StoreHandle {
                 )));
             }
             statements.push(record_statement(m));
-            self.txn(statements).await.map_err(|e| {
-                Error::Validation(format!(
-                    "migration {} ({}) failed and was rolled back: {}",
-                    m.version,
-                    m.name,
-                    e.message()
-                ))
-            })?;
+            self.txn(statements)
+                .await
+                .map_err(|e| rolled_back(e, &format!("migration {} ({})", m.version, m.name)))?;
             applied.push(m.version);
             current = m.version;
         }
@@ -295,19 +290,13 @@ impl StoreHandle {
         if tables.is_empty() {
             return Ok(Vec::new());
         }
-        let rows: Vec<RecordedRow> = self.query_consistent(RECORDED_SQL, vec![]).await?;
-        rows.into_iter()
-            .map(|row| {
-                Ok(RecordedMigration {
-                    version: u32::try_from(row.version).map_err(|_| {
-                        Error::Integrity("schema_version holds a negative version".to_owned())
-                    })?,
-                    name: row.name,
-                    checksum: row.checksum.filter(|text| !text.is_empty()),
-                    additive: row.additive.map(|flag| flag != 0),
-                })
-            })
-            .collect()
+        recorded(self.query_consistent(RECORDED_SQL, vec![]).await?)
+    }
+
+    /// [`Self::recorded_migrations`] from this node's own replica, which must
+    /// hold the table (spec 075 B-3).
+    pub(crate) async fn local_migrations(&self) -> Result<Vec<RecordedMigration>, Error> {
+        recorded(self.query(RECORDED_SQL, vec![]).await?)
     }
 
     /// The store's own baseline (spec 011 B-4): `schema_version` with spec
@@ -379,6 +368,33 @@ impl StoreHandle {
         }
         self.txn(statements).await?;
         Ok(())
+    }
+}
+
+fn recorded(rows: Vec<RecordedRow>) -> Result<Vec<RecordedMigration>, Error> {
+    rows.into_iter()
+        .map(|row| {
+            Ok(RecordedMigration {
+                version: u32::try_from(row.version).map_err(|_| {
+                    Error::Integrity("schema_version holds a negative version".to_owned())
+                })?,
+                name: row.name,
+                checksum: row.checksum.filter(|text| !text.is_empty()),
+                additive: row.additive.map(|flag| flag != 0),
+            })
+        })
+        .collect()
+}
+
+/// A migration's failure. A refusal by the schema check keeps its kind (spec
+/// 075 B-2): it is about the store, not about the migration.
+pub(crate) fn rolled_back(err: Error, what: &str) -> Error {
+    match err {
+        Error::Stale(_) => err,
+        _ => Error::Validation(format!(
+            "{what} failed and was rolled back: {}",
+            err.message()
+        )),
     }
 }
 

@@ -20,6 +20,10 @@
     "establishes": [
       {
         "kind": "file",
+        "path": "crates/rahi-store/src/schema_guard.rs"
+      },
+      {
+        "kind": "file",
         "path": "crates/rahi-store/tests/running_schema.rs"
       },
       {
@@ -27,23 +31,105 @@
         "path": "crates/rahi-cli/tests/running_schema.rs"
       }
     ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "011-store-hiqlite",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/store.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "011-store-hiqlite",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/error.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "011-store-hiqlite",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/lib.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "011-store-hiqlite",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/migrate.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "046-named-migration-sets",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/migration_set.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "020-edge-server",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-edge/src/probes.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "020-edge-server",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-edge/src/router.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-ops/src/migrate.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/src/serve.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "032-cluster-topology",
+        "unit": {
+          "kind": "file",
+          "path": "deploy/README.md"
+        }
+      }
+    ],
     "extraFrontmatter": {
       "wave": 3
     },
     "id": "075-running-schema-check",
-    "implementation": "pending",
+    "implementation": "in-progress",
     "kind": "feature",
     "risk": "high",
     "sectionDigests": {
-      "075-a-running-process-serves-only-a-schema-it-knows": "95368cc5fbd5c0a1c6dbf15fac02b5e80e28b311cedc9c2277ef444208675884",
+      "075-a-running-process-serves-only-a-schema-it-knows": "e25e5ae699542f8418844bb56848e1dcd53af19f5f3b6b415fe2682de5bed6bc",
       "1-purpose": "43ffb49a24e00508b90f917e21fcb05b55ef8d2a1451e009a7eb62d343042a09",
-      "2-territory": "0c9d8c3311643a1f66d5470855c3321a50dfa8d9ede9fafa92356a999b262475",
+      "2-territory": "ffaee6749cbf7a6b6dc3c0fde9805f4bb748291318a57ce39780241745d8fdde",
       "3-behavior": "6c4ece0c0fed25b252ae8c02e5171f5667e8b48d741c71656211033813fa3481",
       "4-functional-requirements": "6421fe204d0ad3830476813c71bbc7c54883c78b8aa63cc37e94ccd72dc4037b",
       "5-acceptance-criteria": "647e40ea6fbc4f6e6bfd2ae50cda3eab7f673f07162a102b78d3e0efdd031e98",
       "6-what-this-changes-in-spec-036": "c1f1bce4084622cad12b934b66cc92dd771c2617c8dbd661efb2e467035f8ea9",
       "7-out-of-scope": "191dc3b109ffb3dda8c5047a8a6c6eb3874805666cf177214b3850251ddaa05f",
-      "8-resolved-decisions": "08de278a678950135de81c5c810f8467fb73e95a7cf2e160d83b83b455e81a8b",
+      "8-resolved-decisions": "d8ab288c00b2b302ad145f6a76ae55f6841ae89f496a3d41f20b3315f132c5db",
       "verification": "374b77165519d04b34fa30ff3e248e862f830163682aa72c309243031ba729a2"
     },
     "sectionHeadings": [
@@ -63,6 +149,6 @@
     "summary": "A binary serves a store ahead of it only across migrations declared additive (036 B-8, 046 B-10), and `serve` asks this when it starts. This spec makes the same rule hold for as long as the process runs. A process whose store moves past it across a migration that is not additive stops serving: its writes are refused, it answers 503, and it stays a member of the store until it is replaced.\n",
     "title": "A running process serves only a schema it knows"
   },
-  "shardHash": "7d37d5623c9d8c0ad06c317f4ef972a8bce69de37eb4fc0591a287f5b11e57a0",
+  "shardHash": "f2231a7aca3d9a0667a621b825abe9fafaa90f3acce5fa094be017c79134780a",
   "specVersion": "1.11.0"
 }
