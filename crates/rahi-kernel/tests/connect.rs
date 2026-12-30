@@ -182,7 +182,7 @@ fn free_addr() -> SocketAddr {
 /// probe before the port is handed out.
 fn loopback_port() -> u16 {
     use std::fs::{File, OpenOptions};
-    use std::net::TcpListener;
+    use std::net::{TcpListener, TcpStream};
     use std::sync::PoisonError;
 
     const FLOOR: u32 = 20_000;
@@ -207,7 +207,12 @@ fn loopback_port() -> u16 {
             .write(true)
             .open(dir.join(format!("{port}.lock")))
             .expect("a port lock file");
-        if lock.try_lock().is_ok() && TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok() {
+        // A child spawned while the probe was open can hold a copy of its
+        // socket; such a port still answers after the probe is dropped.
+        if lock.try_lock().is_ok()
+            && TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok()
+            && TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err()
+        {
             HELD.lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(lock);

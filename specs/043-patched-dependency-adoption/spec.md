@@ -1743,6 +1743,18 @@ None remains open: D-7 to D-13 record the owner's approval and choices.
   AC-4 (g) and the v0.1.0 transition legs reported as not required (D-32,
   D-36). The spec is `implementation: complete`; 047's dependency on it
   is met.
+- **D-38 (2026-12-30, maintenance; reads no B-n: a test-support defect).**
+  The test port allocator in `crates/rahi-cli/tests/stop_fixture/mod.rs`,
+  `crates/rahi-idp/tests/revocation_durable.rs` and
+  `crates/rahi-ops/tests/upgrade.rs` probes a port with a bind and drops the
+  listener. On macOS a socket is marked close-on-exec in a second step, so a
+  child that another thread spawns between the two steps keeps a listening
+  copy, and the port stays taken for that child's life although the probe is
+  closed. The cell or store given the port then fails to bind it with
+  `Address already in use`. The allocator now also connects to the port
+  after the probe is dropped, and goes on to the next port if anything
+  answers. Every copy of the allocator in the workspace has the same check.
+  Only test ports are affected; no requirement changes.
 
 ### 7.1 Proposals (2026-09-23)
 

@@ -942,7 +942,7 @@ async fn a_fresh_or_fenced_volume_needs_no_transition() {
 /// The workspace's shared loopback allocator (spec 022 D-10).
 fn free_addr() -> SocketAddr {
     use std::fs::{File, OpenOptions};
-    use std::net::{Ipv4Addr, TcpListener};
+    use std::net::{Ipv4Addr, TcpListener, TcpStream};
     use std::sync::PoisonError;
     use std::sync::atomic::AtomicU32;
 
@@ -964,7 +964,12 @@ fn free_addr() -> SocketAddr {
             .write(true)
             .open(dir.join(format!("{port}.lock")))
             .expect("a port lock file");
-        if lock.try_lock().is_ok() && TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok() {
+        // A child spawned while the probe was open can hold a copy of its
+        // socket; such a port still answers after the probe is dropped.
+        if lock.try_lock().is_ok()
+            && TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok()
+            && TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err()
+        {
             HELD.lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(lock);

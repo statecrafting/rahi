@@ -9,7 +9,7 @@
 
 use std::fs::File;
 use std::io::{Read as _, Seek as _, SeekFrom};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
@@ -236,7 +236,12 @@ fn free_port() -> Result<u16> {
             .truncate(false)
             .write(true)
             .open(dir.join(format!("{port}.lock")))?;
-        if lock.try_lock().is_ok() && TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok() {
+        // A child spawned while the probe was open can hold a copy of its
+        // socket; such a port still answers after the probe is dropped.
+        if lock.try_lock().is_ok()
+            && TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok()
+            && TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err()
+        {
             HELD.lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(lock);

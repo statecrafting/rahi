@@ -411,6 +411,17 @@ so the capability belongs here.
   now comes from the file's existing `loopback_port()` allocator, whose
   per-port lock is held until the process exits, so no parallel binary reuses
   it and the dial is refused. Nothing the spec requires changes.
+- **D-14 (2026-12-30, maintenance; reads no B-n: a test-support defect).**
+  The test port allocator in `crates/rahi-kernel/tests/connect.rs` probes a
+  port with a bind and drops the listener. On macOS a socket is marked
+  close-on-exec in a second step, so a child that another thread spawns
+  between the two steps keeps a listening copy, and the port stays taken for
+  that child's life although the probe is closed. The cell or store given
+  the port then fails to bind it with `Address already in use`. The
+  allocator now also connects to the port after the probe is dropped, and
+  goes on to the next port if anything answers. Every copy of the allocator
+  in the workspace has the same check. Only test ports are affected; no
+  requirement changes.
 
 ## Verification
 
