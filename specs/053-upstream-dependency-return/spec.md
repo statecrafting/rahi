@@ -1036,6 +1036,17 @@ D-1 records the answers; D-10 set P-3 to (a); D-13 withdraws P-2 and P-3.
   run and failed once with this symptom. Six runs do not prove the failure
   is gone; the evidence is that the drops which cause it are. No product
   code, and no bound of B-9 or of spec 035, changes.
+- **D-33 (2026-12-30, maintenance; reads no B-n: a test-support defect).**
+  The test port allocator in
+  `crates/rahi-cli/tests/patched_volume_refused.rs` probes a port with a
+  bind and drops the listener. On macOS a socket is marked close-on-exec in
+  a second step, so a child that another thread spawns between the two steps
+  keeps a listening copy, and the port stays taken for that child's life
+  although the probe is closed. The cell or store given the port then fails
+  to bind it with `Address already in use`. The allocator now also connects
+  to the port after the probe is dropped, and goes on to the next port if
+  anything answers. Every copy of the allocator in the workspace has the
+  same check. Only test ports are affected; no requirement changes.
 
 ## Verification
 

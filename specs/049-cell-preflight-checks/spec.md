@@ -243,6 +243,17 @@ including which remote providers an app uses, stays the application's.
   `Report` gains an `app` field and `Verdict` a `Warn` variant, both public
   and both breaking for code that builds a `Report` or matches `Verdict`
   exhaustively, which spec 039 admits at a minor bump.
+- **D-11 (2026-12-30, maintenance; reads no B-n: a test-support defect).**
+  The test port allocator in `crates/rahi-cli/tests/preflight_app.rs` probes
+  a port with a bind and drops the listener. On macOS a socket is marked
+  close-on-exec in a second step, so a child that another thread spawns
+  between the two steps keeps a listening copy, and the port stays taken for
+  that child's life although the probe is closed. The cell or store given
+  the port then fails to bind it with `Address already in use`. The
+  allocator now also connects to the port after the probe is dropped, and
+  goes on to the next port if anything answers. Every copy of the allocator
+  in the workspace has the same check. Only test ports are affected; no
+  requirement changes.
 
 ## Verification
 

@@ -334,6 +334,17 @@ Locks, notify, outbox, and the revision watermark (012); the decision chain
   0 of 20,000 with this order. It has not been caught inside rahi. Rejected:
   retrying the listing on a not-found error, which can meet the same race
   again. No requirement text changed.
+- **D-16 (2026-12-30, maintenance; reads no B-n: a test-support defect).**
+  The test port allocator in `crates/rahi-store/tests/common/mod.rs` probes
+  a port with a bind and drops the listener. On macOS a socket is marked
+  close-on-exec in a second step, so a child that another thread spawns
+  between the two steps keeps a listening copy, and the port stays taken for
+  that child's life although the probe is closed. The cell or store given
+  the port then fails to bind it with `Address already in use`. The
+  allocator now also connects to the port after the probe is dropped, and
+  goes on to the next port if anything answers. Every copy of the allocator
+  in the workspace has the same check. Only test ports are affected; no
+  requirement changes.
 
 ## Verification
 
