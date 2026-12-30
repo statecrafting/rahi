@@ -5,7 +5,9 @@
 //! API, the key directory, and the manifest over all three. A part that
 //! cannot be had fails the verb, and the destination is untouched (FR-001).
 //! The archive is then sealed to the backup recipient and written to a
-//! directory or uploaded to a bucket.
+//! directory or uploaded to a bucket. Before an upload the verb asks the
+//! manifest for the bucket's host ([`crate::backup_egress`], spec 072); a
+//! caller of [`run`] with a bucket asks for itself.
 
 use std::path::{Path, PathBuf};
 
@@ -298,7 +300,7 @@ async fn write_atomic(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn s3_config(bucket: &str, env: &dyn rahi_types::EnvReader) -> Result<S3Config> {
+pub(crate) fn s3_config(bucket: &str, env: &dyn rahi_types::EnvReader) -> Result<S3Config> {
     let need = |key: &str| {
         env.get(key)
             .filter(|v| !v.is_empty())
@@ -312,8 +314,12 @@ fn s3_config(bucket: &str, env: &dyn rahi_types::EnvReader) -> Result<S3Config> 
             .unwrap_or_else(|| "us-east-1".to_owned()),
         access_key: need(ENV_S3_ACCESS_KEY)?,
         secret_key: need(ENV_S3_SECRET_KEY)?,
-        path_style: env
-            .get(ENV_S3_PATH_STYLE)
-            .is_some_and(|v| v.eq_ignore_ascii_case("true") || v == "1"),
+        path_style: s3_path_style(env),
     })
+}
+
+/// Read [`ENV_S3_PATH_STYLE`].
+pub(crate) fn s3_path_style(env: &dyn rahi_types::EnvReader) -> bool {
+    env.get(ENV_S3_PATH_STYLE)
+        .is_some_and(|v| v.eq_ignore_ascii_case("true") || v == "1")
 }

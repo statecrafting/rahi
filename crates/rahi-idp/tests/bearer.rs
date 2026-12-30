@@ -1037,6 +1037,14 @@ fn no_credential_is_minted_anywhere_in_this_workspace() {
             "the operator's S3 access key for an s3:// backup destination (spec 030 D-7)",
         ),
         (
+            "crates/rahi-ops/tests/backup.rs",
+            "names the settings of that same S3 key for a backup that is refused (spec 072)",
+        ),
+        (
+            "crates/rahi-cli/tests/backup_egress.rs",
+            "sets that same S3 key for a stand-in bucket (spec 072 AC-1 to AC-3)",
+        ),
+        (
             "crates/rahi-ops/src/keys.rs",
             "first boot provisions rauthy's own bootstrap API key (spec 031 B-2)",
         ),

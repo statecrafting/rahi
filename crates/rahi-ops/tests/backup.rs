@@ -371,3 +371,110 @@ async fn a_default_port_public_url_logs_in_with_the_registered_callback() {
     let redirects = stub.log.lock().unwrap().redirects.clone();
     assert_eq!(redirects, vec![common::STUB_CALLBACK.to_owned()]);
 }
+
+/// Spec 072 B-4: a refused bucket backup is in the ledger when the check
+/// returns, under an id the replica's own kernel cannot mint on the same head,
+/// and a refusal that could not be written in time says so.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refused_bucket_backup_is_recorded_beside_the_replicas_own_denials() {
+    use rahi_kernel::{CapabilityKind, Kernel, KernelOptions, Manifest, Request, ServiceName};
+    use rahi_ops::backup_egress::{ACTOR, LEDGER_WAIT, NODE_OFFSET, SERVICE, authorize};
+    use rahi_types::Sub;
+
+    let dir = tempfile::tempdir().unwrap();
+    let stub = common::stub(b"x", false).await;
+    let config = common::config(dir.path(), stub.addr);
+    let keys = common::write_keys(&config.keys_dir());
+    let store = common::open_store(&config, &keys).await;
+    let ledger = common::open_ledger(&store, &keys).await;
+    let manifest = Manifest::parse(common::MANIFEST).unwrap();
+    let to = Destination::parse("s3://cell-backups/prod").unwrap();
+    let env = BTreeMap::from([
+        (backup::ENV_S3_ENDPOINT, "https://s3.example.com"),
+        (backup::ENV_S3_ACCESS_KEY, "access"),
+        (backup::ENV_S3_SECRET_KEY, "secret"),
+    ]);
+
+    // The replica's kernel, booted on the head the verb will boot on.
+    let node = store.config().node_id;
+    let serving = Kernel::boot_with(
+        manifest.clone(),
+        store.handle(),
+        ledger.clone(),
+        KernelOptions {
+            node_id: node,
+            ..KernelOptions::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    let err = authorize(&manifest, &store, &ledger, &to, &env, LEDGER_WAIT)
+        .await
+        .expect_err("the fixture grants nothing");
+    assert!(matches!(err, Error::Denied(_)), "{err}");
+    assert_eq!(err.exit_code(), 1);
+    let said = err.message();
+    for part in [
+        "The refusal is in the ledger",
+        "cell-backups.s3.example.com",
+        SERVICE,
+        "rahi migrate --adopt-manifest",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    let id = said.split_once(": ").unwrap().0.to_owned();
+    assert_eq!(
+        id,
+        format!(
+            "kernel:{}:{}:000000000000",
+            serving.nonce(),
+            node + NODE_OFFSET
+        )
+    );
+
+    let other = Request::new(
+        ServiceName::parse("notes").unwrap(),
+        CapabilityKind::DbWrite,
+        "notes",
+        Sub::new("someone"),
+    );
+    let served = serving.admit(&other).await.unwrap_err();
+    serving.flush(LEDGER_WAIT).await.unwrap();
+    let served = served.message().split_once(": ").unwrap().0.to_owned();
+
+    let records = ledger.records().await.unwrap();
+    let decision = |id: &str| {
+        records
+            .iter()
+            .find(|signed| signed.record.id == id)
+            .unwrap_or_else(|| panic!("{id} is in the chain"))
+            .decision()
+            .unwrap()
+    };
+    decision(&served);
+    let refused = decision(&id);
+    assert_eq!(refused.actor.as_str(), ACTOR);
+    assert_eq!(refused.kind.as_str(), "http.egress");
+
+    let err = authorize(
+        &manifest,
+        &store,
+        &ledger,
+        &to,
+        &env,
+        std::time::Duration::ZERO,
+    )
+    .await
+    .expect_err("still refused");
+    assert!(matches!(err, Error::Denied(_)), "{err}");
+    assert!(
+        err.message()
+            .contains("could NOT be confirmed in the ledger"),
+        "{err}"
+    );
+    assert_eq!(stub.log.lock().unwrap().triggers, 0);
+
+    drop(serving);
+    store.shutdown().await.unwrap();
+}

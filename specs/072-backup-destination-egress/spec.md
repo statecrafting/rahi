@@ -6,7 +6,7 @@ kind: feature
 domain: ops
 created: "2026-12-27"
 authors: ["Bartek Kus"]
-implementation: pending
+implementation: complete
 risk: medium
 wave: 3
 depends_on:
@@ -14,7 +14,12 @@ depends_on:
   - "030-operational-verbs"
   - "032-cluster-topology"
   - "036-manifest-and-schema-evolution"
+establishes:
+  - "crates/rahi-ops/src/backup_egress.rs"
+  - "crates/rahi-cli/tests/backup_egress.rs"
 extends:
+  - { spec: "025-api-tokens-and-resource-server", unit: "crates/rahi-idp/tests/bearer.rs", nature: additive }
+  - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/lib.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/backup.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/tests/backup.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/preflight.rs", nature: additive }
@@ -41,7 +46,8 @@ the one verb that uploads.
 
 ## 2. Territory
 
-The S3 destination in `crates/rahi-ops/src/backup.rs`, the `backup` verb in
+The check itself in `crates/rahi-ops/src/backup_egress.rs`, the S3 destination
+in `crates/rahi-ops/src/backup.rs`, the `backup` verb in
 `crates/rahi-cli/src/lib.rs`, a preflight check, and the operator's text in
 `deploy/README.md`. A directory destination is not affected. The kernel and
 the manifest schema do not change: `http.egress` and `Governed<Egress>` exist.
@@ -122,11 +128,39 @@ the manifest schema do not change: `http.egress` and `Governed<Egress>` exist.
   uploads and has no grant stops producing off-site backups on upgrade until
   it adds one, so the release note leads with B-3's lines, and preflight warns
   (B-6). Rejected: one release that only warns.
+- **D-2 (2026-12-30, build session; reads B-4).** The verb's kernel mints its
+  decision ids under the replica's node id plus 1,000,000. An id names the
+  chain head its kernel booted on, the node and a counter (035 B-6), and the
+  verb runs beside the replica's `serve`, often on the same head. Under one
+  node id both would mint the same first id, and the chain keeps one record
+  per id, so one of the two refusals would be lost. Two refused backups on
+  one replica and one head still share an id; when they name different hosts
+  the chain keeps the first, and the second verb says that its refusal could
+  not be confirmed. The verb looks the refusal up in the chain before it says
+  that it is there. Rejected: a random part, which 035 B-6 excludes.
+- **D-3 (2026-12-30, build session; reads FR-002).** `Governed` refuses to be
+  built for a service the manifest does not declare, and that failure is not
+  a decision. A manifest with no `rahi-backup` service is the common case
+  before the grant, and B-4 wants it in the ledger. For it the verb hands the
+  same request to `Kernel::admit`, which is what `Governed<Egress>::permit`
+  calls. The matching rule still has one copy, the gate's.
+- **D-4 (2026-12-30, build session; reads B-2).** The host is read from the
+  address the S3 client builds, `<scheme>://<bucket>.<endpoint host>`, parsed
+  as the client parses it, so a bucket name that changes the address changes
+  the question too. An endpoint that is an IP address cannot carry a bucket
+  in front of it; the verb says that it needs path-style addressing and exits
+  3. An IPv6 address is asked about without its brackets. Every setting of an
+  upload is read before the node is opened, so a missing one is reported
+  before any work instead of after both snapshots.
+- **D-5 (2026-12-30, build session; reads B-1).** The question is the verb's.
+  `rahi_ops::backup::run` keeps its signature, and a program that calls it
+  with a bucket calls `rahi_ops::backup_egress::authorize` first.
 
 ## Verification
 
 ```verify:cli
 cargo test -p rahi-ops --locked --test backup
 cargo test -p rahi-ops --locked --lib
+cargo test -p rahi-cli --locked --test backup_egress
 cargo test -p rahi-cli --locked --test cli
 ```
