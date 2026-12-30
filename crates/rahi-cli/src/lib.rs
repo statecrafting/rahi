@@ -458,6 +458,20 @@ async fn verbs_030<C: Cell>(verb: Verb, env: &dyn EnvReader) -> Result<()> {
             let to = to.unwrap_or_else(|| Destination::default_for(&booted.config));
             on_node(&booted, &stopping, backup(&booted, &to, env)).await
         }
+        Verb::BackupRekey => {
+            let config = rahi_types::Config::from_env(env)?;
+            // Spec 063 B-7: a cell whose `backup.key` is missing opens no
+            // store, so the key files are judged first, under the gate every
+            // verb passes; the store then opens through its own.
+            let rekey = {
+                let entry = rahi_ops::cell_lock::Entry::Store { may_attach: true };
+                let _gate = rahi_ops::cell_lock::gate(&config, entry)?;
+                rahi_ops::rekey::prepare(&config, &rahi_ops::KeySet::of(&config))?
+            };
+            let stopping = rahi_store::stop_on_signal()?;
+            let booted = Booted::open_or_attach::<C>(env).await?;
+            on_node(&booted, &stopping, backup_rekey(&booted, rekey, env)).await
+        }
         Verb::Restore {
             archive,
             key,
@@ -657,6 +671,48 @@ async fn record_epoch<C: Cell>(
 }
 
 async fn backup(booted: &Booted, to: &Destination, env: &dyn EnvReader) -> Result<()> {
+    let (rauthy, current, epoch) = backup_inputs(booted).await?;
+    let outcome = rahi_ops::backup::run_at_epoch(
+        &booted.store,
+        &rauthy,
+        &booted.keys,
+        &current,
+        Some(epoch),
+        to,
+        env,
+    )
+    .await?;
+    print_backup(&outcome);
+    Ok(())
+}
+
+/// `backup rekey` (spec 063): switch the key, prove it, and say what the
+/// operator must do with the classic one.
+async fn backup_rekey(
+    booted: &Booted,
+    rekey: rahi_ops::rekey::Rekey,
+    env: &dyn EnvReader,
+) -> Result<()> {
+    let (rauthy, current, epoch) = backup_inputs(booted).await?;
+    let dir = rahi_ops::backups_dir(&booted.config);
+    let outcome = rekey
+        .run(&booted.store, &rauthy, &current, Some(epoch), &dir, env)
+        .await?;
+    print_backup(&outcome);
+    println!("backup rekey: done; the archive above was opened with the new key");
+    println!("backup rekey: {}", rahi_ops::rekey::AFTER_REKEY);
+    Ok(())
+}
+
+/// What every backup needs from a booted cell: rauthy, the chain's current
+/// manifest, and the epoch.
+async fn backup_inputs(
+    booted: &Booted,
+) -> Result<(
+    rahi_ops::rauthy_api::RauthyApi,
+    String,
+    rahi_ops::archive::ArchiveEpoch,
+)> {
     // The API key cannot take rauthy's backup; the dedicated backup admin's
     // passkey can (spec 037 B-1). A key set minted before spec 037 holds
     // none, and the verb says so by name rather than failing on a 401.
@@ -674,19 +730,17 @@ async fn backup(booted: &Booted, to: &Destination, env: &dyn EnvReader) -> Resul
     let current = ledger.current_manifest().await?;
     // Spec 041 B-11: and the epoch it is taken under.
     let epoch = ledger.current_epoch().await?;
-    let outcome = rahi_ops::backup::run_at_epoch(
-        &booted.store,
-        &rauthy,
-        &booted.keys,
-        &current.to_string(),
-        Some(rahi_ops::archive::ArchiveEpoch {
+    Ok((
+        rauthy,
+        current.to_string(),
+        rahi_ops::archive::ArchiveEpoch {
             number: epoch.number,
             hash: epoch.hash.to_string(),
-        }),
-        to,
-        env,
-    )
-    .await?;
+        },
+    ))
+}
+
+fn print_backup(outcome: &rahi_ops::backup::Outcome) {
     println!(
         "backup: {} ({} bytes, {} parts) at {}",
         outcome.name,
@@ -694,7 +748,6 @@ async fn backup(booted: &Booted, to: &Destination, env: &dyn EnvReader) -> Resul
         outcome.manifest.parts.len(),
         outcome.location
     );
-    Ok(())
 }
 
 /// `<path>.coverage.json` beside an export at `path` (spec 041 B-13).

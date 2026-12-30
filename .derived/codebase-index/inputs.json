@@ -157,7 +157,7 @@
       "contentHash": "c87ef937be66f2628dd53297755f9179bae46db94ed781da98b845ab7234f80e"
     },
     "deploy/k8s/secret.example.yaml": {
-      "contentHash": "1c247ca46f2de494ed34e5049f8f9ccb2b2e3afcd40af2a2e55c44487efb5598"
+      "contentHash": "bd462368474faedd15df0af678ee749331d611bd83d0fabb1d7f4eb39a1617cc"
     },
     "deploy/k8s/service.yaml": {
       "contentHash": "ac739b83fa7242c578082f138f0df9146b03407df7fb860cd48e2906917ec340"

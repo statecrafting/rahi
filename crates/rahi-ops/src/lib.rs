@@ -43,6 +43,7 @@ pub mod preflight_app;
 pub mod rauthy_api;
 pub mod rauthy_env;
 pub mod rauthy_session;
+pub mod rekey;
 pub mod restore;
 pub mod stop;
 pub mod supervise;
@@ -388,7 +389,8 @@ impl KeySet {
     }
 
     /// Every file in the set, name and bytes, sorted by name: what a backup
-    /// carries under `keys/`.
+    /// carries under `keys/`. A classic backup key a re-key moved aside is not
+    /// in the set and is not read (spec 063 B-5).
     ///
     /// # Errors
     ///
@@ -408,6 +410,9 @@ impl KeySet {
                 continue;
             }
             let name = entry.file_name().to_string_lossy().into_owned();
+            if rekey::is_outside_key_set(&name) {
+                continue;
+            }
             let bytes = std::fs::read(&path).map_err(|err| {
                 Error::Io(format!("key file {} cannot be read: {err}", path.display()))
             })?;
