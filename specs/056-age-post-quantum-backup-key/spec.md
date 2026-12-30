@@ -6,7 +6,7 @@ kind: kernel
 domain: ops
 created: "2026-12-11"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: critical
 wave: 3
 depends_on:
@@ -273,6 +273,10 @@ hold for age 0.12. It establishes one test file.
   no ignore stays and B-7 needs no surviving-crate decision. The s3-simple
   quick-xml ignores (RUSTSEC-2026-0194, RUSTSEC-2026-0195) are unrelated and
   untouched.
+- **D-9 (2026-12-30, completion).** D-3's four parts are on `main` (#276, #277,
+  #316 and #323) and D-4's re-key verb is too (spec 063, #327). All seven
+  verification commands pass on that tree, so AC-1 to AC-4 hold and this spec
+  is `complete`. The window D-3 and D-4 describe is closed.
 
 ## Verification
 

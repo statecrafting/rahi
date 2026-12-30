@@ -47,7 +47,7 @@
       "wave": 3
     },
     "id": "066-release-refuses-legacy-age",
-    "implementation": "in-progress",
+    "implementation": "complete",
     "kind": "tooling",
     "risk": "low",
     "sectionDigests": {
@@ -57,7 +57,7 @@
       "out-of-scope": "db97bc5e2ce377b71b0d7385bcc5ceb235fdbc1d8a65c2a4046e30dbc258bfed",
       "purpose": "9f11da686f55cdb5c7106f6fbf781a47b05bacc1f143e3b2d67aee25f54809c3",
       "resolved-decisions": "cac99382623b1942daf094de2aefb4757734a7882fd7917d839e0318c21786f6",
-      "status": "abddac75fcd615cb21d0625c1efd3e001fd09ba1e632b9ed442f485b3db902d0",
+      "status": "4c758a75f7a0de1f4e590284cc0d91430783d53e7cbb7155b22a6e214702ed09",
       "territory": "43241a5511a88f6b6cfe88c11d6536cc5ce288f9144cecdbd016beecce298d34",
       "verification": "713aef15ac3496be1d296348c4bf21fcd8c3556f2827d7370ec6bbfae7f5c748"
     },
@@ -77,6 +77,6 @@
     "summary": "Spec 056's age 0.13 migration lands in parts (056 D-3), and between the part that turns age's `legacy` / `legacy-decrypt` features on and the part that turns them off there is a window on `main` where a backup would seal a classic X25519 recipient, which 056 B-1 and B-6 forbid in a released tree. This spec makes \"no release inside that window\" a control rather than a promise: a step in the release path refuses to cut a `v*` tag while the workspace `age` dependency enables either legacy feature, so the window can exist on `main` without any released tree ever carrying X25519. The same step also refuses while spec 063, the verb that re-keys a cell's backup key in place, is not approved and complete (056 D-4).\n",
     "title": "The release path refuses to cut a tag while age's legacy features are on"
   },
-  "shardHash": "335289b0a72cbad2437c04c0ea356abc75f853ca458f11187aae52bacf8f985d",
+  "shardHash": "eaaf9e3290a746ef40e41be0691c4a7f392d07508263615ae4e2bbff7d531c31",
   "specVersion": "1.11.0"
 }
