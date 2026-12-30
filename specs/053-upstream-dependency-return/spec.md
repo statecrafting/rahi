@@ -1047,6 +1047,15 @@ D-1 records the answers; D-10 set P-3 to (a); D-13 withdraws P-2 and P-3.
   to the port after the probe is dropped, and goes on to the next port if
   anything answers. Every copy of the allocator in the workspace has the
   same check. Only test ports are affected; no requirement changes.
+- **D-34 (2026-12-30, maintenance; the shutdown timeout's text under
+  0.17.0, completing D-24).** hiqlite 0.17.0's `Client::shutdown` reports
+  its elapsed wait as a plain `Error::Error` with the text `Timeout reached
+  while shutting down Raft`, not as `Error::Timeout`. `is_timeout` knew only
+  the second, so a store shutdown that overran was recorded as a store error
+  instead of 043's `store_timeout`; the exit code was `3` either way.
+  `is_timeout` now accepts that exact text too, and
+  `a_shutdown_timeout_is_told_apart` pins both forms. A change of the
+  hiqlite pin checks this text again. No requirement changes.
 
 ## Verification
 
