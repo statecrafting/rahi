@@ -25,7 +25,7 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::{HeaderValue, Request, StatusCode, header};
+use axum::http::{HeaderValue, Method, Request, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use base64::Engine as _;
@@ -749,6 +749,136 @@ async fn a_service_token_reaches_only_a_declared_service_route() {
         .flush(Duration::from_secs(5))
         .await
         .expect("the appender drains");
+    cell.shutdown().await;
+}
+
+/// A handler that names the route axum chose, for the pattern tests.
+async fn named(route: axum::extract::MatchedPath) -> String {
+    route.as_str().to_owned()
+}
+
+/// The routes around `POST {prefix}/{id}/parts`, behind `declared`.
+fn things(server: &ResourceServer, prefix: &str, declared: BearerRoutes) -> Router {
+    let router = Router::new()
+        .route(
+            &format!("{prefix}/{{thing}}/parts"),
+            get(named).post(named).delete(named),
+        )
+        .route(&format!("{prefix}/special/parts"), get(named).post(named))
+        .route(&format!("{prefix}/{{thing}}"), get(named).post(named))
+        .route(
+            &format!("{prefix}/{{thing}}/parts/{{part}}"),
+            get(named).post(named),
+        );
+    with_bearer(RequireBearer::new(server.clone(), declared), router)
+}
+
+fn as_method(method: &str, uri: &str, token: &str) -> Request<Body> {
+    let mut request = with_token(uri, token);
+    *request.method_mut() = method.parse().expect("a method");
+    request
+}
+
+/// Every request near the declared route that is not on it: the method, the
+/// fixed sibling, the routes above and below, and the ids B-3 leaves out.
+fn near_misses(prefix: &str) -> Vec<(&'static str, String)> {
+    let mut near = vec![
+        ("GET", format!("{prefix}/7/parts")),
+        ("DELETE", format!("{prefix}/7/parts")),
+        ("POST", format!("{prefix}/special/parts")),
+        ("POST", format!("{prefix}/7")),
+        ("POST", format!("{prefix}/7/parts/1")),
+    ];
+    for id in ["", ".", "..", "%2e%2e", "a%2Fb", "%37"] {
+        near.push(("POST", format!("{prefix}/{id}/parts")));
+    }
+    near
+}
+
+/// Spec 077 AC-2: inside a person's prefix, the declared route alone admits
+/// a service; every near miss is refused `403` and ledgered, and a person
+/// reaches all of them as before.
+#[tokio::test]
+async fn a_service_reaches_one_route_by_pattern_inside_a_persons_prefix() {
+    const PREFIX: &str = "/pattern-inside/things";
+    let cell = oidc::boot().await;
+    let server = resource_server(&cell).await;
+    let app = things(
+        &server,
+        PREFIX,
+        BearerRoutes::new()
+            .route("/pattern-inside")
+            .service_route_pattern(Method::POST, &format!("{PREFIX}/{{id}}/parts")),
+    );
+    let service = issued(&cell, "service.json", |_| {});
+    let person = access_token(&cell);
+
+    let on = format!("{PREFIX}/7/parts");
+    let admitted = send(&app, as_method("POST", &on, &service)).await;
+    assert_eq!(admitted.status, StatusCode::OK, "{}", admitted.body);
+    assert_eq!(admitted.body, format!("{PREFIX}/{{thing}}/parts"));
+
+    for (method, uri) in near_misses(PREFIX) {
+        let refused = send(&app, as_method(method, &uri, &service)).await;
+        assert_eq!(
+            refused.status,
+            StatusCode::FORBIDDEN,
+            "{method} {uri}: {}",
+            refused.body
+        );
+        decision_seq(&refused);
+        let reached = send(&app, as_method(method, &uri, &person)).await;
+        assert_eq!(
+            reached.status,
+            StatusCode::OK,
+            "{method} {uri}: {}",
+            reached.body
+        );
+    }
+
+    // Spec 074 B-2 holds here too.
+    let registered = issued(&cell, "service.json", |payload| {
+        payload["sub"] = json!("dyn$SelfRegistered01");
+        payload["azp"] = json!("dyn$SelfRegistered01");
+    });
+    let refused = send(&app, as_method("POST", &on, &registered)).await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED, "{}", refused.body);
+
+    cell.kernel
+        .flush(Duration::from_secs(5))
+        .await
+        .expect("the appender drains");
+    cell.shutdown().await;
+}
+
+/// Spec 077 AC-2: with no prefix around the pattern, a near miss is an
+/// undeclared path, for a service and for a person.
+#[tokio::test]
+async fn a_near_miss_of_a_lone_pattern_is_an_undeclared_path() {
+    const PREFIX: &str = "/pattern-alone/things";
+    let cell = oidc::boot().await;
+    let server = resource_server(&cell).await;
+    let app = things(
+        &server,
+        PREFIX,
+        BearerRoutes::new().service_route_pattern(Method::POST, &format!("{PREFIX}/{{id}}/parts")),
+    );
+    let on = format!("{PREFIX}/7/parts");
+    for token in [issued(&cell, "service.json", |_| {}), access_token(&cell)] {
+        let admitted = send(&app, as_method("POST", &on, &token)).await;
+        assert_eq!(admitted.status, StatusCode::OK, "{}", admitted.body);
+
+        let undeclared = send(&app, as_method("POST", "/elsewhere", &token)).await;
+        assert_eq!(undeclared.status, StatusCode::BAD_REQUEST);
+        for (method, uri) in near_misses(PREFIX) {
+            let refused = send(&app, as_method(method, &uri, &token)).await;
+            assert_eq!(
+                (refused.status, &refused.body),
+                (undeclared.status, &undeclared.body),
+                "{method} {uri}"
+            );
+        }
+    }
     cell.shutdown().await;
 }
 
