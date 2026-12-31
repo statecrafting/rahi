@@ -367,6 +367,17 @@ trigger, and nothing makes the pair a coordinated instant: the app's
 snapshot and rauthy's are taken seconds apart, and no claim of a common
 evidence head across them is supported by this mechanism.
 
+**hiqlite's own backup at 02:30.** Apart from `rahi backup`, hiqlite takes a
+snapshot of the app's store every night at 02:30 local time (UTC in the
+image) and keeps it on the volume. It is in the clear, without keys and
+without Rauthy's half, so it does not replace an archive. It rebuilds the
+database file with `VACUUM` first, on every replica at the same log entry, and
+until that ends writes and `query_consistent` wait; local reads go on. On a
+large store the wait can be long: hiqlite answers a write with a timeout after
+30 seconds on the leader, and such a write may still be applied. The volume
+needs free space for the rebuild and for the snapshot. This is read from
+hiqlite 0.17.0's source; it has not been measured on a large store.
+
 **What has been exercised, and where.** `apps/hello-cell/tests/e2e.rs` backs
 a live cell up against a real rauthy, restores into a fresh volume, boots it
 with identity on the same ports, and asserts the original `sub`, the note

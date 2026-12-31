@@ -2981,6 +2981,93 @@ fn the_cost_fixture_keeps_auto_vacuum_none_when_a_store_connection_requests_incr
     );
 }
 
+/// When hiqlite's own backup runs, in seconds after local midnight: 02:30.
+/// Every store has this schedule, and the backup runs a `VACUUM` first.
+const NIGHTLY_BACKUP: u64 = (2 * 60 + 30) * 60;
+
+/// Set in the process [`under_a_clock`] starts.
+const CLOCK_SET: &str = "RAHI_TEST_CLOCK_SET";
+
+/// Run `test` again in a process whose local clock is `lead` before the
+/// nightly backup (D-20), and answer whether this is still the outer process.
+///
+/// The schedule reads local time, so `TZ` moves it without a store setting
+/// that only a test would use. A process of its own, because `TZ` is read by
+/// every thread and the other tests of this file run beside this one.
+fn under_a_clock(test: &str, lead: std::time::Duration) -> bool {
+    if std::env::var_os(CLOCK_SET).is_some() {
+        return false;
+    }
+    let day = 86_400;
+    let utc = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        % day;
+    // Seconds east of UTC. POSIX writes the offset west, hence the signs.
+    let east = (NIGHTLY_BACKUP + 2 * day - lead.as_secs() - utc) % day;
+    let (sign, off) = if east <= day / 2 {
+        ('-', east)
+    } else {
+        ('+', day - east)
+    };
+    let tz = format!(
+        "CLK{sign}{}:{:02}:{:02}",
+        off / 3600,
+        off / 60 % 60,
+        off % 60
+    );
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([test, "--exact", "--nocapture"])
+        .env("TZ", &tz)
+        .env(CLOCK_SET, "1")
+        .status()
+        .expect("the test binary runs again");
+    assert!(status.success(), "{test} under TZ={tz}: {status}");
+    true
+}
+
+/// The setting in the database header, as a connection of its own reads it.
+fn auto_vacuum_of(path: &Path) -> i64 {
+    rusqlite::Connection::open(path)
+        .unwrap()
+        .query_row("PRAGMA auto_vacuum", [], |r| r.get(0))
+        .unwrap()
+}
+
+/// D-20. A store open at 02:30 local time is vacuumed by hiqlite's nightly
+/// backup, and the `VACUUM` applies the INCREMENTAL its writer asked for: the
+/// NONE header of the cost fixture is gone. This is what the measurement
+/// below keeps away from, and it shows that the clock does move the backup.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_nightly_backup_turns_the_cost_fixture_incremental() {
+    if under_a_clock(
+        "the_nightly_backup_turns_the_cost_fixture_incremental",
+        std::time::Duration::from_secs(30),
+    ) {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let data_dir = dir.path().join("hiqlite");
+    let db_path = data_dir.join("state_machine/db/hiqlite.db");
+    prepare_cost_measurement_db(&db_path);
+    let store = rahi_store::Store::open(&common::config(&data_dir))
+        .await
+        .expect("single-voter node opens");
+    assert_eq!(auto_vacuum_of(&db_path), 0, "opening keeps the NONE header");
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(90);
+    while auto_vacuum_of(&db_path) == 0 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the nightly backup did not vacuum the store"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    assert_eq!(auto_vacuum_of(&db_path), 2, "INCREMENTAL after the VACUUM");
+    store.shutdown().await.unwrap();
+}
+
 /// AC-9, D-7. The permanent resident cost of lifetime identity, measured
 /// against B-9's estimate at the fixture AC-9 fixes.
 ///
@@ -3001,10 +3088,18 @@ fn the_cost_fixture_keeps_auto_vacuum_none_when_a_store_connection_requests_incr
 /// cost.
 ///
 /// The database is never `VACUUM`ed at any point. VACUUM repacks B-tree
-/// pages to near-full and would report a figure no live cell ever pays,
-/// while B-9's estimate is explicitly inclusive of page slack.
+/// pages to near-full and would report less than a cell pays between two
+/// nightly backups, while B-9's estimate is explicitly inclusive of page
+/// slack. The run takes long enough to meet hiqlite's own backup, which does
+/// `VACUUM`, so it has a clock on which that backup is 23 hours away (D-20).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_resident_cost_per_decision_is_within_the_tolerance_fixed_before_it_was_measured() {
+    if under_a_clock(
+        "the_resident_cost_per_decision_is_within_the_tolerance_fixed_before_it_was_measured",
+        std::time::Duration::from_secs(23 * 3600),
+    ) {
+        return;
+    }
     // AC-9 fixes auto_vacuum at NONE for this measurement. Establish that
     // database-header choice before the store's asynchronous connections race
     // to create the otherwise empty file; either setting is valid at runtime,
