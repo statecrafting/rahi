@@ -87,6 +87,7 @@ pub mod refresh;
 pub mod registration;
 pub mod resource;
 pub mod revoke;
+mod route_pattern;
 pub mod scope;
 pub mod session;
 

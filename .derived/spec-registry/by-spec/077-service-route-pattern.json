@@ -1,0 +1,95 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2026-12-31",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "025-api-tokens-and-resource-server",
+      "030-operational-verbs",
+      "051-anonymous-bearer-challenge",
+      "074-service-client-tokens"
+    ],
+    "domain": "identity",
+    "establishes": [
+      {
+        "kind": "file",
+        "path": "crates/rahi-idp/src/route_pattern.rs"
+      },
+      {
+        "kind": "file",
+        "path": "crates/rahi-cli/tests/service_route_pattern.rs"
+      }
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "025-api-tokens-and-resource-server",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/src/bearer.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "025-api-tokens-and-resource-server",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/tests/bearer.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "021-idp-proxy-and-discovery",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/src/lib.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/src/serve.rs"
+        }
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "077-service-route-pattern",
+    "implementation": "complete",
+    "kind": "feature",
+    "risk": "high",
+    "sectionDigests": {
+      "077-service-route-pattern": "95c8d45cf884753470ad462efe1bd129727085b9a1fa18e16fb7d2218423d608",
+      "1-purpose": "f9ea7da6a616b0e661edff2b74e2a4bdb36f87422f88f147808950a1d1f88021",
+      "2-territory": "edbb5756ba261b28fec93b99a5dd6ba115a29f434ba4e98b7f6a15af7d9c2ca7",
+      "3-behavior": "c5f7aaeeeec00ab71e411fb6e96c33284f85cc9ce3d059fca92df551636ea706",
+      "4-functional-requirements": "0df887c37af7e129632740d3076abb1188d98b6f0c3881e353d2963c4c6c4da4",
+      "5-acceptance-criteria": "dfe4c3cc2ebbd994d0aae76b97a291128dd18059bc67ec97db89c16c2c287ffc",
+      "6-out-of-scope": "f329c3ef013b8551f11bbdd37bdb0c33fb182efa0390007bdb50d085103139d2",
+      "7-resolved-decisions": "d69235e800f92d3b307e39c83747155646c4b747399e3fb11a33817d9d45bca7",
+      "verification": "da5d0eb394200596d733aa64d89949ee029045fa44f7a42811b60d57a1d7cc94"
+    },
+    "sectionHeadings": [
+      "077: Service route pattern",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "4. Functional requirements",
+      "5. Acceptance criteria",
+      "6. Out of scope",
+      "7. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/077-service-route-pattern/spec.md",
+    "status": "approved",
+    "summary": "A cell declares where a client credentials token is accepted by a path prefix or by one exact path (spec 025 B-4, D-14). A route with an id in its path fits neither: the exact form cannot name it, and the prefix opens every route beside it. This spec adds a third form, one method and one route pattern in which one segment stands for an id. The declaration decides only for a request the router has matched to that very route. Existing declarations keep their meaning.\n",
+    "title": "One route with an id in its path can be declared service-callable, by method and pattern, without opening the prefix around it"
+  },
+  "shardHash": "424b3d9366060e66765f7904577d6f6f70c024978aa087fd762ce5c604dbf977",
+  "specVersion": "1.11.0"
+}

@@ -37,8 +37,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::Router;
-use axum::extract::{Request, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::extract::{MatchedPath, Request, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use rahi_kernel::Kernel;
@@ -51,6 +51,7 @@ use crate::envelope::{Cookie, cookie_value};
 use crate::jwks::Jwks;
 use crate::principal::IdpClaims;
 use crate::resource::Resource;
+use crate::route_pattern::RoutePattern;
 use crate::scope;
 use crate::session::{
     ALG_RS256, Audience, Clock, JwtHeader, answer, decode_segment, system_clock, verify_rs256,
@@ -565,6 +566,38 @@ impl BearerRoute {
     }
 }
 
+/// One declared route with an id in its path (spec 077 B-1).
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PatternRoute {
+    method: Method,
+    /// As the app wrote it, for the refusal of [`BearerRoutes::check`].
+    written: String,
+    /// The pattern, or what is wrong with it: an invalid one matches nothing.
+    pattern: std::result::Result<RoutePattern, String>,
+}
+
+impl PatternRoute {
+    /// Whether both declare the same route: the id's name does not count.
+    fn is_same_route(&self, other: &Self) -> bool {
+        self.method == other.method
+            && match (&self.pattern, &other.pattern) {
+                (Ok(ours), Ok(theirs)) => ours == theirs,
+                _ => self.written == other.written,
+            }
+    }
+
+    /// Spec 077 B-2: the method, the path, and the route axum matched.
+    fn decides(&self, method: &Method, path: &str, matched: Option<&str>) -> bool {
+        // axum answers HEAD with the GET handler.
+        let same_method =
+            self.method == *method || (self.method == Method::GET && *method == Method::HEAD);
+        same_method
+            && self.pattern.as_ref().is_ok_and(|pattern| {
+                pattern.covers(path) && matched.is_some_and(|matched| pattern.names(matched))
+            })
+    }
+}
+
 /// Where a bearer credential is accepted, declared by the app (B-11, B-4).
 ///
 /// The declaration is the point. A route's credential kind is a fact the app
@@ -580,6 +613,7 @@ impl BearerRoute {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BearerRoutes {
     entries: Vec<BearerRoute>,
+    patterns: Vec<PatternRoute>,
 }
 
 impl BearerRoutes {
@@ -588,6 +622,7 @@ impl BearerRoutes {
     pub const fn new() -> Self {
         Self {
             entries: Vec::new(),
+            patterns: Vec::new(),
         }
     }
 
@@ -633,6 +668,62 @@ impl BearerRoutes {
         self.declared(path, true, true)
     }
 
+    /// Accept a person's token *or* a client credentials token on one route
+    /// with an id in its path (spec 077).
+    ///
+    /// `pattern` is the whole route as the router knows it, with exactly one
+    /// `{id}` segment. The declaration decides only for `method` and only for
+    /// a request axum matched to this very route, so a fixed route beside it
+    /// stays closed. Declare the surrounding prefix with
+    /// [`route`](Self::route) to keep the rest of the subtree a person's:
+    ///
+    /// ```
+    /// # use axum::http::Method;
+    /// # use rahi_idp::BearerRoutes;
+    /// let routes = BearerRoutes::new()
+    ///     .route("/api")
+    ///     .service_route_pattern(Method::POST, "/api/things/{id}/parts");
+    /// assert!(routes.check().is_ok());
+    /// ```
+    ///
+    /// The id is one or more letters, digits, `-`, `.`, `_` or `~`, and not
+    /// `.` or `..`. A request with any other id, a percent-encoded one
+    /// included, is decided by the remaining declarations, although axum
+    /// would route it here.
+    ///
+    /// An invalid pattern matches nothing, and `serve` refuses to start on it
+    /// ([`check`](Self::check)). A valid pattern that no mounted route has is
+    /// never used, and nothing reports it. `GET` includes `HEAD`.
+    #[must_use]
+    pub fn service_route_pattern(mut self, method: Method, pattern: &str) -> Self {
+        let route = PatternRoute {
+            method,
+            written: pattern.to_owned(),
+            pattern: RoutePattern::parse(pattern),
+        };
+        self.patterns.retain(|known| !known.is_same_route(&route));
+        self.patterns.push(route);
+        self
+    }
+
+    /// Judge every declared pattern (spec 077 B-5). `serve` calls this before
+    /// it listens; a composition of its own calls it itself.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Config`] naming the first invalid pattern and the reason.
+    pub fn check(&self) -> Result<()> {
+        for route in &self.patterns {
+            if let Err(why) = &route.pattern {
+                return Err(Error::Config(format!(
+                    "the service route pattern {} {:?} is not valid: {why} (spec 077 B-5)",
+                    route.method, route.written
+                )));
+            }
+        }
+        Ok(())
+    }
+
     fn declared(mut self, prefix: &str, exact: bool, service_callable: bool) -> Self {
         self.entries
             .retain(|entry| entry.prefix != prefix || entry.exact != exact);
@@ -645,7 +736,9 @@ impl BearerRoutes {
     }
 
     /// The declaration covering `path`: the one naming exactly this path, or
-    /// else the longest matching prefix.
+    /// else the longest matching prefix. A route declared by
+    /// [`service_route_pattern`](Self::service_route_pattern) is not among
+    /// them, because a path alone does not decide it.
     #[must_use]
     pub fn covers(&self, path: &str) -> Option<&BearerRoute> {
         self.entries
@@ -654,7 +747,31 @@ impl BearerRoutes {
             .max_by_key(|entry| (entry.exact, entry.prefix.len()))
     }
 
-    /// Every declaration, in the order it was made.
+    /// Whether this request's route is declared, and then whether a service
+    /// may call it: the exact path, then a pattern, then the longest prefix
+    /// (spec 077 B-4).
+    fn decide(&self, method: &Method, path: &str, matched: Option<&str>) -> Option<bool> {
+        let covering = self.covers(path);
+        if !covering.is_some_and(BearerRoute::is_exact)
+            && self
+                .patterns
+                .iter()
+                .any(|route| route.decides(method, path, matched))
+        {
+            return Some(true);
+        }
+        covering.map(BearerRoute::is_service_callable)
+    }
+
+    /// Whether a declared pattern has the form of `path` (spec 077 B-6).
+    fn has_pattern_for(&self, path: &str) -> bool {
+        self.patterns
+            .iter()
+            .filter_map(|route| route.pattern.as_ref().ok())
+            .any(|pattern| pattern.covers(path))
+    }
+
+    /// Every prefix and exact declaration, in the order it was made.
     #[must_use]
     pub fn entries(&self) -> &[BearerRoute] {
         &self.entries
@@ -662,7 +779,7 @@ impl BearerRoutes {
 }
 
 /// The process-wide union of every declaration this process applied.
-static DECLARED: Mutex<Vec<BearerRoute>> = Mutex::new(Vec::new());
+static DECLARED: Mutex<BearerRoutes> = Mutex::new(BearerRoutes::new());
 
 /// Publish `routes` into the process-wide declaration.
 ///
@@ -670,8 +787,17 @@ static DECLARED: Mutex<Vec<BearerRoute>> = Mutex::new(Vec::new());
 pub fn publish(routes: &BearerRoutes) {
     let mut declared = DECLARED.lock().unwrap_or_else(PoisonError::into_inner);
     for entry in &routes.entries {
-        if !declared.contains(entry) {
-            declared.push(entry.clone());
+        if !declared.entries.contains(entry) {
+            declared.entries.push(entry.clone());
+        }
+    }
+    for route in &routes.patterns {
+        if !declared
+            .patterns
+            .iter()
+            .any(|known| known.is_same_route(route))
+        {
+            declared.patterns.push(route.clone());
         }
     }
 }
@@ -679,12 +805,10 @@ pub fn publish(routes: &BearerRoutes) {
 /// The process-wide declaration, as a value.
 #[must_use]
 pub fn declared() -> BearerRoutes {
-    BearerRoutes {
-        entries: DECLARED
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone(),
-    }
+    DECLARED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
 }
 
 /// Whether `path` was declared a bearer route (B-11).
@@ -696,9 +820,13 @@ pub fn declared() -> BearerRoutes {
 /// shape of a request. The identity crate is a peer of the edge and never a
 /// dependency of it (spec 021 D-6), so the fact lives here and the composer
 /// applies it, exactly as spec 022 B-8's rate limit does.
+///
+/// It sees no method and no matched route, so it is also true for a path that
+/// only has the form of a declared pattern (spec 077 B-6).
 #[must_use]
 pub fn is_bearer_route(path: &str) -> bool {
-    declared().covers(path).is_some()
+    let declared = declared();
+    declared.covers(path).is_some() || declared.has_pattern_for(path)
 }
 
 /// The bearer gate: a resource server, and where its credential is accepted.
@@ -777,10 +905,15 @@ pub async fn authenticate(
         return answer(&ambiguous());
     }
 
-    let declared = require.routes.covers(request.uri().path()).cloned();
+    let matched = request.extensions().get::<MatchedPath>();
+    let service_callable = require.routes.decide(
+        request.method(),
+        request.uri().path(),
+        matched.map(MatchedPath::as_str),
+    );
     let presented = presented(request.headers());
 
-    let (token, route) = match (presented, declared) {
+    let (token, service_callable) = match (presented, service_callable) {
         // Not a declared bearer route and no credential of ours: this layer
         // authenticates, it does not authorize, so the request goes on.
         (Presented::Absent, None) => return next.run(request).await,
@@ -812,7 +945,7 @@ pub async fn authenticate(
                 ERROR_INVALID_REQUEST,
             );
         }
-        (Presented::Bearer(token), Some(route)) => (token, route),
+        (Presented::Bearer(token), Some(service_callable)) => (token, service_callable),
     };
 
     let bearer = match server.validate(&token).await {
@@ -826,7 +959,7 @@ pub async fn authenticate(
         Err(err) => return answer(&err),
     };
 
-    if bearer.service && !route.service_callable {
+    if bearer.service && !service_callable {
         return service_refused(server, &bearer, &request);
     }
 
@@ -1123,6 +1256,93 @@ mod tests {
             assert_eq!(service("/api/ingest"), Some(true), "the exact one decides");
             assert_eq!(service("/api/ingest/batch"), Some(false));
         }
+    }
+
+    #[test]
+    fn a_pattern_decides_between_the_exact_path_and_every_prefix() {
+        const ROUTE: &str = "/api/things/{thing}/parts";
+        let routes = BearerRoutes::new()
+            .route("/api")
+            .route("/api/things/closed")
+            .service_route_pattern(Method::POST, "/api/things/{id}/parts")
+            .service_route_pattern(Method::GET, "/api/things/{id}");
+        let post = |path: &str, matched| routes.decide(&Method::POST, path, matched);
+        assert_eq!(post("/api/things/7/parts", Some(ROUTE)), Some(true));
+        assert_eq!(
+            post("/api/things/closed/parts", Some(ROUTE)),
+            Some(true),
+            "a longer prefix does not close the declared route"
+        );
+        for (path, matched) in [
+            ("/api/things/7/parts", None),
+            ("/api/things/7/parts", Some("/api/things/7/parts")),
+            ("/api/things/../parts", Some(ROUTE)),
+            ("/api/things/7", Some("/api/things/{thing}")),
+        ] {
+            assert_eq!(post(path, matched), Some(false), "{path} {matched:?}");
+        }
+        for method in [Method::GET, Method::HEAD] {
+            assert_eq!(
+                routes.decide(&method, "/api/things/7", Some("/api/things/{thing}")),
+                Some(true),
+                "{method}"
+            );
+        }
+        assert_eq!(
+            routes
+                .covers("/api/things/7/parts")
+                .map(BearerRoute::prefix),
+            Some("/api"),
+            "covers answers from the older declarations alone"
+        );
+
+        // The exact declaration is asked first, and stands beside the pattern.
+        let both = BearerRoutes::new()
+            .service_route_exact("/api/things/7/parts")
+            .service_route_pattern(Method::POST, "/api/things/{id}/parts");
+        assert_eq!(
+            both.decide(&Method::DELETE, "/api/things/7/parts", None),
+            Some(true)
+        );
+        assert_eq!(
+            both.decide(&Method::DELETE, "/api/things/8/parts", None),
+            None
+        );
+    }
+
+    #[test]
+    fn a_pattern_is_declared_once_and_an_invalid_one_is_refused_and_matches_nothing() {
+        let twice = BearerRoutes::new()
+            .service_route_pattern(Method::POST, "/a/{id}")
+            .service_route_pattern(Method::POST, "/a/{thing}")
+            .service_route_pattern(Method::PUT, "/a/{id}");
+        assert_eq!(twice.patterns.len(), 2);
+        assert!(twice.check().is_ok());
+
+        let invalid = twice.service_route_pattern(Method::POST, "/b/{*rest}");
+        let Err(Error::Config(said)) = invalid.check() else {
+            panic!("an invalid pattern is a configuration error");
+        };
+        assert!(said.contains("POST \"/b/{*rest}\""), "{said}");
+        assert_eq!(
+            invalid.decide(&Method::POST, "/b/x", Some("/b/{*rest}")),
+            None
+        );
+        assert!(!invalid.has_pattern_for("/b/x"));
+    }
+
+    #[test]
+    fn a_pattern_published_under_two_id_names_is_one_declaration() {
+        for pattern in ["/published-twice/{id}", "/published-twice/{thing}"] {
+            publish(&BearerRoutes::new().service_route_pattern(Method::POST, pattern));
+        }
+        let kept = declared()
+            .patterns
+            .iter()
+            .filter(|route| route.written.starts_with("/published-twice/"))
+            .count();
+        assert_eq!(kept, 1);
+        assert!(is_bearer_route("/published-twice/7"));
     }
 
     #[test]

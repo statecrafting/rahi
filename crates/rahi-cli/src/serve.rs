@@ -627,6 +627,7 @@ pub async fn compose_parts<C: Cell>(
     let app_routes = C::routes(state.clone());
     let operator_routes = C::operator_routes(state.clone());
     let declared_bearer = C::bearer_routes();
+    declared_bearer.check()?; // spec 077 B-5
     booted
         .manifest
         .validate_native_scopes(&rahi_idp::scope::supported().into_iter().collect())?;
