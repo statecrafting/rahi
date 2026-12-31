@@ -10,6 +10,145 @@ Every chassis crate carries one version, and a release is an annotated tag
 `vX.Y.Z` on a `main` commit whose `make ci` passed. Pre-1.0, a minor bump may
 change the consumer contract and a patch bump may not.
 
+## 0.14.0, release candidate 2026-12-30
+
+Every change since `v0.13.0`. All nine chassis crates move together. It is a
+minor bump under 039 B-1 because the consumer contract changes. **It asks an
+operator to act:** read the first four entries before upgrading a cell. The
+Rauthy pin stays 0.38.4, the hiqlite pin stays 0.17.0, the chain record format
+does not change, and a manifest hashes as before. The archive layout does not
+change, but the key an archive is sealed to does (below).
+
+- **A backup to a bucket needs a grant in the manifest (spec 072).** `rahi
+  backup --to s3://` asks the manifest's egress ceiling for the host it will
+  contact before it takes a snapshot. **A cell that backs up to a bucket must
+  add the grant and run its deploy step, or its bucket backups stop with exit
+  `1`.** For the endpoint `https://fsn1.your-objectstorage.com` with
+  `RAHI_BACKUP_S3_PATH_STYLE=true`:
+
+  ```toml
+  [resources]
+  egress = ["fsn1.your-objectstorage.com"]
+
+  [[capabilities]]
+  id = "backup-egress"
+  kind = "http.egress"
+  resource = "fsn1.your-objectstorage.com"
+
+  [services.rahi-backup]
+  capabilities = ["backup-egress"]
+  ```
+
+  Without path-style addressing the host is `<bucket>.<endpoint host>`. The
+  grant changes the manifest's hash, so the deploy step must run (`rahi migrate
+  --adopt-manifest`); until it has, a backup to a bucket exits `2` and names
+  that command. A refusal is in the ledger. A backup to a directory is
+  unchanged. `rahi preflight` gains the check `backup_egress`, which warns when
+  the grant is missing. A program that calls `rahi_ops::backup::run` with a
+  bucket calls `rahi_ops::backup_egress::authorize` first.
+- **A cell can no longer run `VACUUM` through its store handle (spec 075).**
+  Every write a cell makes through its handle is now a transaction, and SQLite
+  refuses `VACUUM` in one, so the call returns an error.
+- **During a migration that is not declared additive, older processes answer
+  `503` (spec 075).** A running process serves only a schema it knows. When
+  such a migration lands, a process of this release that does not carry it
+  refuses its next write with `Error::Stale`, answers `503` on every route
+  except the probes and `/metrics`, says `schema_ahead` on `/readyz`, closes
+  its streams and stops its managed services. It stays up and keeps voting
+  until it is stopped or replaced. **Plan such a deploy for a quiet hour:** the
+  cell answers again when the first replaced replica is ready. An additive
+  migration changes nothing for a running process.
+- **Backups are sealed to a post-quantum key, and a classic key is refused
+  (specs 056 and 063).** A cell first booted on 0.13.0 or earlier holds a
+  classic `keys/backup.key`, which starts with `AGE-SECRET-KEY-1`. **Such a
+  cell still starts, but `backup` refuses and `preflight` fails until the
+  operator runs `rahi backup rekey` once, inside the running container.** The
+  verb installs a new key, keeps the classic one as
+  `keys/backup.key.classic-pre-056`, takes a backup into `<data>/backups` and
+  opens it with the new key. When the keys are a mounted Secret the operator
+  replaces `backup.key` there; `deploy/README.md` has the steps. **An archive
+  taken before the re-key is not converted: only 0.13.0 or earlier restores it,
+  with the classic key. Keep that key offline for as long as you keep those
+  archives,** and take a bucket backup right after the re-key. `rahi_cli::VERBS`
+  gains `backup rekey`. In `rahi_ops`, `KeySet::backup_identity`,
+  `KeySet::backup_recipient` and `parse_backup_identity` return `age::pq` types
+  and `archive::open` takes a `&dyn age::Identity`.
+- **The backup CronJob reports a failed backup and names another image (032
+  D-5, D-6).** The job in `deploy/k8s` could end with success when no backup was
+  taken. It is now one `kubectl exec` into `rahi-0` that ends with the backup's
+  own exit code, with the Kubernetes project's `kubectl` pinned by digest; the
+  image it named before is no longer served under that tag. **Apply the CronJob
+  and its Role together, and check the bucket for a recent archive.** With three
+  replicas `deploy/n3` patches the job into a loop that finds the leader, on a
+  community image that is pinned but not audited here.
+- **A client that sends the origin with a trailing slash can sign in (052 D-20,
+  025 D-15).** `https://cell.example.com` and `https://cell.example.com/` are
+  one resource: Rauthy's allow-list holds both, and a bearer token whose `aud`
+  is either is admitted. Any other path, port, host or scheme is still refused,
+  and the published metadata keeps the form without the slash.
+- **A service client's token reaches the routes declared service-callable (spec
+  074).** Rauthy is given `CLIENT_CREDENTIALS_MAP_SUB=true`, so a client
+  credentials token names its client. On every other route the answer to such a
+  token changes from `401` to `403`, and the refusal is in the ledger. A client
+  that registered itself cannot act as a service: its client credentials token
+  is refused `401`. People who sign in through such a client are not affected.
+  `client_credentials_map_sub = false` in Rauthy's `config.toml` is overridden
+  without a message; to keep `false`, put `CLIENT_CREDENTIALS_MAP_SUB=false` in
+  the cell's Rauthy environment file.
+- **A service-callable route can be declared by its exact path (025 D-14).**
+  `BearerRoutes::service_route_exact` admits a client credentials token on one
+  path and covers nothing below it. `route` and `service_route` are unchanged.
+- **A cell can report its own readiness checks (spec 073).** The new
+  `Cell::readiness_checks`, empty by default, returns up to 16 named checks. A
+  failed check is listed under `degraded` on `/readyz`, which still answers
+  `200`, and sets the gauge `rahi_cell_readiness{check}` to 0. A cell that
+  declares none answers `/readyz` as before.
+- **Rauthy's fixed settings apply at every start (spec 071).** The setting
+  introduced in 0.13.0 (`PICTURE_STORAGE_TYPE=disabled`) was applied only to
+  new cells. The chassis's fixed settings now apply at every start, unless the
+  cell's Rauthy environment file already names them. Rauthy no longer asks
+  GitHub for its latest release, so its "new version available" event is no
+  longer raised.
+- **The registration interval is a setting (spec 062).**
+  `RAHI_IDP_REGISTRATION_INTERVAL` sets how often one address may register a
+  client while registration is `open`. Unset keeps one hour. `preflight` warns
+  below one hour.
+- **Fixes.** `rahi backup` no longer fails when another backup is being written
+  at that moment (011 D-15). A store shutdown that runs out of time is recorded
+  as `store_timeout` again (053 D-34).
+
+**A split cell (`deploy/n3-split`)** runs Rauthy from a Secret, so the changes
+to Rauthy's settings above reach it only when they are in the `rauthy-env`
+Secret and Rauthy is restarted. `rahi first-boot --export` mints new keys, so
+never apply its output over a running cell: copy only
+`DYN_CLIENT_ALLOWED_RESOURCES`, `CLIENT_CREDENTIALS_MAP_SUB`,
+`DISABLE_APP_VERSION_CHECK` and `PICTURE_STORAGE_TYPE` into the existing Secret.
+
+**Going back to 0.13.0.** The app store and the chain allow it: a volume
+created on 0.13.0, served by this release and served again by 0.13.0 kept its
+chain and answered `/readyz`. That was run with one node and without Rauthy.
+Four things limit it:
+
+- After `rahi backup rekey`, 0.13.0 cannot back up with the new key, and its
+  `preflight` does not say so. Put the kept classic key back as
+  `keys/backup.key` first, and keep the new key: archives taken on this release
+  open only with it, on this release or later.
+- A migration that is not declared additive cannot be crossed backwards. That
+  cell goes back only by restoring a backup taken before the upgrade.
+- When the grant was added, 0.13.0 carries another manifest, so its own
+  `rahi migrate --adopt-manifest` must run. The container's entrypoint does it.
+- What this release admits, 0.13.0 refuses again: a token whose `aud` ends in
+  `/`, and a service client's token.
+
+Take a backup on 0.13.0 before you upgrade.
+
+A release tag now refuses to build while the workspace enables age's classic
+recipients (spec 066).
+
+To verify, as for 0.13.0, every crate and each of the three images (039 D-43's
+condition), with `0.14.0` and `refs/tags/v0.14.0` in the commands under
+[0.12.0](#0120-release-candidate-2026-12-19).
+
 ## 0.13.0, release candidate 2026-12-25
 
 Every change since `v0.12.0`. All nine chassis crates move together. It is a

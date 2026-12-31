@@ -151,7 +151,7 @@
       "contentHash": "3c4e283daf1adbe408bd4a8feb0c5418c28245515a0020baad1fcb96e17b103e"
     },
     "deploy/k8s/kustomization.yaml": {
-      "contentHash": "e7d1e2357792bff9f41af2628a224113127f5cd1d18e455b790fc4110e64f5d0"
+      "contentHash": "6c013f7eec78d65284b0a607d605d572467aa32278b709afb80e63d05da04f1a"
     },
     "deploy/k8s/migrate-job.yaml": {
       "contentHash": "c87ef937be66f2628dd53297755f9179bae46db94ed781da98b845ab7234f80e"
@@ -178,7 +178,7 @@
       "contentHash": "95ebc3ee55a94956e4bff4eeaef180a25d7bd35641b50f243bd8f0b9741970a0"
     },
     "deploy/n3-split/kustomization.yaml": {
-      "contentHash": "bc4e3e7134d3c3fb06c7cffc1c70db76ff9c4946e4ca2766c78fe89e21f2e3da"
+      "contentHash": "8ac5b81b0105068a795347b2515011c14a67324300ceb45a644a2beaaab6c0e7"
     },
     "deploy/n3-split/migrate-job.yaml": {
       "contentHash": "e253a94ee3d21fe26580c388be92f0f928360d3742c83e0bf04c11b7abe8b9e0"
@@ -232,7 +232,7 @@
       "contentHash": "b1973b69dc9b53dce163a2da56e52b1ce119b7f8079cc6cc302140d1a5be94c5"
     },
     "docs/design/01-consumer-contract.md": {
-      "contentHash": "054e479beb43299ed3a62b766937f21963598a58bff97e5d1729205f349085c3"
+      "contentHash": "35f227da1bcb8bfe2acb88f9305efdaaa184dab02f9e12c1f5f7228c2d77ac05"
     },
     "docs/design/02-operational-prerequisites.md": {
       "contentHash": "3bfb1aafaf48390a4187bf6c769d328206b51cdecfeb96ae2eb55911c1c3e449"
