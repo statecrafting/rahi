@@ -202,6 +202,17 @@ testing.
   goes on to the next port if anything answers. Every copy of the allocator
   in the workspace has the same check. Only the ports the harness gives its
   cells are affected; no requirement changes.
+- **D-9 (2026-12-30, maintenance; reads B-5, FR-001: a test-support
+  defect).** `tests/boot.rs` kept its shared cell in a `static OnceLock`.
+  Rust never drops a `static`, so `Instance`'s `Drop` did not run and every
+  passing run left one `rahi serve` process behind. One test now owns the
+  instance, runs both checks of the empty cell against it, drops it and
+  asserts that its process is gone; a failed check drops it too. The file
+  still boots one instance for those checks (B-5). Rejected: a counter that
+  stops the cell after its last user, which a filtered run never reaches,
+  and an exit hook, which needs `unsafe`. B-5's text and the crate docs
+  still recommend the `OnceLock`, with the same effect for a consumer that
+  follows them; changing that is a separate decision.
 
 ## 8. Status
 

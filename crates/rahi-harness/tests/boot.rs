@@ -38,15 +38,20 @@ fn binary() -> PathBuf {
     .clone()
 }
 
-/// One instance per test file (spec 033 B-5).
-fn cell() -> &'static Instance {
-    static CELL: OnceLock<Instance> = OnceLock::new();
-    CELL.get_or_init(|| Harness::boot(BootSpec::new(binary())).expect("the empty cell boots"))
+/// One instance serves every check of the empty cell (spec 033 B-5). The
+/// test owns it: a `static` is never dropped, so a cell kept in one outlives
+/// the test process (D-9). A failed check still stops it, through `Drop`.
+#[tokio::test]
+async fn the_empty_cell_boots_serves_and_stops() {
+    let cell = Harness::boot(BootSpec::new(binary())).expect("the empty cell boots");
+    let pid = cell.pid().expect("the child runs");
+    boot_returns_after_readyz_and_liveness_never_came_later(&cell).await;
+    the_client_carries_cookies_and_the_csrf_proof(&cell).await;
+    drop(cell);
+    assert!(!alive(pid), "pid {pid} is gone with its instance");
 }
 
-#[tokio::test]
-async fn boot_returns_after_readyz_and_liveness_never_came_later() {
-    let cell = cell();
+async fn boot_returns_after_readyz_and_liveness_never_came_later(cell: &Instance) {
     let (healthz_at, ready_at) = cell.probe_order();
     assert!(
         healthz_at <= ready_at,
@@ -77,9 +82,7 @@ async fn boot_returns_after_readyz_and_liveness_never_came_later() {
     assert!(!cell.has_rauthy());
 }
 
-#[tokio::test]
-async fn the_client_carries_cookies_and_the_csrf_proof() {
-    let cell = cell();
+async fn the_client_carries_cookies_and_the_csrf_proof(cell: &Instance) {
     let client = cell.client();
     let token = client.csrf().await.unwrap();
     assert!(!token.is_empty());
