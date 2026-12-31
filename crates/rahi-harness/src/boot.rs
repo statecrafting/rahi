@@ -252,8 +252,8 @@ fn free_port() -> Result<u16> {
 
 /// A booted cell.
 ///
-/// `Send + Sync`: share one per test file through a `OnceLock` (B-5). The
-/// child is stopped when the instance is dropped.
+/// The child is stopped when the instance is dropped, so let one test own it
+/// and lend it to its checks; a `static` is never dropped (B-5).
 pub struct Instance {
     base_url: String,
     admin_token: String,
@@ -296,9 +296,8 @@ pub enum Stopped {
 impl Harness {
     /// Boot `spec` and wait for `/readyz` (B-2).
     ///
-    /// Synchronous on purpose: a `OnceLock` initialiser is. Callable from
-    /// inside a tokio runtime too; the readiness poll runs on its own
-    /// thread with its own runtime.
+    /// Synchronous, and callable from inside a tokio runtime too: the
+    /// readiness poll runs on its own thread with its own runtime.
     ///
     /// # Errors
     ///

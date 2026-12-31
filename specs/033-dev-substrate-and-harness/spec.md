@@ -70,8 +70,8 @@ app's end-to-end test (034) is its first consumer.
   except `PATH` and `HOME`; the harness sets every `RAHI_*` variable it
   needs explicitly.
 - **B-5 (cost stated).** Boot takes seconds (two elections); the crate
-  docs say one instance per test file in a `OnceLock`, and `Instance` is
-  `Send + Sync` for that purpose.
+  docs say one instance for a file's checks, owned by the test that runs
+  them and never held in a `static`, and `Instance` is `Send + Sync`.
 
 ## 4. Functional requirements
 
@@ -210,9 +210,13 @@ testing.
   asserts that its process is gone; a failed check drops it too. The file
   still boots one instance for those checks (B-5). Rejected: a counter that
   stops the cell after its last user, which a filtered run never reaches,
-  and an exit hook, which needs `unsafe`. B-5's text and the crate docs
-  still recommend the `OnceLock`, with the same effect for a consumer that
-  follows them; changing that is a separate decision.
+  and an exit hook, which needs `unsafe`.
+
+  B-5 and the crate docs recommended the same `static` to every consumer, so
+  both change here. B-5 read: "the crate docs say one instance per test file
+  in a `OnceLock`, and `Instance` is `Send + Sync` for that purpose." The
+  owner's signature on this change and its merge adopt the new wording; until
+  then it is a proposal. `Instance` keeps its API and stays `Send + Sync`.
 
 ## 8. Status
 

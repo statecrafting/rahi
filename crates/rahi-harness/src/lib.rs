@@ -12,30 +12,29 @@
 //!
 //! A boot takes seconds: `first-boot` mints every key, `migrate` and then
 //! `serve` each elect the app's single-voter Raft, and with rauthy present
-//! its own cluster elects too. Boot **one instance per test file**, never
-//! per test, and share it through a `OnceLock`:
+//! its own cluster elects too. Boot **one instance for a file's checks**,
+//! never one per check, and let one test own it and lend it to them:
 //!
 //! ```ignore
-//! use std::sync::OnceLock;
-//! use rahi_harness::{BootSpec, Harness, Instance, RauthyMode};
+//! use rahi_harness::{BootSpec, Harness, Instance};
 //!
-//! static CELL: OnceLock<Instance> = OnceLock::new();
-//!
-//! fn cell() -> &'static Instance {
-//!     CELL.get_or_init(|| {
-//!         Harness::boot(BootSpec {
-//!             binary: env!("CARGO_BIN_EXE_rahi").into(),
-//!             manifest_dir: None,
-//!             rauthy: RauthyMode::None,
-//!         })
-//!         .expect("the cell boots")
-//!     })
+//! #[tokio::test]
+//! async fn the_cell_serves() {
+//!     let cell = Harness::boot(BootSpec::new(env!("CARGO_BIN_EXE_my-cell")))
+//!         .expect("the cell boots");
+//!     the_page_is_served(&cell).await;
+//!     an_anonymous_write_is_refused(&cell).await;
 //! }
+//!
+//! async fn the_page_is_served(cell: &Instance) { /* ... */ }
+//! async fn an_anonymous_write_is_refused(cell: &Instance) { /* ... */ }
 //! ```
 //!
-//! [`Instance`] is `Send + Sync` for exactly that purpose. It stops the
-//! child when dropped; call [`Instance::stop`] to do it explicitly and
-//! learn the exit.
+//! Do not keep the instance in a `static`: Rust never drops one, so the
+//! cell's process would outlive the test run. [`Instance`] stops the child
+//! when it is dropped, after a failed check too; call [`Instance::stop`] to
+//! do it explicitly and learn the exit. It is `Send + Sync`, so checks may
+//! also borrow it from several tasks or threads.
 //!
 //! # Why `/readyz`
 //!
