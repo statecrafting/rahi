@@ -792,7 +792,11 @@ pub fn publish(routes: &BearerRoutes) {
         }
     }
     for route in &routes.patterns {
-        if !declared.patterns.contains(route) {
+        if !declared
+            .patterns
+            .iter()
+            .any(|known| known.is_same_route(route))
+        {
             declared.patterns.push(route.clone());
         }
     }
@@ -1325,6 +1329,20 @@ mod tests {
             None
         );
         assert!(!invalid.has_pattern_for("/b/x"));
+    }
+
+    #[test]
+    fn a_pattern_published_under_two_id_names_is_one_declaration() {
+        for pattern in ["/published-twice/{id}", "/published-twice/{thing}"] {
+            publish(&BearerRoutes::new().service_route_pattern(Method::POST, pattern));
+        }
+        let kept = declared()
+            .patterns
+            .iter()
+            .filter(|route| route.written.starts_with("/published-twice/"))
+            .count();
+        assert_eq!(kept, 1);
+        assert!(is_bearer_route("/published-twice/7"));
     }
 
     #[test]
