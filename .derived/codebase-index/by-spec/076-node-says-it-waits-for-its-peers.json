@@ -1,0 +1,102 @@
+{
+  "mapping": {
+    "dependsOn": [
+      "011-store-hiqlite",
+      "032-cluster-topology",
+      "048-store-clean-shutdown"
+    ],
+    "implementingPaths": [
+      {
+        "path": "crates/rahi-store/src/lib.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-store/src/peer_wait.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-store/src/store.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-store/tests/peer_wait.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "deploy/README.md",
+        "source": "spec-edge"
+      }
+    ],
+    "resolvedUnits": [
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-store/src/peer_wait.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "establishes",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/peer_wait.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-store/tests/peer_wait.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "establishes",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/tests/peer_wait.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-store/src/lib.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/lib.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "crates/rahi-store/src/store.rs"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/store.rs"
+        }
+      },
+      {
+        "locations": [
+          {
+            "file": "deploy/README.md"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "deploy/README.md"
+        }
+      }
+    ],
+    "specId": "076-node-says-it-waits-for-its-peers",
+    "specStatus": "approved"
+  },
+  "schemaVersion": "1.3.0",
+  "shardHash": "c28160408b874bcd733a3ee96192420d3683ad59d1277f66360a429981e45c79"
+}

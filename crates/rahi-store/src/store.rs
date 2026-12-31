@@ -15,6 +15,7 @@ use serde::de::DeserializeOwned;
 use crate::blob;
 use crate::config::StoreConfig;
 use crate::error::{map, map_one_statement};
+use crate::peer_wait::PeerWait;
 use crate::query::{Value, owned_row_to, params};
 use crate::txn::{ExecuteResult, Statement};
 
@@ -212,11 +213,24 @@ impl Store {
         cfg.check_data_dir()?;
         refuse_unclean_marker(&cfg.data_dir)?;
         let node_config = node_config(cfg).await?;
-        let client = hiqlite::start_node_with_cache::<Cache>(node_config)
+        // Spec 076: none of the three waits has a limit, so an open that
+        // takes long says on standard error what it waits for.
+        let mut waiting = PeerWait::new(cfg, |line| eprintln!("{line}"));
+        let client = waiting
+            .start(hiqlite::start_node_with_cache::<Cache>(node_config))
             .await
             .map_err(map)?;
-        client.wait_until_healthy_db().await;
-        client.wait_until_healthy_cache().await;
+        waiting
+            .group("database", client.wait_until_healthy_db(), || {
+                client.is_healthy_db()
+            })
+            .await;
+        waiting
+            .group("cache", client.wait_until_healthy_cache(), || {
+                client.is_healthy_cache()
+            })
+            .await;
+        waiting.done();
         let handle = StoreHandle {
             client,
             has_s3: cfg.s3.is_some(),

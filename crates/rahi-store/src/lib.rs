@@ -93,6 +93,7 @@ pub mod migrate;
 pub mod migration_set;
 pub mod notify;
 pub mod outbox;
+mod peer_wait;
 pub mod query;
 pub mod receipt;
 pub mod schema_guard;
