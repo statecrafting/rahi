@@ -1234,6 +1234,23 @@ the acceptance still looked for `required_version` in the workflow, so
 `govern.yml` runs `install-spec-spine.sh`, which reads the exact pin. What
 D-21 requires is unchanged: CI derives the pin from `spec-spine.toml`.
 
+D-36 (2026-12-31, engine upgrade; adopted by the owner's merge). Move the exact
+spec-spine pin from 0.33.0 to 0.34.0 on its own. 0.34.0 fixes the published
+advisory GHSA-jhh5-24cv-42xh (medium): up to 0.33.0 the coupling gate could
+accept an edit to the wrong spec. As under D-31, the change is the pin, this
+spec with the two acceptance lines that name it, and the generated records. The
+profile stays at revision 51, so `.statecraft/environment.json` still names
+0.33.0 as the version that profile was rendered with; it moves with the next
+profile upgrade.
+
+Two gate rules narrow. A changed line inside a section or symbol claim is owned
+by the specs that claim it and by those that claim the whole file, no longer by
+a spec that claims another part of the file (spec-spine spec 246). A pin move is
+waived as dependency-only only from one plain release to a higher one (spec-spine
+spec 239). The record format does not change: on this corpus only the digest of
+`spec-spine.toml` moved before this entry was written. This upgrade changes no
+spec approval or implementation state, and no crate version or lockfile entry.
+
 ## Verification
 
 ```verify:cli
@@ -1301,8 +1318,8 @@ sh -c '! grep -qE "git (-C [^ ]+ )?add" .githooks/pre-commit'
 # on the state of a runner's working tree (spec-spine spec 102 3.4).
 sh -c '! grep -rq -- "--include-uncommitted" .github/workflows/'
 # D-21: the exact released pin and profile revision are recorded once.
-grep -qx 'required_version = "=0.33.0"' spec-spine.toml
-sh -c "printf '%s\n' 'print-spine-version:;@echo \$(SPEC_SPINE_VERSION)' | make -s -f Makefile -f - print-spine-version | grep -qx '0.33.0'"
+grep -qx 'required_version = "=0.34.0"' spec-spine.toml
+sh -c "printf '%s\n' 'print-spine-version:;@echo \$(SPEC_SPINE_VERSION)' | make -s -f Makefile -f - print-spine-version | grep -qx '0.34.0'"
 grep -q 'statecraft-setup:github-actions-rust@51' .statecraft/environment.json
 grep -q '"require_ratified": true' .statecraft/setup/github-actions-rust.json
 python3 -c 'import json; a = json.load(open(".claude/settings.json"))["attribution"]; assert a == {"commit": "", "pr": "", "sessionUrl": False}, a'
