@@ -80,7 +80,64 @@ nothing in the chassis distributes jobs to workers.
 
 ## 2. Consuming today
 
-### 2.0 The 0.13.0 release and its compatibility boundary
+### 2.0 The 0.14.0 release and its compatibility boundary
+
+All nine inherited chassis versions and internal requirements are 0.14.0.
+It is a minor bump under 039 B-1 because the contract changes:
+
+- **Backup to a bucket:** `rahi backup --to s3://` needs an `http.egress` grant
+  for the host it contacts, under the service `rahi-backup`. Without it the verb
+  exits `1`; before the grant is adopted it exits `2` (072).
+- **Store writes:** every write through a cell's handle is a transaction, so
+  `VACUUM` through it returns an error (075).
+- **Schema:** a running process whose store moves past it across a migration
+  that is not declared additive refuses writes with `Error::Stale`, answers
+  `503`, and says `schema_ahead` on `/readyz` (075).
+- **Backup key:** `keys/backup.key` is a post-quantum age identity. A classic
+  key or an archive sealed only to one is refused by name (056), and
+  `rahi backup rekey` replaces the key in place (063). `KeySet::backup_identity`,
+  `KeySet::backup_recipient`, `parse_backup_identity` and `archive::open` in
+  `rahi_ops` change type with it.
+- **Tokens:** a bearer token whose `aud` is the origin or the origin plus `/` is
+  admitted (052 D-20). A client credentials token of a client an administrator
+  created is admitted on a service-callable route and refused `403` elsewhere;
+  one of a client that registered itself is refused `401` (074).
+  `BearerRoutes::service_route_exact` declares one path (025 D-14).
+- **`Cell` trait:** `Cell::readiness_checks`, empty by default, reports up to 16
+  named checks under `degraded` on `/readyz` without changing its status (073).
+- **Environment:** `RAHI_IDP_REGISTRATION_INTERVAL` (062). Rauthy's fixed
+  settings apply at every start (071).
+- **Verb set and checks:** `rahi_cli::VERBS` gains `backup rekey`, and
+  `rahi_ops::preflight::CHECKS` has 14 elements, with `backup_egress`.
+
+The chain record format and the archive layout do not change, and the Rauthy
+pin stays 0.38.4. Crates and images carry the same provenance as 0.13.0 (039
+D-29, D-32) and verify the same way, with `0.14.0` and `refs/tags/v0.14.0`. The
+full list, with what an operator must do and how to go back, is in
+[CHANGELOG.md](../../CHANGELOG.md#0140-release-candidate-2026-12-30).
+
+Once `consumer-registry` passes for the tag, the registry stanza is:
+
+```toml
+[dependencies]
+rahi-cli    = "=0.14.0"
+rahi-edge   = "=0.14.0"
+rahi-idp    = "=0.14.0"
+rahi-kernel = "=0.14.0"
+rahi-ledger = "=0.14.0"
+rahi-ops    = "=0.14.0"
+rahi-store  = "=0.14.0"
+rahi-types  = "=0.14.0"
+
+[dev-dependencies]
+rahi-harness = "=0.14.0"
+```
+
+The limits that sections 2.0-0.13.0, 2.0-0.12.0, 2.0-0.11.0, 2.0-0.10.2 and
+2.0-0.10.0 further down this document name hold unchanged, apart from what this
+section names.
+
+### 2.0-0.13.0 The 0.13.0 release and its compatibility boundary (historical)
 
 All nine inherited chassis versions and internal requirements are 0.13.0.
 It is a minor bump under 039 B-1 because the contract changes:
