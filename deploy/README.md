@@ -215,6 +215,21 @@ elect. The startup probe allows ninety seconds on `/readyz` for the two
 elections (rauthy's cluster and the app's); readiness stays on `/readyz`
 and liveness on `/healthz`.
 
+A pod whose store cannot open yet says so in its log, after ten seconds and
+then every thirty (spec 076):
+
+```
+rahi-store: after 10 s node 2 is still starting: it replays its own log or waits for the other nodes. The other nodes configured: node 1 (raft ..., api ...), node 3 (raft ..., api ...)
+```
+
+It lists the peers as configured and does not know which one is missing. Check
+that the other pods run, that these addresses are theirs, and that no
+NetworkPolicy closes the two ports between them. A cluster that has
+formed needs a majority of its pods; one that forms for the first time can need
+all of them. The line `waits no longer` ends the wait.
+A pod that waits longer than its startup probe allows is restarted and waits
+again.
+
 ## Migrations are a Job, run once, before the rollout
 
 At N=1 a container start is the deployment and the image's entrypoint runs

@@ -1,0 +1,86 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2026-12-31",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "011-store-hiqlite",
+      "032-cluster-topology",
+      "048-store-clean-shutdown"
+    ],
+    "domain": "store",
+    "establishes": [
+      {
+        "kind": "file",
+        "path": "crates/rahi-store/src/peer_wait.rs"
+      },
+      {
+        "kind": "file",
+        "path": "crates/rahi-store/tests/peer_wait.rs"
+      }
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "011-store-hiqlite",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/store.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "011-store-hiqlite",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-store/src/lib.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "032-cluster-topology",
+        "unit": {
+          "kind": "file",
+          "path": "deploy/README.md"
+        }
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "076-node-says-it-waits-for-its-peers",
+    "implementation": "complete",
+    "kind": "feature",
+    "risk": "low",
+    "sectionDigests": {
+      "076-a-node-that-waits-for-its-cluster-says-so": "a33096de707ed4045c374643de5173ab35a198c69658adac9b02b331ab454872",
+      "1-purpose": "acdd47b24ad0e98da2e0099386c88060244c08eff5f9cc9a3cfdd1c6068dd26f",
+      "2-territory": "73084da70cd3950ec0c7294e1e842a6c437fd918acd0fff62a884ee868e2eba3",
+      "3-behavior": "8ec2587bc25dad93c4294c175652b1596cb0835c4eda8b9466570ac86281339d",
+      "4-functional-requirements": "219cc90d00b76a5dbe97a267436ed6fff6e8400870378ef8372d0681d3ecc94d",
+      "5-acceptance-criteria": "f1506371a6621717bb7f299dbd2dbd66f5b823a407d8e69173a4c4ddab0c2a09",
+      "6-out-of-scope": "047e1bb7f0da3b1efe20bcf6aecba496aa1b5b4db48409da14d9cfc89e8d026f",
+      "7-resolved-decisions": "a028f1ad472eb3f3ef41be9397d6a17f685a9d28fa181df45b1be558dd4f9204",
+      "verification": "6c06cc552f3325e4b1641a9ac90da47ca4b66901611435a64871d82f7c694d15"
+    },
+    "sectionHeadings": [
+      "076: A node that waits for its cluster says so",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "4. Functional requirements",
+      "5. Acceptance criteria",
+      "6. Out of scope",
+      "7. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/076-node-says-it-waits-for-its-peers/spec.md",
+    "status": "approved",
+    "summary": "`Store::open` waits until both of the node's Raft groups have a leader, with no limit and without a word. In a cluster whose other nodes are down or unreachable, the process then looks hung: it does not listen yet, so `/healthz` and `/readyz` do not answer, and its log says nothing. This spec makes an open that takes long say so on standard error, at a slow and fixed pace, with the other nodes it was given, and say when it is over. The wait itself does not change: it has no limit, and nothing exits that did not exit before.\n",
+    "title": "A node that waits for its cluster says so: one line after ten seconds and every thirty after, naming the time waited, what is known of the reason and the peers it was given"
+  },
+  "shardHash": "c28160408b874bcd733a3ee96192420d3683ad59d1277f66360a429981e45c79",
+  "specVersion": "1.11.0"
+}
