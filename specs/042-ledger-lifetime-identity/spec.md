@@ -35,6 +35,7 @@ extends:
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/preflight.rs", nature: additive }
   - { spec: "036-manifest-and-schema-evolution", unit: "crates/rahi-ledger/src/transition.rs", nature: additive }
   - { spec: "039-release-and-out-of-tree-packaging", unit: "CHANGELOG.md", nature: additive }
+  - { spec: "032-cluster-topology", unit: "deploy/README.md", nature: additive }
 constrains:
   - { flavor: invariant-freeze, unit: "crates/rahi-ledger/src/identity.rs", note: "one id names one decision for the life of the chain; absence is never inferred from unavailable history" }
 references:
@@ -1065,8 +1066,9 @@ further.
      per-decision figure is that difference divided by 100,000.
 
   The database is **never** `VACUUM`ed at any point in the procedure. VACUUM
-  repacks B-tree pages to near-full and would report a figure no live cell
-  ever pays, while B-9's estimate is explicitly inclusive of page slack; the
+  repacks B-tree pages to near-full and would report less than a live cell
+  pays between two nightly backups (D-21), while B-9's estimate is explicitly
+  inclusive of page slack; the
   page-count difference preserves the slack that is being priced.
 
   *The tolerance.* The measured per-decision figure must not exceed B-9's
@@ -1749,6 +1751,32 @@ sets.
 
   Rejected: rerunning the same race, accepting INCREMENTAL in the assertion,
   or widening the tolerance, none of which measures the fixture AC-9 fixes.
+- **D-20 (2026-12-31, maintenance; reads AC-9, corrects D-19).** D-19 is right
+  that the header has to be committed before the store opens, but the failures
+  it answered had a second cause that it did not find. hiqlite starts a backup
+  every night at 02:30 local time in every store, and runs `VACUUM` first. The
+  writer asked for INCREMENTAL when it opened, which has no effect on a file
+  whose header says NONE until a `VACUUM` rebuilds it. A measurement in
+  progress at 02:30 is therefore converted, and D-19's "no VACUUM runs" did
+  not hold. The CI runs whose times are known fit: those that failed were in
+  progress at 02:30 UTC, and those that began after it passed.
+
+  The measurement now runs in a process of its own whose `TZ` puts the nightly
+  backup 23 hours away. A second test puts it 30 seconds away and shows the
+  conversion in a real store. The assertion, the count, the procedure and the
+  tolerance are unchanged, and no crate source changes.
+
+  Rejected: a setting in `rahi-store` that turns the nightly backup off, which
+  every cell would then carry for the sake of one test; and not starting the
+  test near 02:30, which hides the cause and fails again.
+- **D-21 (2026-12-31, proposed amendment of AC-9; the owner's signature and
+  the merge adopt it).** AC-9 said that VACUUM "would report a figure no live
+  cell ever pays". A cell that runs at 02:30 local time is vacuumed by the
+  backup D-20 describes, so for a while it does pay that figure. AC-9 now says
+  that VACUUM would report less than a live cell pays between two nightly
+  backups. The measured figure stays the larger one, so the 800-byte ceiling
+  holds as before; the procedure and the tolerance do not change.
+  `deploy/README.md` now tells an operator what that backup does.
 
 ## 8. Owner decisions, answered
 

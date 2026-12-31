@@ -85,6 +85,10 @@
       {
         "path": "crates/rahi-ops/src/preflight.rs",
         "source": "spec-edge"
+      },
+      {
+        "path": "deploy/README.md",
+        "source": "spec-edge"
       }
     ],
     "resolvedUnits": [
@@ -351,6 +355,19 @@
       {
         "locations": [
           {
+            "file": "deploy/README.md"
+          }
+        ],
+        "ownership": true,
+        "sourceField": "extends",
+        "unit": {
+          "kind": "file",
+          "path": "deploy/README.md"
+        }
+      },
+      {
+        "locations": [
+          {
             "file": "crates/rahi-ledger/src/identity.rs"
           }
         ],
@@ -379,5 +396,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "04d3efa4c6ea050b3cdc082e0094b646917544c3a4b0118dc2267c778e08ffaa"
+  "shardHash": "a6dfe291cb534c06a72a42a0bc866b93166645aa3a86af5c2bf06314191b5f8a"
 }
