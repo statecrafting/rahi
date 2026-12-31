@@ -61,14 +61,14 @@
     "kind": "tooling",
     "risk": "medium",
     "sectionDigests": {
-      "033-the-dev-substrate-and-the-harness": "eba512adc5c9845698b8d49216c0edcc410761e4528bdc2d4f7d4357c11a979c",
+      "033-the-dev-substrate-and-the-harness": "446a1db32aea3d16ebd9457a276cf302074ee4c025085df9ec3e0db8e724cdf2",
       "1-purpose": "03dfe2fb8bca79ebd8e1e842fb063e7bea64909399f780cac56d6d1528b3f766",
       "2-territory": "bf18748886466ef87d7dfaacba43b13f8cda30c707523fd54610db4d81a4a80e",
-      "3-behavior": "798f5a72ce90c072187f27961fec6c2aeb832bca7ec9de41b514941e1306fc26",
+      "3-behavior": "898c74f5ac67fe133d57ddb648e4a9ce6f1503798eb7c38083f91c97d7fe44f3",
       "4-functional-requirements": "65117768de7e4de5b9bc05dd079d6f50c6de543a782d3e2a2040affd846f93c6",
       "5-acceptance-criteria": "0314be489f40b45fc128ccda5b747b92677412762cbb6a6af16172260ae3f42e",
       "6-out-of-scope": "40675ac88f1c3d589bc078d8ddab6d1cc9f08fddd09b18ac9b45b1173643ed7a",
-      "7-resolved-decisions": "462356ad150e0b9ab3a4741b9bbe9bc7fa3556fecbb35bef4db79dda8628d92b",
+      "7-resolved-decisions": "e3af98dfee2d0449a8e867017ad6b69d82b9b912771f07b0649e37c6d01e50ba",
       "8-status": "b0d05d2465a5fa542cb0ec9363a1703a7041259073e6ac6973354df05e6b5c78",
       "verification": "5db4cf11abd9ffe07c49225595e1e6b969b480fdbe841cc82fdab103bc4e26aa"
     },
@@ -89,6 +89,6 @@
     "summary": "Two things a contributor needs: a compose file that runs the N=1 topology (the image with a bind-mounted volume, watched rebuilds) and a harness crate that boots a built cell binary under a throwaway data directory with fresh keys and OS-allocated ports, starts a rauthy on loopback when one is available, waits on /readyz and never on /healthz, and hands back an HTTP client with a cookie jar so authenticated flows are testable. One instance per test file, never per test. Carries enrahitu://033.\n",
     "title": "The dev substrate and the harness: compose for N=1, boot the real binary, wait on /readyz, a cookie jar"
   },
-  "shardHash": "3abd016ec32fbe705a2dd3d17056c49d62dc67328eff59cc6bae142090d752f4",
+  "shardHash": "ea4c9fd9fcbb15b3f6c9318bf3b74212f1466b0e9511e28485897ebe8f2c1425",
   "specVersion": "1.11.0"
 }

@@ -70,8 +70,8 @@ app's end-to-end test (034) is its first consumer.
   except `PATH` and `HOME`; the harness sets every `RAHI_*` variable it
   needs explicitly.
 - **B-5 (cost stated).** Boot takes seconds (two elections); the crate
-  docs say one instance per test file in a `OnceLock`, and `Instance` is
-  `Send + Sync` for that purpose.
+  docs say one instance for a file's checks, owned by the test that runs
+  them and never held in a `static`, and `Instance` is `Send + Sync`.
 
 ## 4. Functional requirements
 
@@ -202,6 +202,21 @@ testing.
   goes on to the next port if anything answers. Every copy of the allocator
   in the workspace has the same check. Only the ports the harness gives its
   cells are affected; no requirement changes.
+- **D-9 (2026-12-30, maintenance; reads B-5, FR-001: a test-support
+  defect).** `tests/boot.rs` kept its shared cell in a `static OnceLock`.
+  Rust never drops a `static`, so `Instance`'s `Drop` did not run and every
+  passing run left one `rahi serve` process behind. One test now owns the
+  instance, runs both checks of the empty cell against it, drops it and
+  asserts that its process is gone; a failed check drops it too. The file
+  still boots one instance for those checks (B-5). Rejected: a counter that
+  stops the cell after its last user, which a filtered run never reaches,
+  and an exit hook, which needs `unsafe`.
+
+  B-5 and the crate docs recommended the same `static` to every consumer, so
+  both change here. B-5 read: "the crate docs say one instance per test file
+  in a `OnceLock`, and `Instance` is `Send + Sync` for that purpose." The
+  owner's signature on this change and its merge adopt the new wording; until
+  then it is a proposal. `Instance` keeps its API and stays `Send + Sync`.
 
 ## 8. Status
 
