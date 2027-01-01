@@ -18,6 +18,7 @@ establishes:
   - "crates/rahi-store/src/lifecycle.rs"
   - "crates/rahi-store/tests/lifecycle.rs"
   - "crates/rahi-cli/tests/clean_shutdown.rs"
+  - "crates/rahi-cli/tests/slow_statement.rs"
 extends:
   - { spec: "011-store-hiqlite", unit: "crates/rahi-store/src/store.rs", nature: amending }
   - { spec: "011-store-hiqlite", unit: "crates/rahi-store/src/lib.rs", nature: additive }
@@ -26,6 +27,7 @@ extends:
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/lib.rs", nature: amending }
   - { spec: "030-operational-verbs", unit: "crates/rahi-ops/src/preflight.rs", nature: amending }
   - { spec: "039-release-and-out-of-tree-packaging", unit: "CHANGELOG.md", nature: additive }
+  - { spec: "032-cluster-topology", unit: "deploy/README.md", nature: additive }
 references:
   - { unit: { kind: file, path: "docs/design/10-hiqlite-unclean-stop-upstream-issue.md" }, role: context }
   - { unit: { kind: file, path: "docs/design/evidence/048-probes/README.md" }, role: context }
@@ -293,11 +295,28 @@ hiqlite is not changed (D-7).
   failure still fails. The child also stopped calling `common::config`,
   which claimed two ports it then discarded. The allocator itself (spec 011
   D-13) is not changed here.
+- **D-10 (2027-01-01, maintenance; reads B-7).** SQLite finishes a statement
+  it has begun, and the store cannot close before it has. A `migrate` stopped
+  during one long statement waited its grace (B-3) and then hiqlite's shutdown
+  wait, about thirty seconds together, and ended with the store open: the
+  marker stayed and the next start refused, against B-7, although the
+  orchestrator had allowed longer. After a stop, the verbs B-7 runs under
+  `Stopping::bounded` now go on waiting until the store has closed. The
+  orchestrator's limit is then the only bound: a store that never closes keeps
+  the process until it is killed, and says so each time hiqlite's wait runs
+  out, with a line that begins `stop: the store is still closing after`.
+  Without a stop nothing changes: a shutdown that does not confirm is a
+  warning, since nobody is there to end a longer wait. The verb's exit is
+  still its own result. A statement longer than the orchestrator's grace still
+  ends in a kill; the deployment README says what to do about it. Rejected:
+  interrupting the statement (`sqlite3_interrupt`), which hiqlite's client
+  does not offer.
 
 ## Verification
 
 ```verify:cli
 cargo test -p rahi-store --locked --lib lifecycle
+cargo test -p rahi-cli --locked --test slow_statement
 cargo test -p rahi-store --locked --test lifecycle
 cargo test -p rahi-cli --locked --test clean_shutdown
 ```
