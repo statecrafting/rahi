@@ -25,6 +25,10 @@ apiVersion: v1
 kind: Service
 metadata:
   name: rahi
+  # The ServiceMonitor finds this Service by its own label. The headless one
+  # above has no http port and does not carry it.
+  labels:
+    app.kubernetes.io/name: rahi
 spec:
   selector:
     app.kubernetes.io/name: rahi

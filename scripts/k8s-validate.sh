@@ -224,6 +224,29 @@ backup_role() {
     || fail "the backup Role's rules are not exactly those the job needs for$names"
 }
 
+# The ServiceMonitor finds the ClusterIP Service by the Service's own labels,
+# not by its pod selector (spec 032 B-3, D-7). A monitor that selects nothing
+# scrapes nothing and reports no error. A render without one is allowed.
+monitor_selects() {
+  docs_of "$out" ServiceMonitor > "$tmp/monitor.yaml"
+  [ -s "$tmp/monitor.yaml" ] || return 0
+  docs_of "$out" Service rahi > "$tmp/service.yaml"
+  awk '/^    matchLabels:/ { on = 1; next } on && /^      / { print substr($0, 7); next } on { exit }' \
+    "$tmp/monitor.yaml" > "$tmp/wanted"
+  awk '/^metadata:/ { meta = 1; next } /^[^ ]/ { meta = 0; on = 0 }
+       meta && /^  labels:/ { on = 1; next } on && /^    / { print substr($0, 5); next } { on = 0 }' \
+    "$tmp/service.yaml" > "$tmp/labels"
+  [ -s "$tmp/wanted" ] || fail "the ServiceMonitor has no matchLabels"
+  while read -r label; do
+    grep -qxF "$label" "$tmp/labels" \
+      || fail "the ServiceMonitor selects '$label', which the Service rahi does not carry; nothing would be scraped"
+  done < "$tmp/wanted"
+  for port in $(awk '$1 == "-" && $2 == "port:" { print $3 } $1 == "port:" { print $2 }' "$tmp/monitor.yaml"); do
+    grep -q "^  - name: $port$" "$tmp/service.yaml" \
+      || fail "the ServiceMonitor scrapes the port $port, which the Service rahi does not name"
+  done
+}
+
 check_render() {
   dir=$1
   out=$tmp/$(echo "$dir" | tr '/' '_').yaml
@@ -287,6 +310,9 @@ check_render() {
   docs_of "$out" Ingress > "$tmp/ingress.yaml"
   [ -s "$tmp/ingress.yaml" ] || fail "no Ingress in the render"
   edge_closed
+
+  # The in-cluster scrape of /metrics reaches the Service (B-3, D-7).
+  monitor_selects
 
   # Spec 040 B-12: a declared RAHI_ARTIFACT_IMAGE names the image the pods
   # run. Where a container image is pinned by digest, the declaration must
@@ -567,6 +593,38 @@ YAML
     echo "  refused, as required"
   }
   # Each child run's own exit trap removes the fixture directory.
+  for overlay in k8s n3; do
+    mkdir -p "$fixture"
+    cat > "$fixture/kustomization.yaml" <<YAML
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../$overlay
+patches:
+  - target: {kind: Service, name: rahi}
+    patch: |-
+      - op: remove
+        path: /metadata/labels/app.kubernetes.io~1name
+YAML
+    echo "k8s-validate: D-7 fixture ($overlay: a Service the ServiceMonitor does not select must be refused)"
+    refused "which the Service rahi does not carry"
+  done
+  mkdir -p "$fixture"
+  cat > "$fixture/kustomization.yaml" <<'YAML'
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../k8s
+patches:
+  - target: {kind: ServiceMonitor, name: rahi}
+    patch: |-
+      - op: replace
+        path: /spec/endpoints/0/port
+        value: metrics
+YAML
+  echo "k8s-validate: D-7 fixture (a scraped port the Service does not name must be refused)"
+  refused "scrapes the port metrics"
+
   mkdir -p "$fixture"
   cat > "$fixture/kustomization.yaml" <<'YAML'
 apiVersion: kustomize.config.k8s.io/v1beta1
