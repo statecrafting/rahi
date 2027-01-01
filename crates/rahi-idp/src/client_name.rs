@@ -641,7 +641,9 @@ mod tests {
         assert_eq!(rauthy.asked(), 0);
         drop(held);
         rauthy.names.name_of("b").await;
-        assert_eq!(asker.slots.available_permits(), 8, "a slot is given back");
+        // A call may end a moment after its caller, so this waits for it.
+        let all = tokio::time::timeout(Duration::from_secs(5), asker.slots.acquire_many(8)).await;
+        assert!(matches!(all, Ok(Ok(_))), "every slot is given back");
     }
 
     /// AC-2, B-7: twenty questions at once are one call.
