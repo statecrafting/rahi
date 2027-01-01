@@ -6,7 +6,7 @@ kind: feature
 domain: identity
 created: "2027-01-01"
 authors: ["Bartek Kus"]
-implementation: in-progress
+implementation: complete
 risk: medium
 wave: 3
 depends_on:
@@ -152,6 +152,14 @@ in `serve`. No new dependency, setting, manifest field, migration or right.
 - **D-4 (2027-01-01, drafted; the times and sizes).** They are constants, not
   settings. Ten minutes is short enough for a label; half a minute keeps a cell
   from waiting 500 ms on every question while Rauthy is away.
+- **D-5 (2027-01-01, build session; reads B-2, B-4, AC-2).** The spec was silent
+  on three points. An answer counts only when the record's own `id` is the one
+  that was asked for, so another document with a `200` is `CouldNotAsk` and not
+  `NoName`. The reader encodes the id itself, because the URL parser drops a
+  tab or a line break, and an id of two dots with a tab between them would
+  become `..`. And the tests that need a clock, or that are not about the 500 ms,
+  are in the module, where the clock and the bound can be set; a loaded machine
+  then does not fail them.
 
 ## Verification
 

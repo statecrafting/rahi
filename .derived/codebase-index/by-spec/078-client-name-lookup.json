@@ -1,24 +1,4 @@
 {
-  "diagnostics": {
-    "errors": [],
-    "warnings": [
-      {
-        "code": "W-001",
-        "message": "spec '078-client-name-lookup' file unit 'crates/rahi-idp/src/client_name.rs' does not exist",
-        "path": "crates/rahi-idp/src/client_name.rs"
-      },
-      {
-        "code": "W-001",
-        "message": "spec '078-client-name-lookup' file unit 'crates/rahi-idp/tests/client_name.rs' does not exist",
-        "path": "crates/rahi-idp/tests/client_name.rs"
-      },
-      {
-        "code": "W-001",
-        "message": "spec '078-client-name-lookup' file unit 'crates/rahi-cli/tests/client_name.rs' does not exist",
-        "path": "crates/rahi-cli/tests/client_name.rs"
-      }
-    ]
-  },
   "mapping": {
     "dependsOn": [
       "021-idp-proxy-and-discovery",
@@ -34,7 +14,19 @@
         "source": "spec-edge"
       },
       {
+        "path": "crates/rahi-cli/tests/client_name.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-idp/src/client_name.rs",
+        "source": "spec-edge"
+      },
+      {
         "path": "crates/rahi-idp/src/lib.rs",
+        "source": "spec-edge"
+      },
+      {
+        "path": "crates/rahi-idp/tests/client_name.rs",
         "source": "spec-edge"
       },
       {
@@ -44,7 +36,11 @@
     ],
     "resolvedUnits": [
       {
-        "locations": [],
+        "locations": [
+          {
+            "file": "crates/rahi-cli/tests/client_name.rs"
+          }
+        ],
         "ownership": true,
         "sourceField": "establishes",
         "unit": {
@@ -53,7 +49,11 @@
         }
       },
       {
-        "locations": [],
+        "locations": [
+          {
+            "file": "crates/rahi-idp/src/client_name.rs"
+          }
+        ],
         "ownership": true,
         "sourceField": "establishes",
         "unit": {
@@ -62,7 +62,11 @@
         }
       },
       {
-        "locations": [],
+        "locations": [
+          {
+            "file": "crates/rahi-idp/tests/client_name.rs"
+          }
+        ],
         "ownership": true,
         "sourceField": "establishes",
         "unit": {
@@ -114,5 +118,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "40bc55eb4ef848bc5df4dc8fa6b7d23743d6f21ec9af4622434cd21d70e79f78"
+  "shardHash": "da26b3b5587fd87de95a85fd1886da185712b9fabddebaab0e052dca9dd0ea9f"
 }
