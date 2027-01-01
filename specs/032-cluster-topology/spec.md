@@ -230,6 +230,16 @@ Helm packaging; multi-cluster; the object store's own lifecycle rules.
   runs both forms and checks the Role. Rejected: a community image for every
   cell; a verb that finds the leader from inside a pod, which needs a new call
   between pods; one job per pod, where the followers' jobs fail every night.
+- **D-7 (2027-01-01, maintenance; reads B-3, B-7).** The ServiceMonitor
+  selects a Service by the label `app.kubernetes.io/name: rahi`, and neither
+  Service carried it: the name stood only in their pod selectors. So the monitor
+  selected nothing and `/metrics` was not scraped, without an error, against
+  B-3. The ClusterIP Service now carries the label. The headless one does not:
+  it has no `http` port. `scripts/k8s-validate.sh` holds the monitor's labels
+  and port to that Service in `deploy/k8s` and `deploy/n3`, and refuses a
+  fixture without the label. A cluster that applied the earlier manifest needs
+  the new Service applied, and has no scraped history from before.
+  `deploy/n3-split` ships no ServiceMonitor and is unchanged.
 
 ## 8. Status
 

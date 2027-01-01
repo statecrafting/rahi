@@ -160,7 +160,7 @@
       "contentHash": "bd462368474faedd15df0af678ee749331d611bd83d0fabb1d7f4eb39a1617cc"
     },
     "deploy/k8s/service.yaml": {
-      "contentHash": "ac739b83fa7242c578082f138f0df9146b03407df7fb860cd48e2906917ec340"
+      "contentHash": "94652cb99311c60b3f156a9b0d8cb1435a76ff9161f2c581886448713946c145"
     },
     "deploy/k8s/servicemonitor.yaml": {
       "contentHash": "cc20676550ae328bf850a1e0c0db30d1f31ae00ea34d7544c921c4379bd0c54c"
@@ -283,7 +283,7 @@
       "contentHash": "f29ecfab602778e37107e96e8e5dd9e5891529179d7f48669c41adea2954b89f"
     },
     "scripts/k8s-validate.sh": {
-      "contentHash": "a787f8b5550ffee4a114bc68eab3e7e7c41e45d5cf1e130dbcdbf87723cf9458"
+      "contentHash": "adeba55319d6733f62aabedc0f284d81bd05d5b2e7cf2237d910aa0e9d41f83e"
     },
     "scripts/no-release-with-legacy-age.sh": {
       "contentHash": "ed476d4574e71a85a90b9f32c7103864cd776a58af818a4e0ce5df9ce4cc0cdd"
