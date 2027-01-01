@@ -375,24 +375,38 @@ async fn supervise<C: Cell>(env: &dyn EnvReader) -> Result<i32> {
 /// Run a verb's `work` on its node (spec 048 B-7): a SIGTERM or SIGINT, armed
 /// in `stopping` before the node was opened, leaves `work` its grace and then
 /// abandons it, and the node is shut down on every way out.
+///
+/// After a stop the shutdown is waited for until the store has closed (spec
+/// 048 D-10): SQLite finishes a statement it has begun, and a verb that gives
+/// up before it has ends with the unclean-stop marker on disk. Whoever asked
+/// for the stop decides how long that may take.
+///
+/// The answer is the verb's own result. A shutdown that did not confirm is
+/// said on stderr: the verb's work is done and committed, and B-10's outcome
+/// and exit status belong to the long-running entry points (spec 043
+/// FR-009), not to a verb that finished.
 async fn on_node(
     booted: &Booted,
     stopping: &rahi_store::Stopping,
     work: impl std::future::Future<Output = Result<()>>,
 ) -> Result<()> {
     let result = stopping.bounded(work).await;
-    stop_after(booted, result).await
-}
-
-/// Shut a verb's node and answer the verb's own result. A shutdown that did
-/// not confirm is said on stderr: the verb's work is done and committed, and
-/// B-10's outcome and exit status belong to the long-running entry points
-/// (spec 043 FR-009), not to a verb that finished.
-async fn stop_after(booted: &Booted, result: Result<()>) -> Result<()> {
-    if let Err(err) = booted.shutdown().await {
-        eprintln!("warning: the store's shutdown did not confirm: {err}");
+    let closing = std::time::Instant::now();
+    loop {
+        match booted.shutdown().await {
+            Err(err) if rahi_store::is_timeout(&err) && stopping.is_requested() => eprintln!(
+                "stop: the store is still closing after {} s; a statement it has begun cannot be \
+                 interrupted, so this waits for it. A kill now leaves the unclean-stop marker and \
+                 the next start refuses (spec 048 B-8)",
+                closing.elapsed().as_secs()
+            ),
+            Err(err) => {
+                eprintln!("warning: the store's shutdown did not confirm: {err}");
+                return result;
+            }
+            Ok(()) => return result,
+        }
     }
-    result
 }
 
 /// The verbs of spec 030.
