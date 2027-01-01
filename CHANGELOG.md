@@ -10,6 +10,89 @@ Every chassis crate carries one version, and a release is an annotated tag
 `vX.Y.Z` on a `main` commit whose `make ci` passed. Pre-1.0, a minor bump may
 change the consumer contract and a patch bump may not.
 
+## 0.16.0, release candidate 2027-01-01
+
+Every change since `v0.15.0`. All nine chassis crates move together. It is a
+minor bump under 039 B-1 because the consumer contract gains a reader. No
+migration, manifest schema, setting, archive, key or chain record format
+changes, the Rauthy pin stays 0.38.4 and the hiqlite pin stays 0.17.0. Coming
+from 0.14.0 or earlier, everything under the versions below applies first.
+
+**An operator who comes from 0.15.0 does two things:**
+
+1. **Apply the manifests of `deploy/k8s` or `deploy/n3` again,** not only the new
+   image: the Service, the startup probe and the start script inside `deploy/n3`
+   changed (below). The new image alone brings none of them. A cell with
+   manifests of its own changes its own.
+2. **A cell with an entry script of its own changes that script** (below). The
+   image's own script comes with the image.
+
+- **A stop during a start is honoured (031 D-11).** A stop that arrived during
+  `first-boot` or `migrate` was lost: the shell that runs them is PID 1, and the
+  kernel drops a SIGTERM that PID 1 does not handle. The cell went on to serve,
+  was killed when its grace ran out, and its next start refused with exit `3`
+  until the store was repaired by hand. Now `first-boot` finishes, `migrate`
+  closes its store, and nothing starts after the stop. In `deploy/n3`, a
+  `migrate` that fails for another reason than being a follower now ends the
+  container with its own exit code, where it was always `1`.
+  - **`deploy/n3` starts with a script in its manifest,** so it takes this by
+    applying the manifests, not with the image.
+  - **A cell with its own entry script has the same fault and is not fixed by
+    the image.** Copy the handling from `docker/entrypoint.sh`.
+  - Still open: a stop in the moment between the script's last step and
+    `supervise` is lost as before, and a SIGKILL during `first-boot` can cut a
+    key set off.
+- **A start has ten minutes instead of ninety seconds (032 D-8).** The startup
+  probe of `deploy/k8s` and `deploy/n3` counted only the two elections, but a
+  start also migrates and verifies the ledger. One that needed longer was killed
+  while it was still working. **This is a change of the manifests, not of the
+  image or the crates.** A start that exits is restarted at once, as before; one
+  that hangs is restarted after ten minutes. `deploy/n3-split` keeps its own 180
+  seconds. `scripts/k8s-validate.sh` now refuses less than ten minutes in both,
+  and in an overlay of your own that is built on either.
+- **`/metrics` is scraped in `deploy/k8s` and `deploy/n3` (032 D-7).** The
+  ServiceMonitor selected a label that the Service did not carry, so Prometheus
+  found nothing and reported no error. **There is no scraped history from before
+  the new Service is applied.**
+- **A verb that is stopped waits until its store has closed (048 D-10).**
+  `migrate`, `backup`, `backup rekey` and the `ledger` verbs gave up about thirty
+  seconds after a stop, and one long SQL statement then left a store that refused
+  its next start. They now wait as long as the store needs and say so on standard
+  error. **A person who stops one by hand can wait longer than before.** In a
+  cluster the pod's grace is the limit: split a statement that is longer, or
+  raise the grace for that rollout.
+- **A cell can ask for the name a client registered with (spec 078).**
+
+  ```rust
+  // `extension` answers None only where `serve` did not build the state.
+  if let Some(names) = state.extension::<rahi_idp::ClientNames>() {
+      let name = names.name_of(client_id).await; // Name(text), NoName or CouldNotAsk
+  }
+  ```
+
+  - It answers within 500 ms and is never an error. `serve` registers it in every
+    cell; without an identity provider or an API key it answers `CouldNotAsk`.
+  - **The name is the client's own claim:** not verified, not unique. Show the id
+    beside it, escape it, and decide nothing by it.
+  - A name is kept for ten minutes, so a changed one can show that much later.
+
+**To upgrade,** move all nine crate versions and the runtime image together, and
+apply the manifests.
+
+**Going back to 0.15.0** needs no step on the volume. A volume created on
+0.15.0 was served by this release, by 0.15.0 and by this release again: sessions,
+sign-in, data and the chain carried over each time, and an archive of either
+release was restored by the other. That was run on one node with a real Rauthy,
+not with the published images, on Kubernetes or with three nodes. A cell that
+uses `ClientNames` takes it out first, because 0.15.0 does not have it. Going
+back to 0.15.0's image or manifests brings back what this release repairs there.
+
+None of the changes to the manifests was tried on a cluster.
+
+To verify, as for 0.15.0, every crate and each of the three images (039 D-47's
+condition), with `0.16.0` and `refs/tags/v0.16.0` in the commands under
+[0.12.0](#0120-release-candidate-2026-12-19).
+
 ## 0.15.0, release candidate 2026-12-31
 
 Every change since `v0.14.0`. All nine chassis crates move together. It is a
