@@ -211,9 +211,10 @@ copy). TLS terminates at the Ingress; the cell sees one trusted hop
 public URL.
 
 The pods start in parallel, because a Raft cluster needs its peers up to
-elect. The startup probe allows ninety seconds on `/readyz` for the two
-elections (rauthy's cluster and the app's); readiness stays on `/readyz`
-and liveness on `/healthz`.
+elect. The startup probe allows ten minutes on `/readyz` for a whole start:
+the migrations, the ledger's verification, and the two elections (rauthy's
+cluster and the app's). A start that exits is restarted without waiting for
+it. Readiness stays on `/readyz` and liveness on `/healthz`.
 
 A pod whose store cannot open yet says so in its log, after ten seconds and
 then every thirty (spec 076):

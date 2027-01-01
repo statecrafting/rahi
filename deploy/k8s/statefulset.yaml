@@ -89,9 +89,11 @@ spec:
             httpGet:
               path: /readyz
               port: http
-            # Ninety seconds for the two elections (B-4).
+            # Ten minutes for a whole start (B-4, D-8): first-boot, migrate,
+            # the ledger's verification, and the two elections. Only a start
+            # that hangs waits this long; one that exits restarts at once.
             periodSeconds: 5
-            failureThreshold: 18
+            failureThreshold: 120
           readinessProbe:
             httpGet:
               path: /readyz

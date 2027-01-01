@@ -87,8 +87,8 @@ environment (011 B-1, 030).
   `https`; `trusted_proxy_hops` is `1`. `/metrics` is excluded from the
   Ingress path list and scraped in-cluster by the ServiceMonitor.
 - **B-4 (probes).** `livenessProbe` on `/healthz`, `readinessProbe` on
-  `/readyz`, `startupProbe` on `/readyz` with a budget of ninety seconds
-  for the two elections.
+  `/readyz`, `startupProbe` on `/readyz` with a budget of ten minutes
+  for a whole start (D-8).
 - **B-5 (backups).** A CronJob runs `rahi backup --to s3://<bucket>/<app>/`
   with the S3 endpoint and credentials from a Secret; the job targets the
   leader (it exits 2 on a follower and the job retries the next pod).
@@ -240,6 +240,21 @@ Helm packaging; multi-cluster; the object store's own lifecycle rules.
   fixture without the label. A cluster that applied the earlier manifest needs
   the new Service applied, and has no scraped history from before.
   `deploy/n3-split` ships no ServiceMonitor and is unchanged.
+- **D-8 (2027-01-01, owner decision; changes B-4).** The startup probe's
+  budget was ninety seconds, "for the two elections". A container start does
+  more: with one replica it also runs the migrations and verifies the ledger
+  before anything answers `/readyz`, and both grow with the data. A start that
+  needed longer was killed, and the next one began under the same limit. The
+  budget is now ten minutes: `failureThreshold: 120` at a period of 5 s. A
+  start that exits is still restarted at once; only one that hangs is now
+  noticed later. `deploy/n3` takes the value from `deploy/k8s`;
+  `deploy/n3-split` has its own probe on `/startupz` with 180 s (spec 044) and
+  is unchanged. `scripts/k8s-validate.sh` refuses a render whose budget is
+  below ten minutes, with the old value as its fixture. Spec 076's Purpose
+  names the ninety seconds that held when it was written; its requirements
+  name no number. The limit was not tried on a cluster. A cluster takes it by
+  applying the manifest. Rejected: no startup probe, which leaves a start that
+  hangs to the liveness probe's much shorter limit.
 
 ## 8. Status
 

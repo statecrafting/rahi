@@ -166,7 +166,7 @@
       "contentHash": "cc20676550ae328bf850a1e0c0db30d1f31ae00ea34d7544c921c4379bd0c54c"
     },
     "deploy/k8s/statefulset.yaml": {
-      "contentHash": "685b64e901042baf490053adecea7ccab2564a3f53ee2a2ff2bfc497abacce9c"
+      "contentHash": "f5cce06b7739fd741402be7aeb2449bbcde53808e1471c50d128bd3476ce9803"
     },
     "deploy/n3-split/configmap.yaml": {
       "contentHash": "2a16d3b892ba76ad4ae6502e6908f662d7a3beaddba143866f5dba7999339fe2"
@@ -283,7 +283,7 @@
       "contentHash": "f29ecfab602778e37107e96e8e5dd9e5891529179d7f48669c41adea2954b89f"
     },
     "scripts/k8s-validate.sh": {
-      "contentHash": "adeba55319d6733f62aabedc0f284d81bd05d5b2e7cf2237d910aa0e9d41f83e"
+      "contentHash": "0a08117e1873f71f7c662808cb52988048bb47f79d31851fa75c9e524b0129c2"
     },
     "scripts/no-release-with-legacy-age.sh": {
       "contentHash": "ed476d4574e71a85a90b9f32c7103864cd776a58af818a4e0ce5df9ce4cc0cdd"

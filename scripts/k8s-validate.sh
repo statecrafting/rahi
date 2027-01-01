@@ -247,6 +247,21 @@ monitor_selects() {
   done
 }
 
+# The startup probe leaves a whole start ten minutes: migrations, the ledger's
+# verification and the elections (spec 032 B-4, D-8). A shorter budget kills a
+# start that is still working, and the next one begins under the same limit.
+startup_budget() {
+  docs_of "$out" StatefulSet rahi > "$tmp/startup.yaml"
+  budget=$(awk '
+    /^        startupProbe:/ { on = 1; next }
+    on && !/^          / { on = 0 }
+    on && $1 == "periodSeconds:" { period = $2 }
+    on && $1 == "failureThreshold:" { failures = $2 }
+    END { print period * failures }' "$tmp/startup.yaml")
+  [ "$budget" -ge 600 ] \
+    || fail "the startup probe allows $budget s (periodSeconds times failureThreshold), less than the 600 s a start may need"
+}
+
 check_render() {
   dir=$1
   out=$tmp/$(echo "$dir" | tr '/' '_').yaml
@@ -310,6 +325,9 @@ check_render() {
   docs_of "$out" Ingress > "$tmp/ingress.yaml"
   [ -s "$tmp/ingress.yaml" ] || fail "no Ingress in the render"
   edge_closed
+
+  # A start has the time it needs (B-4, D-8).
+  startup_budget
 
   # The in-cluster scrape of /metrics reaches the Service (B-3, D-7).
   monitor_selects
@@ -624,6 +642,24 @@ patches:
 YAML
   echo "k8s-validate: D-7 fixture (a scraped port the Service does not name must be refused)"
   refused "scrapes the port metrics"
+
+  for overlay in k8s n3; do
+    mkdir -p "$fixture"
+    cat > "$fixture/kustomization.yaml" <<YAML
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../$overlay
+patches:
+  - target: {kind: StatefulSet, name: rahi}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/startupProbe/failureThreshold
+        value: 18
+YAML
+    echo "k8s-validate: D-8 fixture ($overlay: a startup probe of ninety seconds must be refused)"
+    refused "the startup probe allows 90 s"
+  done
 
   mkdir -p "$fixture"
   cat > "$fixture/kustomization.yaml" <<'YAML'
