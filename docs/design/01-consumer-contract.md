@@ -80,7 +80,47 @@ nothing in the chassis distributes jobs to workers.
 
 ## 2. Consuming today
 
-### 2.0 The 0.14.0 release and its compatibility boundary
+### 2.0 The 0.15.0 release and its compatibility boundary
+
+All nine inherited chassis versions and internal requirements are 0.15.0.
+It is a minor bump under 039 B-1 because the contract changes:
+
+- **Bearer declarations:** `BearerRoutes::service_route_pattern` declares one
+  method and one route with an id in its path for a client credentials token.
+  `BearerRoutes::check` judges every pattern; `serve` calls it and exits `3` on
+  an invalid one. A composition of its own calls it itself. A valid pattern that
+  no mounted route has is never used, and nothing reports it (077).
+
+Nothing else in the contract changes. A store that waits for its cluster says so
+on standard error (076), which is not part of it. The manifest schema, the
+environment, the archive, the keys and the chain record format are those of
+0.14.0, and the Rauthy pin stays 0.38.4. Crates and images carry the same
+provenance as 0.14.0 (039 D-29, D-32) and verify the same way, with `0.15.0` and
+`refs/tags/v0.15.0`. The full list, with how to go back, is in
+[CHANGELOG.md](../../CHANGELOG.md#0150-release-candidate-2026-12-31).
+
+Once `consumer-registry` passes for the tag, the registry stanza is:
+
+```toml
+[dependencies]
+rahi-cli    = "=0.15.0"
+rahi-edge   = "=0.15.0"
+rahi-idp    = "=0.15.0"
+rahi-kernel = "=0.15.0"
+rahi-ledger = "=0.15.0"
+rahi-ops    = "=0.15.0"
+rahi-store  = "=0.15.0"
+rahi-types  = "=0.15.0"
+
+[dev-dependencies]
+rahi-harness = "=0.15.0"
+```
+
+The limits that sections 2.0-0.14.0, 2.0-0.13.0, 2.0-0.12.0, 2.0-0.11.0,
+2.0-0.10.2 and 2.0-0.10.0 further down this document name hold unchanged, apart
+from what this section names.
+
+### 2.0-0.14.0 The 0.14.0 release and its compatibility boundary (historical)
 
 All nine inherited chassis versions and internal requirements are 0.14.0.
 It is a minor bump under 039 B-1 because the contract changes:
@@ -1479,7 +1519,7 @@ specs 021, 022, 025; rauthy source at the pinned tag):
 | algorithm | RS256 only |
 | token type | access tokens on bearer routes; id tokens only inside the login flow |
 | scopes | exact, space-delimited; a route declares one with `RequireScope` inside `with_bearer` |
-| bearer declarations | a `route` or `service_route` declaration covers the paths below it, and the longest one that matches decides; `service_route_exact` declares one path for a client credentials token and covers nothing below it (025 D-14) |
+| bearer declarations | a `route` or `service_route` declaration covers the paths below it, and the longest one that matches decides; `service_route_exact` declares one path for a client credentials token and covers nothing below it (025 D-14); `service_route_pattern` declares one method and one route with an id in its path, and comes between the two (077) |
 | clock leeway | 60 seconds on `exp` and `nbf` |
 | principal | `sub` verbatim; roles from the `roles` claim; for a bearer, rebuilt from the token on every request |
 | browser session | `__Host-session` (`session` over http), no `Max-Age`; a cached assertion for 900 seconds, then a renewal round trip that re-reads roles |

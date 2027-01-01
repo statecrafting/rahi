@@ -10,6 +10,62 @@ Every chassis crate carries one version, and a release is an annotated tag
 `vX.Y.Z` on a `main` commit whose `make ci` passed. Pre-1.0, a minor bump may
 change the consumer contract and a patch bump may not.
 
+## 0.15.0, release candidate 2026-12-31
+
+Every change since `v0.14.0`. All nine chassis crates move together. It is a
+minor bump under 039 B-1 because the consumer contract gains a declaration and
+`serve` a refusal. **It asks nothing of an operator who comes from 0.14.0:** no
+migration, manifest schema, setting, archive, key or chain record format
+changes, the Rauthy pin stays 0.38.4 and the hiqlite pin stays 0.17.0. Coming
+from 0.13.0 or earlier, everything under 0.14.0 below applies first.
+
+- **One route with an id in its path can be declared service-callable (spec
+  077).** `BearerRoutes::service_route_pattern` admits a client credentials
+  token on one method and one route, and opens nothing around it:
+
+  ```rust
+  BearerRoutes::new()
+      .route("/api")
+      .service_route_pattern(Method::POST, "/api/things/{id}/parts")
+  ```
+
+  - It decides only for a request the router matched to that very route. Another
+    method, a fixed route beside it such as `/api/things/special/parts`, and the
+    routes above and below it stay closed to a service.
+  - A pattern has exactly one id. The id in a request is one or more letters,
+    digits, `-`, `.`, `_` or `~`, and not `.` or `..`. A percent-encoded id is
+    not admitted by the pattern, although the router would accept it.
+  - An exact path is asked first, then the pattern, then the longest prefix.
+    `route`, `service_route` and `service_route_exact` keep their meaning.
+  - **`serve` refuses to start on an invalid pattern,** with exit `3` and a
+    message that names it. **A composition that does not use `serve` calls
+    `BearerRoutes::check` itself;** without that call an invalid pattern matches
+    nothing and nothing says so.
+  - **A valid pattern that no mounted route has is never used, and nothing
+    reports it.** Check the spelling against the route.
+- **A node that waits for its cluster says so (spec 076).** When the store takes
+  more than ten seconds to open, standard error names the other configured
+  nodes, again every thirty seconds, and says when the wait is over. The wait
+  itself is unchanged: it has no limit, and no setting is added.
+- **Documentation.** `rahi-harness` no longer recommends keeping the booted cell
+  in a `static`, because Rust never drops one and the cell's process outlived the
+  test run (033); let one test own it. `deploy/README.md` describes the snapshot
+  hiqlite takes by itself at 02:30.
+- **Dependencies.** tokio 1.55.1, async-trait 0.1.95 and rustix 1.1.7.
+
+**To upgrade,** move all nine crate versions and the runtime image together.
+
+**Going back to 0.14.0** needs no step on the volume. A volume created on
+0.14.0 was served by this release, by 0.14.0 and by this release again: sessions,
+sign-in, data and the chain carried over each time, and an archive of either
+release was restored by the other. That was run on one node with a real Rauthy,
+not with the published images, on Kubernetes or with three nodes. A cell that
+uses `service_route_pattern` takes it out first, because 0.14.0 does not have it.
+
+To verify, as for 0.14.0, every crate and each of the three images (039 D-45's
+condition), with `0.15.0` and `refs/tags/v0.15.0` in the commands under
+[0.12.0](#0120-release-candidate-2026-12-19).
+
 ## 0.14.0, release candidate 2026-12-30
 
 Every change since `v0.13.0`. All nine chassis crates move together. It is a
