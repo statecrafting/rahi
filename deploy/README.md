@@ -252,6 +252,13 @@ says so. Without it a changed manifest meets `serve` as exit 2 naming this
 command, because `Kernel::boot` checks the booted manifest against the
 chain's current one (036 B-4).
 
+A stop during `migrate` keeps the migrations that are done and leaves the rest
+to the next start. It cannot interrupt one SQL statement: `migrate` waits for
+it and says `stop: the store is still closing` (spec 048 D-10). A statement
+that outlasts the pod's `terminationGracePeriodSeconds` ends in a kill, and the
+next start then refuses the store until it is repaired (spec 048 B-8). Split
+such a migration, or raise the grace for that rollout.
+
 For every rollout after the first, run the migrations before rolling the
 image, with the image that carries them:
 

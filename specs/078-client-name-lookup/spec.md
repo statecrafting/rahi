@@ -1,7 +1,7 @@
 ---
 id: "078-client-name-lookup"
 title: "A cell can ask for the name a client registered with, by client id, and always gets one of three plain answers"
-status: draft
+status: approved
 kind: feature
 domain: identity
 created: "2027-01-01"
@@ -133,7 +133,7 @@ in `serve`. No new dependency, setting, manifest field, migration or right.
 
 ## 7. Resolved decisions
 
-- **D-1 (2027-01-01, drafted; for the owner; the existing API key asks).**
+- **D-1 (2027-01-01, decided by the owner; the existing API key asks).**
   Reading a client needs Rauthy's right `Clients: read`. The chassis's key has
   it, and `serve` already holds that key for 055. **The key can do much more
   than this read:** create and change clients, read client secrets, read, create
@@ -142,7 +142,7 @@ in `serve`. No new dependency, setting, manifest field, migration or right.
   `GET` to one fixed path. Rejected: a second key with `Clients: read` alone. It
   would be narrower, but it is one more secret to mint, provision and rotate,
   while the process would still hold the first key.
-- **D-2 (2027-01-01, drafted; for the owner; every client is answered).** A client
+- **D-2 (2027-01-01, decided by the owner; every client is answered).** A client
   an administrator created has a name too, and the administrator chose it. The
   reader answers it the same way, and the caller can tell the two apart by the
   prefix `dyn$`. Rejected: answering only for self-registered clients, because
