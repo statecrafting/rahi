@@ -239,6 +239,12 @@ migrate step is wrapped so a follower's refusal (exit 2) does not stop the
 pod: on a fresh cluster the leader applies the migrations and the followers
 carry on.
 
+A stop that arrives during `first-boot` or `migrate` is honoured (spec 031
+D-11): first boot finishes, `migrate` closes its store, and nothing starts
+after it. A deployment that runs an entry script of its own, instead of the
+image's, needs the same lines: a shell that is PID 1 drops a SIGTERM it does
+not handle, and the kill that follows leaves a store the next start refuses.
+
 `--adopt-manifest` is spec 036 B-3: the same step that moves the schema
 moves the ceiling. When the image's manifest differs from the one the chain
 currently names, the step appends a `manifest.transition` record and prints
