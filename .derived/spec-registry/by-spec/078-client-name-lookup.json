@@ -1,0 +1,93 @@
+{
+  "record": {
+    "authors": [
+      "Bartek Kus"
+    ],
+    "created": "2027-01-01",
+    "declaresAcceptance": true,
+    "dependsOn": [
+      "021-idp-proxy-and-discovery",
+      "025-api-tokens-and-resource-server",
+      "030-operational-verbs",
+      "044-n3-split-composition",
+      "052-self-registered-client-tokens",
+      "055-passkey-credential-read"
+    ],
+    "domain": "identity",
+    "establishes": [
+      {
+        "kind": "file",
+        "path": "crates/rahi-idp/src/client_name.rs"
+      },
+      {
+        "kind": "file",
+        "path": "crates/rahi-idp/tests/client_name.rs"
+      },
+      {
+        "kind": "file",
+        "path": "crates/rahi-cli/tests/client_name.rs"
+      }
+    ],
+    "extends": [
+      {
+        "nature": "additive",
+        "spec": "021-idp-proxy-and-discovery",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/src/lib.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "030-operational-verbs",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-cli/src/serve.rs"
+        }
+      },
+      {
+        "nature": "additive",
+        "spec": "052-self-registered-client-tokens",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/tests/self_registered.rs"
+        }
+      }
+    ],
+    "extraFrontmatter": {
+      "wave": 3
+    },
+    "id": "078-client-name-lookup",
+    "implementation": "pending",
+    "kind": "feature",
+    "risk": "medium",
+    "sectionDigests": {
+      "078-client-name-lookup": "90a108301459b0076275afe9e3e3a2c1dbd5856e4e911cd09bed6ef7584e1df1",
+      "1-purpose": "227b8fbfddea9e73c40ac2a2662ce5d91427b9dfe1db692cff1f95013ed3e13a",
+      "2-territory": "5105314011402f89cf753d8666539eda58419af6f452bd01e2484cecff5381b0",
+      "3-behavior": "5280bdff169ce281aba33afe05191ff6fd4bca74de0df2c40eac177b50fc9440",
+      "4-functional-requirements": "d8888c58393184c7562a8a92db6ad940945a38c93ce0db7e693d4c11795e9798",
+      "5-acceptance-criteria": "7682687001c082afffc0c04e207997d43c6f1cc0411ebe32acd9c0389cab16b7",
+      "6-out-of-scope": "6142622ffdaa0cf210931fbdf6973cad9fc8dda4f23b25bb32e459213d50b101",
+      "7-resolved-decisions": "408e126fbe92d471a9d22548cad39085a45de0e3383635c67826ea9652774888",
+      "verification": "d775a85c036458e8d8f0b738cad6ff194d67490438fd48d95f7f3b44f9edb2bf"
+    },
+    "sectionHeadings": [
+      "078: Client name lookup",
+      "1. Purpose",
+      "2. Territory",
+      "3. Behavior",
+      "4. Functional requirements",
+      "5. Acceptance criteria",
+      "6. Out of scope",
+      "7. Resolved decisions",
+      "Verification"
+    ],
+    "specPath": "specs/078-client-name-lookup/spec.md",
+    "status": "draft",
+    "summary": "A bearer token names its client only by id, and the id of a client that registered itself is a random text that tells a person nothing. This spec adds a reader in the cell's state that answers the name for one client id: the name, no name, or could not ask. It answers within 500 ms, keeps a small cache in memory, and never hands out Rauthy's client record or the key it asks with. The name is the client's own claim: a label beside the id, never a ground for a decision.\n",
+    "title": "A cell can ask for the name a client registered with, by client id, and always gets one of three plain answers"
+  },
+  "shardHash": "656272ace3f0609e8a1c59e67831ceb17afa369a5aa626bc05aad308d94c679e",
+  "specVersion": "1.11.0"
+}
