@@ -18,6 +18,7 @@ establishes:
   - "crates/rahi-ops/src/rauthy_env.rs"
   - "crates/rahi-ops/tests/first_boot.rs"
   - "crates/rahi-ops/tests/supervise.rs"
+  - "crates/rahi-cli/tests/entrypoint_stop.rs"
   - "docker/Dockerfile"
   - "docker/entrypoint.sh"
   - "docker/smoke.sh"
@@ -31,6 +32,8 @@ extends:
   - { spec: "010-workspace-and-core-types", unit: { kind: section, file: "Cargo.toml", anchor: "workspace.dependencies" }, nature: additive }
   - { spec: "025-api-tokens-and-resource-server", unit: "crates/rahi-idp/tests/bearer.rs", nature: additive }
   - { spec: "001-agentic-harness", unit: ".github/workflows/govern.yml", nature: additive }
+  - { spec: "032-cluster-topology", unit: "deploy/n3/", nature: additive }
+  - { spec: "032-cluster-topology", unit: "deploy/README.md", nature: additive }
 summary: >
   One container plus one volume is a complete authenticated application. The
   image carries the app binary and the rauthy release binary. First boot
@@ -232,6 +235,27 @@ for development (033).
   `1.100.1` with the workspace pin (spec 010 D-10). The argument exists to
   build the image with the toolchain `rust-toolchain.toml` names, so it
   follows the pin and is not a separate choice.
+- **D-11 (2027-01-01, maintenance; reads B-3 and D-5).** The entry script's
+  shell is PID 1 until it execs `supervise`, and the kernel drops a SIGTERM
+  that PID 1 has no handler for. A stop during `first-boot` or `migrate` was
+  therefore lost: the script went on, the cell served, and the orchestrator's
+  SIGKILL left the unclean-stop marker, so the next start refused (spec 048
+  B-1). No long migration was needed. The script now takes the signal.
+  `first-boot` is not sent it and runs to its end: it has no handler, and a
+  key set cut off half way is refused at the next start. `migrate` is sent
+  it and stops as spec 048 B-7 says. Nothing starts after a stop. A step that
+  fails keeps its exit code; a stop that cut nothing off is exit `0`.
+  B-3's order is unchanged and `supervise` is still exec'd.
+  `crates/rahi-cli/tests/entrypoint_stop.rs` runs the script as PID 1 of a
+  PID namespace on Linux and sends SIGTERM while the real `migrate` is at
+  slow migrations. `deploy/n3` runs a script of its own in the same place, and
+  it takes the signal the same way; a follower's exit `2` still carries on
+  there (spec 032 D-3). What remains: a stop between the script's last check and
+  the moment `supervise` arms its own handler is still lost, as before; and a
+  SIGKILL during `first-boot` can still cut a key set off. A cell with an
+  entry script of its own of the earlier shape has the same fault and fixes
+  its own copy. Rejected: one verb for the whole start, which would close the
+  first of these, as a larger change than the fault needs.
 
 ## 8. Status
 
@@ -259,4 +283,5 @@ for development (033).
 ```verify:cli
 cargo test -p rahi-ops --locked --test first_boot
 cargo test -p rahi-ops --locked --test supervise
+cargo test -p rahi-cli --locked --test entrypoint_stop
 ```
