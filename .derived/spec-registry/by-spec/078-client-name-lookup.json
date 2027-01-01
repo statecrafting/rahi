@@ -47,6 +47,14 @@
       },
       {
         "nature": "additive",
+        "spec": "025-api-tokens-and-resource-server",
+        "unit": {
+          "kind": "file",
+          "path": "crates/rahi-idp/tests/bearer.rs"
+        }
+      },
+      {
+        "nature": "additive",
         "spec": "052-self-registered-client-tokens",
         "unit": {
           "kind": "file",
@@ -62,14 +70,14 @@
     "kind": "feature",
     "risk": "medium",
     "sectionDigests": {
-      "078-client-name-lookup": "89897f70e4a1ee826f7285751504d0348adb256001842a0cc88d9f0c9f0b4c92",
+      "078-client-name-lookup": "d87ef68b4c7d05a833666400d1826f4590fb12e7d5085a50669e280e590a7c5b",
       "1-purpose": "227b8fbfddea9e73c40ac2a2662ce5d91427b9dfe1db692cff1f95013ed3e13a",
       "2-territory": "5105314011402f89cf753d8666539eda58419af6f452bd01e2484cecff5381b0",
       "3-behavior": "5280bdff169ce281aba33afe05191ff6fd4bca74de0df2c40eac177b50fc9440",
       "4-functional-requirements": "d8888c58393184c7562a8a92db6ad940945a38c93ce0db7e693d4c11795e9798",
       "5-acceptance-criteria": "7682687001c082afffc0c04e207997d43c6f1cc0411ebe32acd9c0389cab16b7",
       "6-out-of-scope": "6142622ffdaa0cf210931fbdf6973cad9fc8dda4f23b25bb32e459213d50b101",
-      "7-resolved-decisions": "a894d5e39eb0be7e928ff088646cc7e546ca664610e9656265ced6472a19ea96",
+      "7-resolved-decisions": "130a7abdf33fb4fd48bf6fa0997bc129b10961ad1b9d34d043bd8c523af2722f",
       "verification": "d775a85c036458e8d8f0b738cad6ff194d67490438fd48d95f7f3b44f9edb2bf"
     },
     "sectionHeadings": [
@@ -88,6 +96,6 @@
     "summary": "A bearer token names its client only by id, and the id of a client that registered itself is a random text that tells a person nothing. This spec adds a reader in the cell's state that answers the name for one client id: the name, no name, or could not ask. It answers within 500 ms, keeps a small cache in memory, and never hands out Rauthy's client record or the key it asks with. The name is the client's own claim: a label beside the id, never a ground for a decision.\n",
     "title": "A cell can ask for the name a client registered with, by client id, and always gets one of three plain answers"
   },
-  "shardHash": "da26b3b5587fd87de95a85fd1886da185712b9fabddebaab0e052dca9dd0ea9f",
+  "shardHash": "d3dbc7685cd18539a3c7a224013f9d17968a02c28767c036099417d867997cfd",
   "specVersion": "1.11.0"
 }

@@ -1246,6 +1246,15 @@ fn no_credential_is_minted_anywhere_in_this_workspace() {
             "the live proof, which creates a service client with rauthy's bootstrap admin key \
              (spec 074 AC-2)",
         ),
+        (
+            "crates/rahi-idp/src/client_name.rs",
+            "presents the cell's custodied admin key to rauthy alone, for one GET of one client, \
+             and mints nothing (spec 078 D-1)",
+        ),
+        (
+            "crates/rahi-idp/tests/client_name.rs",
+            "the stub rauthy's client route, which checks the key it is presented (spec 078 AC-1)",
+        ),
     ]);
 
     let mut offenders: Vec<String> = Vec::new();
