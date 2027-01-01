@@ -57,8 +57,8 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use oidc::{query_param, send};
 use rahi_idp::registration::{DynamicClients, RAUTHY_TOKEN_VAR};
 use rahi_idp::{
-    BearerRoutes, Discovery, IdpConfig, Registration, RequireBearer, RequireScope, Resource,
-    ResourceServer, with_bearer, with_scope,
+    BearerRoutes, ClientName, ClientNames, Discovery, IdpConfig, Registration, RequireBearer,
+    RequireScope, Resource, ResourceServer, with_bearer, with_scope,
 };
 use rahi_types::Config;
 use ring::digest::{SHA256, digest};
@@ -93,6 +93,9 @@ const API_KEY_SECRET: &str = "Rahi074ApiKeySecret0123456789abcdefghijklmnopqrstu
 /// What the key may do, as JSON: create a client, configure it, read its
 /// secret.
 const API_KEY_ACCESS: &str = r#"[{"group":"Clients","access_rights":["read","create","update"]},{"group":"Secrets","access_rights":["read"]}]"#;
+/// What the key may do in spec 078's test instead: read a client, which is all
+/// the reader needs, and delete one, which only the test does.
+const NAME_KEY_ACCESS: &str = r#"[{"group":"Clients","access_rights":["read","delete"]}]"#;
 /// The client an administrator creates (spec 074).
 const SERVICE_CLIENT: &str = "rahi-074-service";
 /// How long rauthy may take to answer its health route. A debug build
@@ -463,6 +466,60 @@ async fn a_service_client_is_one_an_administrator_created() {
     cell.shutdown().await;
 }
 
+/// Spec 078 AC-5, against the pinned rauthy: the name a client registered
+/// with, no name for one that gave none, and no name once it is deleted.
+#[tokio::test]
+async fn a_registered_client_answers_its_name_until_it_is_deleted() {
+    let Some(binary) = std::env::var_os(ENV_RAUTHY).map(PathBuf::from) else {
+        skip(&format!(
+            "set {ENV_RAUTHY} to a rauthy binary at the pinned release to run spec 078 AC-5"
+        ));
+        return;
+    };
+    let rauthy = LiveRauthy::start_with_key(&binary, NAME_KEY_ACCESS);
+    let live = Flow::new(&rauthy.origin);
+    let named = live.register(&standard_metadata()).await;
+    let mut metadata = standard_metadata();
+    metadata
+        .as_object_mut()
+        .expect("an object")
+        .remove("client_name");
+    let unnamed = live.register(&metadata).await;
+
+    // A fresh reader for each question, and again when a loaded machine does
+    // not answer within the 500 ms.
+    let ask = async |id: &str| {
+        for _ in 0..20 {
+            let answer = ClientNames::new(
+                &format!("http://{}", rauthy.addr),
+                &format!("{API_KEY_NAME}${API_KEY_SECRET}"),
+            )
+            .expect("the reader builds")
+            .name_of(id)
+            .await;
+            if answer != ClientName::CouldNotAsk {
+                return answer;
+            }
+        }
+        ClientName::CouldNotAsk
+    };
+    assert_eq!(ask(&named).await, ClientName::Name("rahi-052".to_owned()));
+    assert_eq!(ask(&unnamed).await, ClientName::NoName);
+
+    let deleted = live
+        .http
+        .delete(format!("{}/auth/v1/clients/{named}", live.origin))
+        .header(
+            header::AUTHORIZATION,
+            format!("API-Key {API_KEY_NAME}${API_KEY_SECRET}"),
+        )
+        .send()
+        .await
+        .expect("rauthy answers the deletion");
+    assert!(deleted.status().is_success(), "{}", deleted.status());
+    assert_eq!(ask(&named).await, ClientName::NoName);
+}
+
 /// RFC 7591 metadata and nothing else: a redirect URI, the grants, and a
 /// public client's authentication method.
 fn standard_metadata() -> Value {
@@ -529,6 +586,11 @@ impl LiveRauthy {
     /// Start `binary` with a fixture base environment and the dynamic client
     /// settings the packaging derives for this origin under `token`.
     fn start(binary: &Path) -> Self {
+        Self::start_with_key(binary, API_KEY_ACCESS)
+    }
+
+    /// The same, with an admin API key that may do `access`.
+    fn start_with_key(binary: &Path, access: &str) -> Self {
         let dir = tempfile::tempdir().expect("a scratch directory");
         let http = free_port();
         let origin = format!("http://localhost:{http}");
@@ -591,7 +653,7 @@ impl LiveRauthy {
                 (
                     "BOOTSTRAP_API_KEY",
                     STANDARD.encode(format!(
-                        r#"{{"name":"{API_KEY_NAME}","exp":null,"access":{API_KEY_ACCESS}}}"#
+                        r#"{{"name":"{API_KEY_NAME}","exp":null,"access":{access}}}"#
                     )),
                 ),
                 ("BOOTSTRAP_API_KEY_SECRET", API_KEY_SECRET.to_owned()),

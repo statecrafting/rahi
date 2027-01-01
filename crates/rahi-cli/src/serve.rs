@@ -609,6 +609,16 @@ pub async fn compose_parts<C: Cell>(
         )?);
     }
 
+    // Spec 078 B-1: the reader is there in every cell, so a cell never has to
+    // ask whether it may ask.
+    let client_names = match booted.keys.admin_token() {
+        Ok(api_key) if mode != RauthyMode::None => {
+            rahi_idp::ClientNames::new(&rahi_idp::back_channel::base(&booted.config), &api_key)?
+        }
+        _ => rahi_idp::ClientNames::absent(),
+    };
+    state = state.with_extension(client_names);
+
     // Spec 073 B-1, B-5: the cell's own checks, judged before a request is
     // accepted. A cell that declares none registers nothing (B-8).
     let cell_checks = C::readiness_checks(state.clone());

@@ -55,6 +55,10 @@
 //! records each passkey rauthy accepts, and the cell reads a principal's
 //! credential ids and COSE keys, each confirmed live against rauthy.
 //!
+//! Spec 078 adds the client name lookup ([`client_name`]): the name a client
+//! registered with, by client id, as a label and never as a ground for a
+//! decision.
+//!
 //! What is not here: rauthy's own configuration file and its supervision
 //! (spec 031); the operator gate and the exposure table (spec 024).
 //!
@@ -73,6 +77,7 @@
 pub mod back_channel;
 pub mod bearer;
 pub mod bootstrap;
+pub mod client_name;
 pub mod config;
 pub mod discovery;
 pub mod envelope;
@@ -96,6 +101,7 @@ pub use bearer::{
     ResourceServer, is_bearer_route, with_bearer,
 };
 pub use bootstrap::{Bootstrap, ClientSettings, bootstrap_client};
+pub use client_name::{ClientName, ClientNames};
 pub use config::{
     API_KEY_SCHEME, AUTH_PREFIX, CALLBACK_PATH, CLIENT_SECRET_FILE, DISCOVERY_PATH, ISSUER_PATH,
     IdpConfig,

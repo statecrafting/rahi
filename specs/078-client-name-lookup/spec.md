@@ -6,7 +6,7 @@ kind: feature
 domain: identity
 created: "2027-01-01"
 authors: ["Bartek Kus"]
-implementation: pending
+implementation: complete
 risk: medium
 wave: 3
 depends_on:
@@ -27,6 +27,7 @@ summary: >
 extends:
   - { spec: "021-idp-proxy-and-discovery", unit: "crates/rahi-idp/src/lib.rs", nature: additive }
   - { spec: "030-operational-verbs", unit: "crates/rahi-cli/src/serve.rs", nature: additive }
+  - { spec: "025-api-tokens-and-resource-server", unit: "crates/rahi-idp/tests/bearer.rs", nature: additive }
   - { spec: "052-self-registered-client-tokens", unit: "crates/rahi-idp/tests/self_registered.rs", nature: additive }
 establishes:
   - "crates/rahi-idp/src/client_name.rs"
@@ -152,6 +153,16 @@ in `serve`. No new dependency, setting, manifest field, migration or right.
 - **D-4 (2027-01-01, drafted; the times and sizes).** They are constants, not
   settings. Ten minutes is short enough for a label; half a minute keeps a cell
   from waiting 500 ms on every question while Rauthy is away.
+- **D-5 (2027-01-01, build session; reads B-2, B-4, AC-2).** The spec was silent
+  on three points. An answer counts only when the record's own `id` is the one
+  that was asked for, so another document with a `200` is `CouldNotAsk` and not
+  `NoName`. The reader encodes the id itself, because the URL parser drops a
+  tab or a line break, and an id of two dots with a tab between them would
+  become `..`. And the tests that need a clock, or that are not about the 500 ms,
+  are in the module, where the clock and the bound can be set; a loaded machine
+  then does not fail them. The scan that holds 025 B-1 (no credential minted
+  here) names the files that may handle an API key; the reader and its test
+  join that list, because the reader presents the key and mints none.
 
 ## Verification
 
