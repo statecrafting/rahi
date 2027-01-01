@@ -1046,6 +1046,21 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   condition). The tag names this pull request's merge after CI (D-18), and the
   tag stays the owner's act (D-11). No GitHub Release object is created.
 
+- **D-44 (2026-12-31, release coordination under B-1 and B-2; 0.15.0 opens).** This
+  pull request opens the 0.15.0 cycle: all nine chassis versions, their
+  internal requirements, and `hello-cell`, which inherits the workspace
+  version, move to 0.15.0 in `Cargo.toml` and `Cargo.lock`, and nothing else
+  changes. What the release carries is already on `main`. 0.15.0 is a minor
+  bump under B-1: `BearerRoutes`, which a cell returns from
+  `Cell::bearer_routes`, gains `service_route_pattern` and `check`, and `serve`
+  exits `3` on an invalid pattern (077). A store that waits for its cluster
+  says so on standard error (076). No migration, manifest schema, setting,
+  archive, key or chain record format changes, and the Rauthy and hiqlite pins
+  stay. The CHANGELOG, README, consumer contract and both overlays' `newTag`
+  follow in one release-notes pull request, and the tag names that pull
+  request's merge after CI (D-18). The tag and the publication it starts stay
+  the owner's act (D-11). No GitHub Release object is created.
+
 ## Verification
 
 ```verify:cli
