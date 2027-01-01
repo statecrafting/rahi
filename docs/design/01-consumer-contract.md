@@ -80,7 +80,47 @@ nothing in the chassis distributes jobs to workers.
 
 ## 2. Consuming today
 
-### 2.0 The 0.15.0 release and its compatibility boundary
+### 2.0 The 0.16.0 release and its compatibility boundary
+
+All nine inherited chassis versions and internal requirements are 0.16.0.
+It is a minor bump under 039 B-1 because the contract changes:
+
+- **Client names:** `rahi_idp::ClientNames`, which `serve` registers in every
+  cell, answers the name Rauthy holds for a client (078; section 8's "client
+  names" row).
+
+Nothing else in the contract changes. The manifest schema, the environment, the
+archive, the keys and the chain record format are those of 0.15.0, and the
+Rauthy pin stays 0.38.4. Two things outside the crates do change, and a cell
+that has its own copy changes it itself: the startup probe and the Service's
+label in `deploy/` (032 D-7, D-8), and the handling of a stop in
+`docker/entrypoint.sh` and in `deploy/n3`'s start script (031 D-11). Crates and images carry the same provenance as
+0.15.0 (039 D-29, D-32) and verify the same way, with `0.16.0` and
+`refs/tags/v0.16.0`. The full list, with how to go back, is in
+[CHANGELOG.md](../../CHANGELOG.md#0160-release-candidate-2027-01-01).
+
+Once `consumer-registry` passes for the tag, the registry stanza is:
+
+```toml
+[dependencies]
+rahi-cli    = "=0.16.0"
+rahi-edge   = "=0.16.0"
+rahi-idp    = "=0.16.0"
+rahi-kernel = "=0.16.0"
+rahi-ledger = "=0.16.0"
+rahi-ops    = "=0.16.0"
+rahi-store  = "=0.16.0"
+rahi-types  = "=0.16.0"
+
+[dev-dependencies]
+rahi-harness = "=0.16.0"
+```
+
+The limits that sections 2.0-0.15.0, 2.0-0.14.0, 2.0-0.13.0, 2.0-0.12.0,
+2.0-0.11.0, 2.0-0.10.2 and 2.0-0.10.0 further down this document name hold
+unchanged, apart from what this section names.
+
+### 2.0-0.15.0 The 0.15.0 release and its compatibility boundary (historical)
 
 All nine inherited chassis versions and internal requirements are 0.15.0.
 It is a minor bump under 039 B-1 because the contract changes:
@@ -1536,6 +1576,7 @@ specs 021, 022, 025; rauthy source at the pinned tag):
 | client credentials | validated when a token arrives (`sub == azp` marks a service principal, 025 D-4); nothing provisions such a client, and the chassis never mints a key (025 B-1) |
 | CSRF on a bearer route | wired (038 B-1). The check exempts a request on a route the cell declared bearer that carries an `Authorization` header and **no** session cookie, so a bearer `POST`, `PUT`, or `DELETE` needs no pair. A request carrying both credentials is not exempt and is refused `400` by the bearer layer before the check is reached (025 B-10). Nothing else changed: a cookie-authenticated unsafe method still needs the pair. |
 | passkey credentials | spec 055. The proxy records each passkey rauthy accepts at `POST /auth/v1/users/{id}/webauthn/register/finish` (a `201` only): the raw credential id, the COSE_Key bytes as the authenticator sent them, and the algorithm (`-7`, `-8`, `-37`, `-257`), under the sub. A cell reads them in process, `state.extension::<rahi_idp::PasskeyCredentials>()` then `for_sub(sub)`, and every read is confirmed against rauthy's current list, so a passkey deleted by any path is not returned and an unreadable rauthy is an error. No HTTP route answers it. There is no signature counter; the consumer keeps its own. **A passkey registered before the release that carries 055 has no record and is never returned: the person deletes it and adds it again on rauthy's account page.** |
+| client names | spec 078. `state.extension::<rahi_idp::ClientNames>()`, then `name_of(client_id)`, answers the name Rauthy holds for a client as `Name`, `NoName` or `CouldNotAsk`, within 500 ms and never as an error. Kept in the process: a name 10 minutes, `NoName` 1 minute, `CouldNotAsk` 30 seconds. The name is the client's own claim, not verified and not unique: a label beside the id, never a ground for a decision. No HTTP route answers it. |
 
 What a CLI device-code login needs, and where it now comes from. Each of
 the five was missing at 0.2.0 and is supplied by spec 038; the first four
