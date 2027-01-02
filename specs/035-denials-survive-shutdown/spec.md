@@ -449,6 +449,17 @@ section 1. Kept as written; P-1, P-3, and P-4 were adopted on 2026-09-12
   port after the probe is dropped, and goes on to the next port if anything
   answers. Every copy of the allocator in the workspace has the same check.
   Only test ports are affected; no requirement changes.
+- **D-14 (2027-01-02, maintenance; reads no B-n: a test-support defect).**
+  FR-001's test opened its 200 connections at once. The listener queues 128,
+  and when the cell was slow to accept them, macOS reset the excess, so a
+  request failed that the cell had never seen. Under load about half the runs
+  failed. The test now opens the connections in groups of 64 and goes on when
+  the cell has answered a request on a later connection: the queue is served
+  in order, so the group has left it. When all are open, all 200 requests are
+  sent together, as FR-001 requires, and everything the test asserts is
+  unchanged. Rejected alternatives: fewer requests or batches of requests,
+  which FR-001 does not allow; and retrying a reset request, which may already
+  have been denied and would mint a second decision.
 
 ## Verification
 
