@@ -15,6 +15,7 @@
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use rahi_types::{Config, EnvReader, Error, Result};
 
@@ -24,6 +25,15 @@ pub const ENV_RAUTHY_URL: &str = "RAHI_RAUTHY_URL";
 
 /// The PEM file of the CA that signed Rauthy's certificate (B-2).
 pub const ENV_RAUTHY_CA: &str = "RAHI_RAUTHY_CA";
+
+/// How long a connection to Rauthy may take to open (spec 044 D-17).
+pub const CONNECT_LIMIT: Duration = Duration::from_secs(5);
+
+/// How long Rauthy may stay silent, before its answer and between two parts
+/// of it (spec 044 D-17). Not a limit on the whole answer: the proxy relays
+/// Rauthy's event stream, which stays open and sends a keep-alive every 30
+/// seconds by default.
+pub const IDLE_LIMIT: Duration = Duration::from_secs(90);
 
 /// A remote back channel: where Rauthy is and the one CA it is trusted under.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -118,20 +128,28 @@ pub fn base(config: &Config) -> String {
 ///
 /// With a remote back channel it trusts only the mounted CA and refuses
 /// anything but `https`; without one it is reqwest's default builder, the
-/// loopback client of spec 031.
+/// loopback client of spec 031. Either way a Rauthy that accepts and then
+/// says nothing ends the call ([`CONNECT_LIMIT`], [`IDLE_LIMIT`]).
 ///
 /// # Errors
 ///
 /// [`Error::Config`] when the installed CA no longer parses, which cannot
 /// happen after [`install_from_env`] accepted it.
 pub fn builder() -> Result<reqwest::ClientBuilder> {
-    let builder = reqwest::Client::builder();
+    let builder = limited(CONNECT_LIMIT, IDLE_LIMIT);
     let Some(remote) = remote() else {
         return Ok(builder);
     };
     let ca = certificates(&remote.ca_pem)
         .map_err(|err| Error::Config(format!("the installed Rauthy CA does not parse: {err}")))?;
     Ok(builder.tls_certs_only(ca).https_only(true))
+}
+
+/// reqwest's default builder with the two limits it leaves unset.
+fn limited(connect: Duration, idle: Duration) -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .connect_timeout(connect)
+        .read_timeout(idle)
 }
 
 /// Every certificate in a PEM bundle; at least one, or an error.
@@ -155,6 +173,56 @@ mod tests {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
             .collect()
+    }
+
+    #[test]
+    fn the_shared_builder_carries_both_limits() {
+        // reqwest prints each of the two in one of its types only.
+        let builder = builder().unwrap();
+        let connect = format!("{builder:?}");
+        assert!(connect.contains("connect_timeout: 5s"), "{connect}");
+        let idle = format!("{:?}", builder.build().unwrap());
+        assert!(idle.contains("read_timeout: 90s"), "{idle}");
+    }
+
+    /// A server that accepts and stays silent ends the call; one that keeps
+    /// sending does not, however long the whole answer takes.
+    #[tokio::test]
+    async fn silence_ends_a_call_and_a_slow_stream_does_not() {
+        use std::io::{Read as _, Write as _};
+
+        let idle = Duration::from_millis(500);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let mut held = Vec::new();
+            for mut stream in listener.incoming().flatten() {
+                let mut request = [0u8; 1024];
+                let read = stream.read(&mut request).unwrap_or(0);
+                if request.get(..read).unwrap_or(&[]).starts_with(b"GET /slow") {
+                    let _ = stream.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 8\r\n\r\n");
+                    for _ in 0..8 {
+                        std::thread::sleep(Duration::from_millis(125));
+                        let _ = stream.write_all(b".");
+                    }
+                }
+                held.push(stream);
+            }
+        });
+        let client = limited(CONNECT_LIMIT, idle).build().unwrap();
+
+        let silent = tokio::time::timeout(
+            Duration::from_secs(20),
+            client.get(format!("{base}/silent")).send(),
+        )
+        .await
+        .expect("the call ends by itself");
+        assert!(silent.unwrap_err().is_timeout());
+
+        let started = std::time::Instant::now();
+        let slow = client.get(format!("{base}/slow")).send().await.unwrap();
+        assert_eq!(slow.text().await.unwrap(), "........");
+        assert!(started.elapsed() > idle, "the answer outlasted the limit");
     }
 
     #[test]

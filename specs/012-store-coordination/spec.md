@@ -328,6 +328,22 @@ which uses `txn` plus a unique index and no primitive from here (013).
   goes on to the next port if anything answers. Every copy of the allocator
   in the workspace has the same check. Only test ports are affected; no
   requirement changes.
+- **D-14 (2027-01-01, correctness fix; a counter write has a limit).**
+  hiqlite 0.17.0 gives a cache write 30 seconds on the node that leads the
+  cache group. On any other node, and in an attached client, it first hands
+  the write to the task that holds the connection to the leader, through a
+  channel with one place, and that step has no limit. While no leader can be
+  reached the task reads nothing, so the first write fills the place and the
+  next ones wait for as long as that lasts. The edge's rate limiter and the
+  bearer limiter both count with this call, so their requests waited too.
+  `counter_add` now ends after 30 seconds as a whole, with the error
+  `is_timeout` recognises, and the limiter answers 503 as spec 024 B-5
+  requires of a store error. A write that is ended this way may still be
+  counted later; a counter is derived state (B-6), and one count too many
+  changes no decision. Rejected alternatives: a limit in the edge only, which
+  leaves the bearer limiter and the kernel's facade without one; a shorter
+  limit, which would refuse writes the leading node is still allowed to
+  finish. The other calls of the cache group keep their behavior.
 
 ## Verification
 

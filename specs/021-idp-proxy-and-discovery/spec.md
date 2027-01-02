@@ -306,10 +306,24 @@ IdP (an operator concern documented in 031).
   `RAHI_REQUIRE_RAUTHY=1`, so an absent rauthy fails the run instead of
   skipping it. Nothing this spec requires changes: the requirement moved in
   D-8, and this entry records only where the evidence now lives.
+- **D-12 (2027-01-01, correctness fix; a silent JWKS endpoint, B-4).** The
+  cache held its one lock while it fetched, and the fetch had no limit, so an
+  endpoint that accepted the connection and sent nothing held up every token
+  check, also those whose key was current. Now one fetch may take 10 seconds
+  as a whole (`FETCH_LIMIT`) and is `Error::Upstream` after that. The lock
+  over the key sets is held for a lookup or a swap only, and a second one
+  lets one fetch run at a time. A key that is current therefore answers while
+  a fetch is under way. Callers that wait for the same fetch share its
+  failure instead of asking the same endpoint one after the other; the
+  failure is not kept for later callers. B-4 is unchanged: a stale set is
+  refreshed before it answers, and an unknown `kid` buys one refresh.
+  Rejected alternative: answering from a stale set when the refresh fails,
+  which would change B-4.
 
 ## Verification
 
 ```verify:cli
 cargo test -p rahi-idp --locked --test proxy
 cargo test -p rahi-idp --locked --test discovery
+cargo test -p rahi-idp --locked --lib jwks
 ```
