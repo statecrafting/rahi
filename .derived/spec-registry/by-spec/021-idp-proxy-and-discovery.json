@@ -90,16 +90,16 @@
     "kind": "kernel",
     "risk": "critical",
     "sectionDigests": {
-      "021-rauthy-behind-a-same-origin-proxy": "f77e117a40cdbe628e49032a92f14ab9bdd25951d17f72f6e24126ef93482525",
+      "021-rauthy-behind-a-same-origin-proxy": "e58a9d7ba7b975d14cb009d1c44ffb4f24765a53b09e193360cbab290c5d28ee",
       "1-purpose": "c9f3754c8283d5614bbc6460cfa425fb03eead44327885fc8f4902e3ddab2574",
       "2-territory": "26f8183b29f1bea2dd329328c03dd80d100398f9e247cb7ebe5f526c0ddde062",
       "3-behavior": "d8b9b580a1d14af5db95a3a8cffedf738d0a75cda2e4a27e6936a1a51bea4b66",
       "4-functional-requirements": "8de7e141af5a96415a95ae80f289b9d605efc75cec2f6661bcfec3900b2c77fb",
       "5-acceptance-criteria": "d9a505b8a5f834eefb05340fa42bba45879632e4580794da57cbb07b37bcdf4c",
       "6-out-of-scope": "fa1308481756e8938be5f5a0508e18d1c119c3381b3daa5a95821079311acb5b",
-      "7-resolved-decisions": "f976dc6b985013fdac4c9c66e305a4009c23cf630ef28834e9cbd79af326e1cd",
-      "8-status": "003e10176445b12b6f24fa6f52158eeffce8f817187f1e56d966679aa076b10d",
-      "verification": "f33b7f296db6dc42bb4258f46ef88bb08586d0d15b87dc56ae161e7abdb679fa"
+      "7-resolved-decisions": "1a42d025dbc8c69796b37174757c2939bdde0d797b20e08488bba398ecacd58c",
+      "8-status": "8b21ea1110759ae889bddc439ec1ff608170aa190ee1a642b6e6347b69d701f5",
+      "verification": "6fc10915b9d52a970ba4629cc18cd9f5df3a0924ad2ad2ee5f1529280f3e8ee3"
     },
     "sectionHeadings": [
       "021: rauthy behind a same-origin proxy",
@@ -118,6 +118,6 @@
     "summary": "One public origin for app and IdP: rauthy binds loopback, the app reverse-proxies the /auth/* subtree to it raw and unfiltered with bodies streamed, the issuer and every OIDC endpoint live under the app's URL, the driver trusts rauthy's discovery document fetched through the loopback base and caches its JWKS with rotation, and the app's OIDC client is bootstrapped on first boot with authorization-code plus refresh, S256 PKCE, RS256, and redirect URIs derived from the public URL. rauthy is a release binary in the same container and is never forked. Carries enrahitu://005.\n",
     "title": "rauthy behind a same-origin proxy: the raw /auth/* route, discovery, JWKS, client bootstrap"
   },
-  "shardHash": "79281924bd83b427a8ae665250a8418ed4a8385aac23df52d18bb471f8596487",
+  "shardHash": "8119626b88b62ee0f9875bbfa89f5fe314986af541e8e5b86f270a3ed8be6a6d",
   "specVersion": "1.11.0"
 }

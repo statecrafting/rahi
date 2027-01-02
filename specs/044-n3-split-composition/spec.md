@@ -575,6 +575,23 @@ establishes N=3 support.
   after the kubelet restarted it. B-4 is not at stake, since the exit is
   the store's and not Rauthy's, and this spec does not change 043 B-7. Its
   cause is undiagnosed.
+- **D-17 (2027-01-01, correctness fix; the back channel's limits, B-1).**
+  Every client toward Rauthy comes from one builder, and that builder set no
+  limit, so a Rauthy that accepted a connection and sent nothing held the
+  request for good. The builder now gives a connection 5 seconds to open
+  (`CONNECT_LIMIT`) and ends a call when Rauthy is silent for 90 seconds
+  (`IDLE_LIMIT`), before its answer or between two parts of it. It applies to
+  the loopback and to the remote back channel. There is no limit on a whole
+  answer, because the proxy relays bodies of any length and Rauthy's event
+  stream, which stays open; that stream sends a keep-alive every 30 seconds
+  by default, so 90 seconds is three of them. Three consequences: a
+  deployment that raises Rauthy's `see_keep_alive` to 90 seconds or more has
+  its event stream ended and opened again by the browser; a request body
+  that takes longer than 90 seconds to send through the proxy is ended; and a
+  reader that pauses for more than 90 seconds and then goes on has its answer
+  ended, because the silence is counted while nobody reads.
+  Clients that already set a limit of their own keep it. Spec 021 B-2's
+  relay is otherwise unchanged.
 
 ### Status (2026-11-01)
 
@@ -614,4 +631,5 @@ evidence on a named release, recorded by D-16, and are not run here.
 ```verify:cli
 scripts/k8s-validate.sh
 cargo test -p rahi-cli --locked --test split
+cargo test -p rahi-idp --locked --lib back_channel
 ```

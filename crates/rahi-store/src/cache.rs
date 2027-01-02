@@ -23,12 +23,20 @@
 //! optional field that is absent round-trips and a value that does not decode
 //! reads as absent rather than faulting the request.
 
+use std::time::Duration;
+
 use rahi_types::Error;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::error::map;
 use crate::store::{Cache, StoreHandle};
+
+/// How long a counter write may take, whole (spec 012 D-14): what hiqlite
+/// itself allows a write on the node that leads. On a node that does not
+/// lead, hiqlite hands the write to a task that may not be reading, and sets
+/// no limit on that step.
+const COUNTER_LIMIT: Duration = Duration::from_secs(30);
 
 impl StoreHandle {
     /// Put a value in the KV cache, optionally expiring in `ttl_secs`.
@@ -134,12 +142,20 @@ impl StoreHandle {
     ///
     /// # Errors
     ///
-    /// [`Error::Upstream`] when the cache group refuses the write.
+    /// [`Error::Upstream`] when the cache group refuses the write, or does
+    /// not answer within 30 seconds. The write may still be counted then.
     pub async fn counter_add(&self, key: &str, by: i64) -> Result<i64, Error> {
-        self.client()
-            .counter_add(Cache::Kv, key.to_owned(), by)
-            .await
-            .map_err(map)
+        self.counter_add_within(key, by, COUNTER_LIMIT).await
+    }
+
+    async fn counter_add_within(&self, key: &str, by: i64, limit: Duration) -> Result<i64, Error> {
+        let write = self.client().counter_add(Cache::Kv, key.to_owned(), by);
+        match tokio::time::timeout(limit, write).await {
+            Ok(counted) => counted.map_err(map),
+            Err(_) => Err(map(hiqlite::Error::Timeout(format!(
+                "a counter write got no answer in {limit:?}"
+            )))),
+        }
     }
 
     /// Read a counter. `None` means it has never been added to since the last
@@ -360,6 +376,57 @@ mod tests {
             },
             backup_keep_days: 1,
             s3: None,
+        }
+    }
+
+    /// A client whose node has gone stops reading its requests. The first
+    /// write takes the one place in hiqlite's channel, and every later one
+    /// waits to hand its own over, which hiqlite does not limit.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_counter_write_nobody_reads_ends_with_a_timeout() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let cfg = test_config(&dir.path().join("hiqlite"));
+        // The node gets a runtime of its own, so that its sockets close with
+        // it, as they do when a process ends.
+        let (up_tx, up_rx) = tokio::sync::oneshot::channel();
+        let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
+        let node = std::thread::spawn({
+            let cfg = cfg.clone();
+            move || {
+                let runtime = tokio::runtime::Builder::new_multi_thread()
+                    .worker_threads(2)
+                    .enable_all()
+                    .build()
+                    .expect("a runtime");
+                runtime.block_on(async {
+                    let store = crate::Store::open(&cfg).await.expect("the node opens");
+                    up_tx.send(()).expect("the test waits");
+                    let _ = stop_rx.await;
+                    store.shutdown().await.expect("the node stops");
+                });
+            }
+        });
+        up_rx.await.expect("the node is up");
+        let client = crate::Store::attach(&cfg).await.expect("a client attaches");
+        assert_eq!(client.counter_add("c", 1).await.expect("it counts"), 1);
+        stop_tx.send(()).expect("the node waits");
+        tokio::task::spawn_blocking(move || node.join())
+            .await
+            .expect("joined")
+            .expect("the node ended");
+        // Until the client has noticed, a write fails by itself.
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+
+        let limit = std::time::Duration::from_secs(2);
+        for n in 0..3 {
+            let ended = tokio::time::timeout(
+                std::time::Duration::from_secs(20),
+                client.counter_add_within("c", 1, limit),
+            )
+            .await
+            .unwrap_or_else(|_| panic!("write {n} waits without a limit"));
+            let err = ended.expect_err("no node is left");
+            assert!(crate::is_timeout(&err), "write {n}: {err}");
         }
     }
 

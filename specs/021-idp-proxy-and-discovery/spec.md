@@ -212,31 +212,6 @@ IdP (an operator concern documented in 031).
   the same decision from the receiving side. Rejected alternative: keeping
   the requirement here and holding this spec open until 031 merges, which
   blocks 022, 024, 030, and 031 itself on a spec only 031 can close.
-
-## 8. Status
-
-- **2026-09-07 (build session).** `implementation` stays `in-progress`:
-  FR-004's integration run is written as a skip in both directions, not only
-  when `RAHI_TEST_RAUTHY` is unset. Booting rauthy from a test needs what
-  spec 031 builds and this spec does not own: rauthy's configuration file,
-  its admin API key, and the key set under `/data/keys` that B-5's
-  `admin_token` comes from. The skip says so where a reader will find it
-  (`tests/discovery.rs`). Everything else in this spec is built and covered:
-  B-1 through B-3 and B-5 through B-6 by unit tests, FR-001 by five proxy
-  tests against a real loopback listener, FR-002 by the recorded documents,
-  FR-003 by a key set that rotates under a held clock, and AC-1 passes with
-  the integration run skipped, which is what AC-1 says it must do. What
-  remains is FR-004's boot, and it is a human's call whether it lands here
-  after spec 031 or moves into 031's own territory: writing it now would mean
-  writing a container arrangement no session can execute.
-
-- **2026-09-07 (corpus amendment).** That call was made: FR-004 moves into
-  spec 031 as its FR-005 (D-8 here, D-1 there). Every remaining claim in
-  this spec is built and covered, the index records no unresolved unit
-  against it, and `implementation` is `complete`. The skip in
-  `tests/discovery.rs` stays and now names 031 as the spec that closes it.
-  This unblocks 022, and behind it 024, 030, and 031.
-
 - **D-9 (2026-09-07, corpus amendment; one callback constant).** B-1 fixed
   `redirect_uri` at `<public_url>/auth/callback`, and B-5's
   `bootstrap_client` registered exactly that string with rauthy. Spec 022 B-1
@@ -306,10 +281,48 @@ IdP (an operator concern documented in 031).
   `RAHI_REQUIRE_RAUTHY=1`, so an absent rauthy fails the run instead of
   skipping it. Nothing this spec requires changes: the requirement moved in
   D-8, and this entry records only where the evidence now lives.
+- **D-12 (2027-01-01, correctness fix; a silent JWKS endpoint, B-4).** The
+  cache held its one lock while it fetched, and the fetch had no limit, so an
+  endpoint that accepted the connection and sent nothing held up every token
+  check, also those whose key was current. Now one fetch may take 10 seconds
+  as a whole (`FETCH_LIMIT`) and is `Error::Upstream` after that. The lock
+  over the key sets is held for a lookup or a swap only, and a second one
+  lets one fetch run at a time. A key that is current therefore answers while
+  a fetch is under way. Callers that wait for the same fetch share its
+  failure instead of asking the same endpoint one after the other; the
+  failure is not kept for later callers. B-4 is unchanged: a stale set is
+  refreshed before it answers, and an unknown `kid` buys one refresh.
+  Rejected alternative: answering from a stale set when the refresh fails,
+  which would change B-4.
+
+## 8. Status
+
+- **2026-09-07 (build session).** `implementation` stays `in-progress`:
+  FR-004's integration run is written as a skip in both directions, not only
+  when `RAHI_TEST_RAUTHY` is unset. Booting rauthy from a test needs what
+  spec 031 builds and this spec does not own: rauthy's configuration file,
+  its admin API key, and the key set under `/data/keys` that B-5's
+  `admin_token` comes from. The skip says so where a reader will find it
+  (`tests/discovery.rs`). Everything else in this spec is built and covered:
+  B-1 through B-3 and B-5 through B-6 by unit tests, FR-001 by five proxy
+  tests against a real loopback listener, FR-002 by the recorded documents,
+  FR-003 by a key set that rotates under a held clock, and AC-1 passes with
+  the integration run skipped, which is what AC-1 says it must do. What
+  remains is FR-004's boot, and it is a human's call whether it lands here
+  after spec 031 or moves into 031's own territory: writing it now would mean
+  writing a container arrangement no session can execute.
+
+- **2026-09-07 (corpus amendment).** That call was made: FR-004 moves into
+  spec 031 as its FR-005 (D-8 here, D-1 there). Every remaining claim in
+  this spec is built and covered, the index records no unresolved unit
+  against it, and `implementation` is `complete`. The skip in
+  `tests/discovery.rs` stays and now names 031 as the spec that closes it.
+  This unblocks 022, and behind it 024, 030, and 031.
 
 ## Verification
 
 ```verify:cli
 cargo test -p rahi-idp --locked --test proxy
 cargo test -p rahi-idp --locked --test discovery
+cargo test -p rahi-idp --locked --lib jwks
 ```
