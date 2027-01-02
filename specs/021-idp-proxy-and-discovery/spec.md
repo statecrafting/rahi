@@ -294,6 +294,12 @@ IdP (an operator concern documented in 031).
   refreshed before it answers, and an unknown `kid` buys one refresh.
   Rejected alternative: answering from a stale set when the refresh fails,
   which would change B-4.
+- **D-13 (2027-01-02, dependency maintenance; the HTTP library under
+  reqwest).** hyper moves to 1.13.1, which fixes a connection reuse bug, and
+  this crate names it as a dependency so that an application cannot lock an
+  older one. No code here uses it directly. The cost for an application: its
+  lock file takes hyper 1.13.1 or later and want 0.3.2, and an exact pin on
+  an older hyper no longer resolves. The Rust version does not change.
 
 ## 8. Status
 

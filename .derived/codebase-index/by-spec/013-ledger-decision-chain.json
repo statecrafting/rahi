@@ -206,7 +206,7 @@
           {
             "file": "Cargo.toml",
             "span": {
-              "endLine": 131,
+              "endLine": 134,
               "startLine": 18
             }
           }
@@ -237,5 +237,5 @@
     "specStatus": "approved"
   },
   "schemaVersion": "1.3.0",
-  "shardHash": "d00eb2b693c24beac8a4f7a7684d4aa16e5883705fa8bc4ca89dcf6c38313820"
+  "shardHash": "99c1fdca29d890073f5559a11fb282066a0e81893c6d929412357a727f041f2f"
 }
