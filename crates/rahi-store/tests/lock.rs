@@ -101,6 +101,34 @@ async fn a_second_lease_on_one_key_waits_for_the_first_and_gets_a_higher_token()
     f.store.shutdown().await.unwrap();
 }
 
+/// D-15: a lease whose taking timed out is not taken. Its ask stays queued,
+/// is granted once the holder releases, and is given back at once, so the
+/// next caller gets the key.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_lease_that_timed_out_is_given_back_when_it_is_granted() {
+    let f = common::open().await;
+    let store = f.store.handle();
+    prepare(&store).await;
+
+    let first = store.lease("guarded").await.unwrap();
+    let err = store
+        .with_wait_limit(Duration::from_secs(1))
+        .lease("guarded")
+        .await
+        .expect_err("the key is held");
+    assert!(rahi_store::is_timeout(&err), "{err}");
+    assert!(first.is_held(), "the holder is not disturbed");
+
+    first.release().await;
+    let next = tokio::time::timeout(Duration::from_secs(20), store.lease("guarded"))
+        .await
+        .expect("the abandoned ask does not keep the key")
+        .unwrap();
+    assert!(next.is_held());
+    next.release().await;
+    f.store.shutdown().await.unwrap();
+}
+
 /// FR-002: a stale token affects no row and is a conflict; a fresh one lands
 /// and records itself in the row's `fence` column.
 ///

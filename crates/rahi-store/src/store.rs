@@ -7,6 +7,7 @@
 //! [`crate::MAX_VALUE_BYTES`] ceiling before the statement is submitted.
 
 use std::borrow::Cow;
+use std::time::Duration;
 
 use hiqlite::{Client, Node, NodeConfig};
 use rahi_types::Error;
@@ -14,7 +15,7 @@ use serde::de::DeserializeOwned;
 
 use crate::blob;
 use crate::config::StoreConfig;
-use crate::error::{map, map_one_statement};
+use crate::error::{map, map_one_statement, within};
 use crate::peer_wait::PeerWait;
 use crate::query::{Value, owned_row_to, params};
 use crate::txn::{ExecuteResult, Statement};
@@ -167,7 +168,26 @@ pub struct StoreHandle {
     /// The schema check every write of this handle carries (spec 075 B-2);
     /// `None` for the chassis's own handles.
     pub(crate) guard: Option<crate::schema_guard::SchemaGuard>,
+    /// A ceiling on the limits below for this handle; see
+    /// [`StoreHandle::with_wait_limit`].
+    pub(crate) wait_limit: Duration,
 }
+
+/// How long a write to the cache group may take, whole (spec 012 D-14,
+/// D-15): what hiqlite allows one on the node that leads. On a node that does
+/// not lead, hiqlite hands the write to a task that may not be reading, and
+/// sets no limit on that step.
+pub(crate) const CACHE_WRITE_LIMIT: Duration = Duration::from_secs(30);
+
+/// How long a consistent read may take, whole (spec 011 D-17): what hiqlite
+/// allows its answer. Every node, the leading one too, hands the read over
+/// first, and hiqlite sets no limit on that step.
+pub(crate) const CONSISTENT_READ_LIMIT: Duration = Duration::from_secs(120);
+
+/// How long a cache read may take through an attached handle, whole (spec 012
+/// D-16). Such a handle has no replica of its own and hands the read over like
+/// a consistent one. A node's own read has no limit.
+const ATTACHED_READ_LIMIT: Duration = Duration::from_secs(120);
 
 /// What an attached handle knows about the node it reaches: the node's
 /// identity when it is this replica's own node, and nothing when the handle
@@ -239,6 +259,7 @@ impl Store {
             max_value_bytes: blob::MAX_VALUE_BYTES,
             notify: crate::notify::Channel::new(),
             guard: None,
+            wait_limit: Duration::MAX,
         };
         if let Err(refused) = blob::assert_extensions_refused(&handle).await {
             // The node is already up and this process must not run: stop the
@@ -334,6 +355,7 @@ impl Store {
             max_value_bytes: blob::MAX_VALUE_BYTES,
             notify: crate::notify::Channel::new(),
             guard: None,
+            wait_limit: Duration::MAX,
         };
         handle.health().await?;
         Ok(Self {
@@ -403,6 +425,34 @@ impl std::ops::Deref for Store {
 }
 
 impl StoreHandle {
+    /// This handle, with no store call of it that has a limit allowed more
+    /// than `limit`. It only lowers: a longer `limit` changes nothing.
+    ///
+    /// It covers [`Self::query_consistent`], [`Self::counter_add`],
+    /// [`Self::kv_put`], [`Self::kv_del`] and [`Self::lease`], and on an
+    /// attached handle also [`Self::kv_get`] and [`Self::counter_get`]. A call
+    /// ended by it is an error [`crate::is_timeout`] recognises.
+    #[must_use]
+    pub fn with_wait_limit(&self, limit: Duration) -> Self {
+        let mut lowered = self.clone();
+        lowered.wait_limit = lowered.wait_limit.min(limit);
+        lowered
+    }
+
+    /// A cache read: hiqlite answers it from this node's own replica, or
+    /// through the node an attached handle reaches; only the second has a
+    /// limit.
+    pub(crate) async fn cache_read<T>(
+        &self,
+        what: &str,
+        read: impl Future<Output = Result<T, hiqlite::Error>>,
+    ) -> Result<T, Error> {
+        if self.attached.is_none() {
+            return read.await.map_err(map);
+        }
+        within(ATTACHED_READ_LIMIT.min(self.wait_limit), what, read).await
+    }
+
     pub(crate) fn client(&self) -> &Client {
         &self.client
     }
@@ -786,7 +836,9 @@ impl StoreHandle {
     /// # Errors
     ///
     /// [`Error::Validation`] for a bad statement or a row that does not fit
-    /// `T`; [`Error::Upstream`] when the leader cannot be reached.
+    /// `T`; [`Error::Upstream`] when the leader cannot be reached, or does not
+    /// answer within 120 seconds. An error is never an empty result: a caller
+    /// that asks whether something was revoked must refuse on it.
     pub async fn query_consistent<T>(
         &self,
         sql: impl Into<Cow<'static, str>>,
@@ -795,11 +847,11 @@ impl StoreHandle {
     where
         T: DeserializeOwned,
     {
-        let rows = self
-            .client
-            .query_consistent(sql, params(values), hiqlite::ReadPolicy::ReadIndex)
-            .await
-            .map_err(map)?;
+        let read =
+            self.client
+                .query_consistent(sql, params(values), hiqlite::ReadPolicy::ReadIndex);
+        let limit = CONSISTENT_READ_LIMIT.min(self.wait_limit);
+        let rows = within(limit, "a consistent read", read).await?;
         rows.into_iter().map(owned_row_to).collect()
     }
 }

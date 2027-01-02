@@ -56,6 +56,22 @@ pub(crate) fn map(err: hiqlite::Error) -> Error {
     }
 }
 
+/// hiqlite's answer to `call`, or an error [`is_timeout`] recognises once
+/// `limit` has passed. hiqlite limits how long an answer may take, but not
+/// always how long a request waits to be handed over.
+pub(crate) async fn within<T>(
+    limit: std::time::Duration,
+    what: &str,
+    call: impl Future<Output = Result<T, hiqlite::Error>>,
+) -> Result<T, Error> {
+    match tokio::time::timeout(limit, call).await {
+        Ok(answer) => answer.map_err(map),
+        Err(_) => Err(map(hiqlite::Error::Timeout(format!(
+            "{what} got no answer in {limit:?}"
+        )))),
+    }
+}
+
 /// [`map`] for a single statement submitted as a transaction of its own: a
 /// storage failure is `Io` there too, as `execute` has always answered it.
 pub(crate) fn map_one_statement(err: hiqlite::Error) -> Error {
