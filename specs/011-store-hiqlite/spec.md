@@ -346,6 +346,23 @@ Locks, notify, outbox, and the revision watermark (012); the decision chain
   in the workspace has the same check. Only test ports are affected; no
   requirement changes.
 
+- **D-17 (2027-01-01, correctness fix; a consistent read has a limit).**
+  hiqlite 0.17.0 allows the answer to a consistent read 120 seconds. Before
+  that, on every node, the leading one too, the read is handed to the task
+  that holds the connection to the leader, through a channel with one place,
+  and that step has no limit. While no leader can be reached the task reads
+  nothing, and a read waits for as long as that lasts. `query_consistent` now
+  ends after 120 seconds as a whole with an `Error::Upstream` that
+  `is_timeout` recognises. The limit is hiqlite's own for the answer, so a
+  long read of the ledger is not cut shorter than before. It is always an
+  error and never an empty result, so a caller that asks whether something
+  was revoked refuses on it (043 D-39). `StoreHandle::with_wait_limit` lowers
+  the limit for one handle and cannot raise it. `execute` and `txn` still
+  have no limit on the same step on a node that does not lead: ending a write
+  leaves its outcome unknown, and that needs a decision of its own. Rejected
+  alternative: a limit only in the revocation check, which leaves the ledger,
+  the outbox and the lease waiting. No requirement text changed.
+
 ## Verification
 
 ```verify:cli

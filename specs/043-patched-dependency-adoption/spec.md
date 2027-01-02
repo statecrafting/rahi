@@ -1756,6 +1756,15 @@ None remains open: D-7 to D-13 record the owner's approval and choices.
   answers. Every copy of the allocator in the workspace has the same check.
   Only test ports are affected; no requirement changes.
 
+- **D-39 (2027-01-01, maintenance; a test for B-6's reads under 011 D-17).**
+  A consistent read now ends with an error when no leader answers. The bearer
+  check reads the floor, the token's row and the subject's row with it, and
+  already passed a store error on as a refusal. A test in
+  `crates/rahi-idp/tests/revocation_durable.rs` now holds that: with the node
+  behind the store gone, each of the three reads is an error, a valid token
+  is refused with a server error, and the handler is not reached. No
+  requirement changes.
+
 ### 7.1 Proposals (2026-09-23)
 
 - **P-6 (withdrawn 2026-09-23, after independent review).** An earlier

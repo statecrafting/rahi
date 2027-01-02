@@ -69,6 +69,10 @@ const GUARD_SQL: &str = "UPDATE lease_fence \
 /// configurable, never renewed.
 pub const LEASE_TTL_SECONDS: u64 = 10;
 
+/// How long taking a lease may take, whole (spec 012 D-15): what hiqlite
+/// allows the ask, 30 seconds, and the wait for the holders before it, 120.
+const LEASE_LIMIT: Duration = Duration::from_secs(150);
+
 #[derive(Deserialize)]
 struct TokenRow {
     token: i64,
@@ -219,13 +223,26 @@ impl StoreHandle {
     /// has gone is released at once, so the next waiter is not made to wait
     /// a full lease window.
     ///
+    /// The whole call may take 150 seconds (spec 012 D-15). When that passes
+    /// there is no lease: the ask stays on its task, and a lock it is granted
+    /// later is released at once; if the release cannot be delivered either,
+    /// nothing renews the lock and it runs out after hiqlite's lease window.
+    ///
     /// # Errors
     ///
-    /// [`Error::Upstream`] when the cache group cannot grant the lock;
+    /// [`Error::Upstream`] when the cache group cannot grant the lock, or
+    /// does not within the limit;
     /// [`Error::Validation`] when `lease_fence` is missing (the app has not
     /// run [`crate::coordination_migration`]); [`Error::Integrity`] when the
     /// minted token is not a positive integer.
     pub async fn lease(&self, key: &str) -> Result<Lease, Error> {
+        let limit = LEASE_LIMIT.min(self.wait_limit);
+        let unanswered = || {
+            map(hiqlite::Error::Timeout(format!(
+                "lease {key} was not taken in {limit:?}"
+            )))
+        };
+        let started = Instant::now();
         let (granted_tx, granted_rx) = tokio::sync::oneshot::channel();
         let client = self.client().clone();
         let owned_key = key.to_owned();
@@ -237,8 +254,9 @@ impl StoreHandle {
                 drop(unwanted);
             }
         });
-        let lock = granted_rx
+        let lock = tokio::time::timeout(limit, granted_rx)
             .await
+            .map_err(|_| unanswered())?
             .map_err(|_| Error::Upstream(format!("lease {key}: the lock task ended")))?
             .map_err(map)?;
         let deadline = Instant::now() + Duration::from_secs(LEASE_TTL_SECONDS);
@@ -251,8 +269,12 @@ impl StoreHandle {
             deadline,
             watchdog: Some(watchdog),
         };
-        // A failed mint drops `lease`, which releases the key.
-        lease.token = self.mint_token(key).await?;
+        // A failed mint, or one that outlasts the limit, drops `lease`, which
+        // releases the key.
+        let left = limit.saturating_sub(started.elapsed());
+        lease.token = tokio::time::timeout(left, self.mint_token(key))
+            .await
+            .map_err(|_| unanswered())??;
         Ok(lease)
     }
 

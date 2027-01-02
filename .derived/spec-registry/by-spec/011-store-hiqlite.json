@@ -104,14 +104,14 @@
     "kind": "kernel",
     "risk": "critical",
     "sectionDigests": {
-      "011-the-store": "75996aa439a46de5c8eb296c19f959fcb3495cb9caf2feb1b11bed0231e5ffb5",
+      "011-the-store": "caa6d86aeacf038e87c1b6541076a0db88f7d195cf3304c0397e0c21b927af4d",
       "1-purpose": "bfc10f2a4d87da3759007499e04f33fd3bc0b715253984823c1ea01202abad67",
       "2-territory": "986b375d38755ac7a522ce5b5217b30bc50c4b6d47a4841dc9f545ae02dc1423",
       "3-behavior": "61e81f9aaf19edc40eb5538148dfe83239824f02babf91e2af6281152eddfa49",
       "4-functional-requirements": "7baa8816f45f18dbf45e3df5f3c5e43d036b2e3b38a3d862f8d7db204206be8a",
       "5-acceptance-criteria": "2947b452196de79055d30111cc043918c21a78f13d6a095124abb246a32c03ee",
       "6-out-of-scope": "61529adeb4fbc6e9613d58009254889026b5b0411f8b633d99e9cdcee6d7576d",
-      "7-resolved-decisions": "b7833194cac07c3f96acbd9d75873199910a7d9d88520956a332d3db88d95057",
+      "7-resolved-decisions": "b135466de59796e8a2b8d8998c592de3af8580c30de147881fe2221b38d2d25a",
       "verification": "72c2e9b0a3a8997d1a662ce3bae55823f86b133828dc33a93ff70e3d7c35271d"
     },
     "sectionHeadings": [
@@ -130,6 +130,6 @@
     "summary": "The application store: hiqlite linked as a library, opened from the Config with its own data directory and ports (never rauthy's), exposing exactly the surface the interface contract decided: execute, txn as the write path for anything with an invariant, query on the local replica and query_consistent through the leader as two named calls, migrations as versioned DDL run by a verb and never at boot, and the leader-only encrypted backup surface. Carries enrahitu://032 §3.1, §3.3, §3.6, §3.8.\n",
     "title": "The store: hiqlite in-process with txn, two read calls, migrations, and backup"
   },
-  "shardHash": "d891c2698cbde172c8956a99716a044343e79ff55c76365f3730e2cb33102fc8",
+  "shardHash": "ef8034105f83d24369f3f6942522d9a031098b5dbe3194102ab23731371d0b1b",
   "specVersion": "1.11.0"
 }

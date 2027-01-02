@@ -17,10 +17,10 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use oidc::{Cell, KID, SUB, T0, sign};
-use rahi_idp::bearer::{L_MAX_SECONDS, LEEWAY_SECONDS};
+use rahi_idp::bearer::{BearerRoutes, L_MAX_SECONDS, LEEWAY_SECONDS, RequireBearer, with_bearer};
 use rahi_idp::revoke::{Revoker, denylist_ttl};
 use rahi_idp::{Resource, ResourceServer};
-use rahi_store::{EncKey, EncKeys, Store, StoreConfig, StoreSecrets};
+use rahi_store::{EncKey, EncKeys, Store, StoreConfig, StoreHandle, StoreSecrets, is_timeout};
 use rahi_types::Config;
 use serde_json::{Value, json};
 
@@ -32,6 +32,11 @@ const L: u64 = 600;
 
 /// The resource server over `cell` with the lifetime ceiling `lifetime`.
 async fn server(cell: &Cell, lifetime: u64) -> ResourceServer {
+    server_over(cell, lifetime, cell.sessions.store().clone()).await
+}
+
+/// [`server`], reading revocations from `store`.
+async fn server_over(cell: &Cell, lifetime: u64, store: StoreHandle) -> ResourceServer {
     let jwks = rahi_idp::Jwks::load(cell.sessions.discovery())
         .await
         .expect("the stub's key set loads");
@@ -39,15 +44,9 @@ async fn server(cell: &Cell, lifetime: u64) -> ResourceServer {
     let env = BTreeMap::from([("RAHI_PUBLIC_URL", cell.sessions.origin())]);
     let config = Config::from_env(&env).expect("the fixture environment");
     let ticking = Arc::clone(&cell.clock);
-    ResourceServer::new(
-        &config,
-        resource,
-        jwks,
-        cell.sessions.store().clone(),
-        cell.kernel.clone(),
-    )
-    .with_clock(Arc::new(move || ticking.load(Ordering::Relaxed)))
-    .with_lifetime(Duration::from_secs(lifetime))
+    ResourceServer::new(&config, resource, jwks, store, cell.kernel.clone())
+        .with_clock(Arc::new(move || ticking.load(Ordering::Relaxed)))
+        .with_lifetime(Duration::from_secs(lifetime))
 }
 
 /// A signed token from `person.json` with `jti`, `iat`, and `exp`, the rest
@@ -352,6 +351,97 @@ async fn revocations_and_the_floor_survive_a_restart_without_the_cache() {
     assert_eq!(handle.subject_revoked_at(SUB).await.unwrap(), Some(T0 + 5));
     assert_eq!(handle.revocation_floor().await.unwrap(), Some(T0 - 1));
     store.shutdown().await.unwrap();
+}
+
+/// D-39: a revocation record nobody answers for is an error that refuses the
+/// bearer, never "not revoked". The token is a good one, and the handler
+/// behind the check is not reached.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unanswered_revocation_read_refuses_the_bearer() {
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower::ServiceExt as _;
+
+    let cell = oidc::boot().await;
+    set_clock(&cell, T0);
+    let good = token(&cell, "good", T0, T0 + L, |_| {});
+
+    // A store client whose node has gone. The node has a runtime of its own,
+    // so that its sockets close with it.
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = store_config(&dir.path().join("app-store"));
+    let (up_tx, up_rx) = tokio::sync::oneshot::channel();
+    let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
+    let node = std::thread::spawn({
+        let cfg = cfg.clone();
+        move || {
+            tokio::runtime::Runtime::new().unwrap().block_on(async {
+                let store = Store::open(&cfg).await.unwrap();
+                up_tx.send(()).unwrap();
+                let _ = stop_rx.await;
+                store.shutdown().await.unwrap();
+            });
+        }
+    });
+    up_rx.await.unwrap();
+    let client = Store::attach(&cfg).await.unwrap();
+    let store = client.handle().with_wait_limit(Duration::from_secs(1));
+    let server = server_over(&cell, L, store.clone()).await;
+    assert!(admitted(&server, &good).await, "the token is a good one");
+
+    stop_tx.send(()).unwrap();
+    tokio::task::spawn_blocking(move || node.join())
+        .await
+        .unwrap()
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    let refused = tokio::time::timeout(Duration::from_secs(30), server.validate(&good))
+        .await
+        .expect("the check ends by itself")
+        .expect_err("nobody answered");
+    assert!(is_timeout(&refused), "{refused}");
+    // Each of the three questions on its own.
+    for (question, answer) in [
+        ("floor", store.revocation_floor().await.map(drop)),
+        (
+            "token",
+            rahi_idp::revoke::is_jti_revoked(&store, "good")
+                .await
+                .map(drop),
+        ),
+        (
+            "subject",
+            rahi_idp::revoke::is_subject_denied(&store, SUB, Some(T0))
+                .await
+                .map(drop),
+        ),
+    ] {
+        let err = answer.expect_err("nobody answered");
+        assert!(is_timeout(&err), "{question}: {err}");
+    }
+
+    let reached = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let saw = Arc::clone(&reached);
+    let routes = axum::Router::new().route(
+        "/api/thing",
+        axum::routing::get(move || async move {
+            saw.store(true, Ordering::SeqCst);
+            "served"
+        }),
+    );
+    let app = with_bearer(
+        RequireBearer::new(server, BearerRoutes::new().route("/api/thing")),
+        routes,
+    );
+    let request = Request::get("/api/thing")
+        .header("authorization", format!("Bearer {good}"))
+        .body(Body::empty())
+        .unwrap();
+    let answer = app.oneshot(request).await.unwrap();
+    assert!(answer.status().is_server_error(), "{}", answer.status());
+    assert!(!reached.load(Ordering::SeqCst), "the handler was reached");
+    cell.shutdown().await;
 }
 
 /// FR-006 under B-6 (i): across a simulated day of revocations, a restart
