@@ -245,9 +245,10 @@ and secret-scan jobs retry a transient tool download (revision 30). With `govern
 owned by a draft spec is refused. Ratification is a separate owner flow: a
 pull request that changes a spec from `draft` to `approved` needs approval of
 that run's `statecraft-review-exception` Environment before it can merge. So
-does a change to the text of an approved spec outside `Resolved decisions` and
-the front matter keys `extends`, `establishes`, `depends_on` and
-`implementation`; a `Status` section is not exempt (revision 53).
+does a change to the text of an approved spec outside `Resolved decisions`,
+`Verification` and the front matter keys `extends`, `establishes`, `depends_on`
+and `implementation`, and a change to, removal of or move of a command in
+`Verification`. A `Status` section is not exempt (revision 53).
 The managed files (`.github/workflows/statecraft-*.yml`,
 `scripts/statecraft/*`, `.statecraft/setup/*`) change only by editing
 `project.setup.parameters` in `.statecraft/environment.json` and
