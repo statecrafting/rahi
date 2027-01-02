@@ -345,6 +345,26 @@ which uses `txn` plus a unique index and no primitive from here (013).
   limit, which would refuse writes the leading node is still allowed to
   finish. The other calls of the cache group keep their behavior.
 
+- **D-15 (2027-01-01, correctness fix; the cache writes and the lease have a
+  limit).** The step D-14 describes is the same for `kv_put`, `kv_del` and
+  the lease. `kv_put` now ends after 30 seconds as a whole, and so does each
+  of the two deletes of `kv_del`; the second is still attempted when the
+  first was ended. A write ended this way may still be applied later.
+  `lease` ends after 150 seconds as a whole, its token included: 30 seconds
+  for the ask and the 120 seconds hiqlite lets it wait for earlier holders.
+  A lease that was ended is not taken: the caller gets an error
+  `is_timeout` recognises and no token. Its ask stays on its own task (053
+  B-15). If the lock is granted later, the task releases it at once; if the
+  lock was granted and only the token was missing, the lease is released when
+  the call ends. If that release cannot be delivered, nothing renews the lock
+  and it runs out after hiqlite's lease window. `kv_get` and `counter_get`
+  are not changed: on a node they read its own replica and never take this
+  step. Through an attached handle they do take it, and still have no limit
+  there. This replaces D-14's last
+  sentence. Rejected alternative: stopping the ask when the limit passes,
+  which leaves a place in hiqlite's queue that nobody gives back and costs
+  the next caller a lease window.
+
 ## Verification
 
 ```verify:cli

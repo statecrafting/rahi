@@ -29,14 +29,8 @@ use rahi_types::Error;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::error::map;
-use crate::store::{Cache, StoreHandle};
-
-/// How long a counter write may take, whole (spec 012 D-14): what hiqlite
-/// itself allows a write on the node that leads. On a node that does not
-/// lead, hiqlite hands the write to a task that may not be reading, and sets
-/// no limit on that step.
-const COUNTER_LIMIT: Duration = Duration::from_secs(30);
+use crate::error::{map, within};
+use crate::store::{CACHE_WRITE_LIMIT, Cache, StoreHandle};
 
 impl StoreHandle {
     /// Put a value in the KV cache, optionally expiring in `ttl_secs`.
@@ -52,7 +46,8 @@ impl StoreHandle {
     ///
     /// # Errors
     ///
-    /// [`Error::Upstream`] when the cache group refuses the write;
+    /// [`Error::Upstream`] when the cache group refuses the write, or does
+    /// not answer within 30 seconds;
     /// [`Error::Integrity`] when the value cannot be serialised or `key`
     /// begins with the reserved prefix.
     pub async fn kv_put<V>(&self, key: &str, value: &V, ttl_secs: Option<u32>) -> Result<(), Error>
@@ -62,10 +57,10 @@ impl StoreHandle {
         let stored = stored_key(key)?;
         let bytes = serde_json::to_vec(value)
             .map_err(|err| Error::Integrity(format!("cache value does not serialise: {err}")))?;
-        self.client()
-            .put_bytes(Cache::Kv, stored, bytes, ttl_secs.map(i64::from))
-            .await
-            .map_err(map)
+        let write = self
+            .client()
+            .put_bytes(Cache::Kv, stored, bytes, ttl_secs.map(i64::from));
+        within(self.cache_write_limit(), "a cache write", write).await
     }
 
     /// Read a value from the KV cache. `None` means absent or expired, which
@@ -118,19 +113,15 @@ impl StoreHandle {
     ///
     /// # Errors
     ///
-    /// [`Error::Upstream`] when the cache group refuses a delete;
+    /// [`Error::Upstream`] when the cache group refuses a delete, or does not
+    /// answer one within 30 seconds;
     /// [`Error::Integrity`] when `key` begins with the reserved prefix.
     pub async fn kv_del(&self, key: &str) -> Result<(), Error> {
-        let reserved = self
-            .client()
-            .delete(Cache::Kv, stored_key(key)?)
-            .await
-            .map_err(map);
-        let bare = self
-            .client()
-            .delete(Cache::Kv, key.to_owned())
-            .await
-            .map_err(map);
+        let limit = self.cache_write_limit();
+        let reserved = self.client().delete(Cache::Kv, stored_key(key)?);
+        let reserved = within(limit, "a cache delete", reserved).await;
+        let bare = self.client().delete(Cache::Kv, key.to_owned());
+        let bare = within(limit, "a cache delete", bare).await;
         reserved.and(bare)
     }
 
@@ -145,17 +136,12 @@ impl StoreHandle {
     /// [`Error::Upstream`] when the cache group refuses the write, or does
     /// not answer within 30 seconds. The write may still be counted then.
     pub async fn counter_add(&self, key: &str, by: i64) -> Result<i64, Error> {
-        self.counter_add_within(key, by, COUNTER_LIMIT).await
+        let write = self.client().counter_add(Cache::Kv, key.to_owned(), by);
+        within(self.cache_write_limit(), "a counter write", write).await
     }
 
-    async fn counter_add_within(&self, key: &str, by: i64, limit: Duration) -> Result<i64, Error> {
-        let write = self.client().counter_add(Cache::Kv, key.to_owned(), by);
-        match tokio::time::timeout(limit, write).await {
-            Ok(counted) => counted.map_err(map),
-            Err(_) => Err(map(hiqlite::Error::Timeout(format!(
-                "a counter write got no answer in {limit:?}"
-            )))),
-        }
+    fn cache_write_limit(&self) -> Duration {
+        CACHE_WRITE_LIMIT.min(self.wait_limit)
     }
 
     /// Read a counter. `None` means it has never been added to since the last
@@ -220,7 +206,9 @@ where
 mod tests {
     use super::decode_cached;
     use crate::store::Cache;
+    use rahi_types::Error;
     use serde::{Deserialize, Serialize};
+    use std::time::Duration;
 
     /// A value whose optional field is omitted on the wire when absent: the
     /// shape of the spec 051 D-8 defect (`rahi_types::Principal.email`).
@@ -380,10 +368,10 @@ mod tests {
     }
 
     /// A client whose node has gone stops reading its requests. The first
-    /// write takes the one place in hiqlite's channel, and every later one
+    /// one takes the one place in hiqlite's channel, and every later one
     /// waits to hand its own over, which hiqlite does not limit.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn a_counter_write_nobody_reads_ends_with_a_timeout() {
+    async fn calls_nobody_reads_end_with_a_timeout() {
         let dir = tempfile::tempdir().expect("a temp dir");
         let cfg = test_config(&dir.path().join("hiqlite"));
         // The node gets a runtime of its own, so that its sockets close with
@@ -415,18 +403,32 @@ mod tests {
             .expect("joined")
             .expect("the node ended");
         // Until the client has noticed, a write fails by itself.
-        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
 
-        let limit = std::time::Duration::from_secs(2);
-        for n in 0..3 {
-            let ended = tokio::time::timeout(
-                std::time::Duration::from_secs(20),
-                client.counter_add_within("c", 1, limit),
-            )
-            .await
-            .unwrap_or_else(|_| panic!("write {n} waits without a limit"));
-            let err = ended.expect_err("no node is left");
-            assert!(crate::is_timeout(&err), "write {n}: {err}");
+        let short = client.with_wait_limit(Duration::from_secs(1));
+        for round in 0..2 {
+            let ended: Vec<(&str, Result<(), Error>)> =
+                tokio::time::timeout(Duration::from_secs(60), async {
+                    vec![
+                        ("counter_add", short.counter_add("c", 1).await.map(drop)),
+                        ("kv_put", short.kv_put("k", &1, None).await),
+                        ("kv_del", short.kv_del("k").await),
+                        ("lease", short.lease("l").await.map(drop)),
+                        (
+                            "query_consistent",
+                            short
+                                .query_consistent::<serde_json::Value>("SELECT 1 AS n", vec![])
+                                .await
+                                .map(drop),
+                        ),
+                    ]
+                })
+                .await
+                .unwrap_or_else(|_| panic!("round {round}: a call waits without a limit"));
+            for (call, answer) in ended {
+                let err = answer.expect_err("no node is left");
+                assert!(crate::is_timeout(&err), "round {round}, {call}: {err}");
+            }
         }
     }
 
