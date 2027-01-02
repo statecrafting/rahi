@@ -86,14 +86,14 @@
     "kind": "kernel",
     "risk": "critical",
     "sectionDigests": {
-      "012-store-coordination": "194a2b2b28c4e1d0b6e9e79ea09f61cf23cba819bf8850bb7712111d5347ae0f",
+      "012-store-coordination": "0c789beb2eff0f802e67993993336a7145bf812d468961812e09536f2fb7d067",
       "1-purpose": "b107a8cff0cb02734de1a14e22ade7091ae0a59e7f925b6e41a8b30482eb1c7a",
       "2-territory": "880a75384612fd9084246bb38bc21d4bbee79d46640e618e298f42b1e9ee8106",
       "3-behavior": "69d326f751f5b796ad6864a116c6759d2d5447db2c9701b4bcd8d51041411f68",
       "4-functional-requirements": "786434d6aab50d5df64939f3f2b2ee10f5ea6bdb4929df9e6119fb3da9385295",
       "5-acceptance-criteria": "76763860bdee614ef02ce9783927d8f470e52871003c5bb9beec4fdc3f78cfbd",
       "6-out-of-scope": "51d199bfe8e9185651a5d4b4e427b60311636a5b3635760ff41e69cf7a4ada7f",
-      "7-resolved-decisions": "975fbfc0317799120f5e8e8f8b8e8e5ea46c6b6412fd874d2c58c54049683e3a",
+      "7-resolved-decisions": "34b005e11b28a43b1a997cb780acda53c2ab18ae57713b6274813b0a4e8548ef",
       "verification": "b56f7b8c37707fe4369cad5641e385a7ee5fe34fcf05b87dc58d8af1c8d7238a"
     },
     "sectionHeadings": [
@@ -112,6 +112,6 @@
     "summary": "The coordination plane over the cache Raft group: distributed leases with the Raft log id as a mandatory fencing token and an explicit release, key-only local notify whose envelope is the routing key, the outbox row that commits in the same txn as the resource it describes, and the monotonic revision watermark every consumer polls so that notify is only ever a latency hint. Carries enrahitu://032 §3.2, §3.4, §3.5, §3.10.\n",
     "title": "Store coordination: fenced leases, local notify, the outbox, and the revision watermark"
   },
-  "shardHash": "270c8b47c3748cf6dc5e75c720a8ef3b3fa05a11022ca17685bfa51dec73e36a",
+  "shardHash": "a148db97fbe42308b71aba59c85ee4b6c01ee1d4b6c875dc2965434f148018cc",
   "specVersion": "1.11.0"
 }

@@ -365,6 +365,15 @@ which uses `txn` plus a unique index and no primitive from here (013).
   which leaves a place in hiqlite's queue that nobody gives back and costs
   the next caller a lease window.
 
+- **D-16 (2027-01-02, correctness fix; the cache reads of an attached handle
+  have a limit).** On a node, `kv_get` and `counter_get` read its own replica
+  and are not changed. Through an attached handle there is no replica, and
+  hiqlite hands the read over with the step 011 D-17 describes, which has no
+  limit. There each of the two now ends after 120 seconds as a whole with an
+  `Error::Upstream` that `is_timeout` recognises, never with `None`.
+  `with_wait_limit` lowers this limit too. This replaces what D-15 says about
+  these two calls.
+
 ## Verification
 
 ```verify:cli

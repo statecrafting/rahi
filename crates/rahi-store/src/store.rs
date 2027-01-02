@@ -184,6 +184,11 @@ pub(crate) const CACHE_WRITE_LIMIT: Duration = Duration::from_secs(30);
 /// first, and hiqlite sets no limit on that step.
 pub(crate) const CONSISTENT_READ_LIMIT: Duration = Duration::from_secs(120);
 
+/// How long a cache read may take through an attached handle, whole (spec 012
+/// D-16). Such a handle has no replica of its own and hands the read over like
+/// a consistent one. A node's own read has no limit.
+const ATTACHED_READ_LIMIT: Duration = Duration::from_secs(120);
+
 /// What an attached handle knows about the node it reaches: the node's
 /// identity when it is this replica's own node, and nothing when the handle
 /// is a pure client of the cluster.
@@ -424,13 +429,28 @@ impl StoreHandle {
     /// than `limit`. It only lowers: a longer `limit` changes nothing.
     ///
     /// It covers [`Self::query_consistent`], [`Self::counter_add`],
-    /// [`Self::kv_put`], [`Self::kv_del`] and [`Self::lease`]. A call ended
-    /// by it is an error [`crate::is_timeout`] recognises.
+    /// [`Self::kv_put`], [`Self::kv_del`] and [`Self::lease`], and on an
+    /// attached handle also [`Self::kv_get`] and [`Self::counter_get`]. A call
+    /// ended by it is an error [`crate::is_timeout`] recognises.
     #[must_use]
     pub fn with_wait_limit(&self, limit: Duration) -> Self {
         let mut lowered = self.clone();
         lowered.wait_limit = lowered.wait_limit.min(limit);
         lowered
+    }
+
+    /// A cache read: hiqlite answers it from this node's own replica, or
+    /// through the node an attached handle reaches; only the second has a
+    /// limit.
+    pub(crate) async fn cache_read<T>(
+        &self,
+        what: &str,
+        read: impl Future<Output = Result<T, hiqlite::Error>>,
+    ) -> Result<T, Error> {
+        if self.attached.is_none() {
+            return read.await.map_err(map);
+        }
+        within(ATTACHED_READ_LIMIT.min(self.wait_limit), what, read).await
     }
 
     pub(crate) fn client(&self) -> &Client {

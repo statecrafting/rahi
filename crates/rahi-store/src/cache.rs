@@ -29,7 +29,7 @@ use rahi_types::Error;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::error::{map, within};
+use crate::error::within;
 use crate::store::{CACHE_WRITE_LIMIT, Cache, StoreHandle};
 
 impl StoreHandle {
@@ -84,17 +84,15 @@ impl StoreHandle {
     ///
     /// # Errors
     ///
-    /// [`Error::Upstream`] when the cache group cannot be reached;
+    /// [`Error::Upstream`] when the cache group cannot be reached, or, through
+    /// an attached handle, when no node answers within 120 seconds;
     /// [`Error::Integrity`] when `key` begins with the reserved prefix.
     pub async fn kv_get<V>(&self, key: &str) -> Result<Option<V>, Error>
     where
         V: DeserializeOwned,
     {
-        let raw = self
-            .client()
-            .get_bytes(Cache::Kv, stored_key(key)?)
-            .await
-            .map_err(map)?;
+        let read = self.client().get_bytes(Cache::Kv, stored_key(key)?);
+        let raw = self.cache_read("a cache read", read).await?;
         Ok(raw.as_deref().and_then(decode_cached::<V>))
     }
 
@@ -149,12 +147,11 @@ impl StoreHandle {
     ///
     /// # Errors
     ///
-    /// [`Error::Upstream`] when the cache group cannot be reached.
+    /// [`Error::Upstream`] when the cache group cannot be reached, or, through
+    /// an attached handle, when no node answers within 120 seconds.
     pub async fn counter_get(&self, key: &str) -> Result<Option<i64>, Error> {
-        self.client()
-            .counter_get(Cache::Kv, key.to_owned())
-            .await
-            .map_err(map)
+        let read = self.client().counter_get(Cache::Kv, key.to_owned());
+        self.cache_read("a counter read", read).await
     }
 }
 
@@ -414,6 +411,8 @@ mod tests {
                         ("kv_put", short.kv_put("k", &1, None).await),
                         ("kv_del", short.kv_del("k").await),
                         ("lease", short.lease("l").await.map(drop)),
+                        ("kv_get", short.kv_get::<i64>("k").await.map(drop)),
+                        ("counter_get", short.counter_get("c").await.map(drop)),
                         (
                             "query_consistent",
                             short
