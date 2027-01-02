@@ -1251,6 +1251,25 @@ spec 239). The record format does not change: on this corpus only the digest of
 `spec-spine.toml` moved before this entry was written. This upgrade changes no
 spec approval or implementation state, and no crate version or lockfile entry.
 
+D-37 (2027-01-01, profile upgrade; adopted by the owner's merge). Adopt
+Statecraft profile revision 55 (renderer identity
+`b2cba371f5e75faea4ec8010079b96014ce90a2cb127366d2bc56b6fe1d0159a`, plan
+`setup-upgrade:266bd76bfd2249aeee1584400704d31187339c2624bd147d1d0a8be6fef1f60e`)
+rendered by the released statecraft-cli 0.7.2, which links the pinned 0.34.0.
+Revision 52 changes only what a review says where `review.bump_labels` is set,
+which it is not here. Revision 53 asks for the owner's signature when the text of
+an approved spec changes outside its record sections, its Verification and four
+front matter keys, and when a command leaves a verify block. The record section
+is `Resolved decisions`, the default. The `Status` section that some specs have
+is not one, so a status note in an approved spec needs a signature; adding it to
+`governance.spec_records` would be the owner's decision. Revision 54 installs
+every engine on a runner from its verified release and no longer builds one
+there; `govern.yml` already gives the installer its `GH_TOKEN`. Revision 55
+tells the review which owner acts the gate requires, so that an act still to
+come is no finding; the gate asks for what it asked before. No recorded setup
+parameter changes, and no required check is added. This upgrade changes no spec
+approval or implementation state.
+
 ## Verification
 
 ```verify:cli
@@ -1320,7 +1339,7 @@ sh -c '! grep -rq -- "--include-uncommitted" .github/workflows/'
 # D-21: the exact released pin and profile revision are recorded once.
 grep -qx 'required_version = "=0.34.0"' spec-spine.toml
 sh -c "printf '%s\n' 'print-spine-version:;@echo \$(SPEC_SPINE_VERSION)' | make -s -f Makefile -f - print-spine-version | grep -qx '0.34.0'"
-grep -q 'statecraft-setup:github-actions-rust@51' .statecraft/environment.json
+grep -q 'statecraft-setup:github-actions-rust@55' .statecraft/environment.json
 grep -q '"require_ratified": true' .statecraft/setup/github-actions-rust.json
 python3 -c 'import json; a = json.load(open(".claude/settings.json"))["attribution"]; assert a == {"commit": "", "pr": "", "sessionUrl": False}, a'
 grep -q -- '--identity BASE HEAD' scripts/check-authored-content.sh
