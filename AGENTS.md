@@ -224,8 +224,8 @@ their push and pull-request gates refuse when `jq` is absent.
 
 ## Continuous integration
 
-CI is the Statecraft setup profile `github-actions-rust`, revision 51
-(spec 001 D-32). The one required check is `ci-gate` in
+CI is the Statecraft setup profile `github-actions-rust`, revision 55
+(spec 001 D-37). The one required check is `ci-gate` in
 `.github/workflows/statecraft-ci.yml`: governance, the cargo gate, an AI
 review of every pull request, `supply-chain` (cargo-deny against
 `deny.toml`), `workflow-lint` (zizmor, and every action pinned by commit
@@ -244,7 +244,11 @@ no package (revisions 27 to 29). The supply-chain, workflow-lint, sg-scan
 and secret-scan jobs retry a transient tool download (revision 30). With `governance.require_ratified` at its default `true`, code
 owned by a draft spec is refused. Ratification is a separate owner flow: a
 pull request that changes a spec from `draft` to `approved` needs approval of
-that run's `statecraft-review-exception` Environment before it can merge.
+that run's `statecraft-review-exception` Environment before it can merge. So
+does a change to the text of an approved spec outside `Resolved decisions`,
+`Verification` and the front matter keys `extends`, `establishes`, `depends_on`
+and `implementation`, and a change to, removal of or move of a command in
+`Verification`. A `Status` section is not exempt (revision 53).
 The managed files (`.github/workflows/statecraft-*.yml`,
 `scripts/statecraft/*`, `.statecraft/setup/*`) change only by editing
 `project.setup.parameters` in `.statecraft/environment.json` and
