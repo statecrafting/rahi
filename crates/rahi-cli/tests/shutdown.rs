@@ -54,6 +54,9 @@ const CHAIN_PATH: &str = "/api/chain";
 const REQUESTS: usize = 200;
 /// FR-005's denials per replica.
 const PER_REPLICA: usize = 10;
+/// Connections opened before the cell must have accepted them (spec 035
+/// D-14). The listener queues 128 and the system refuses or drops the rest.
+const CONNECT_GROUP: usize = 64;
 
 const READY_BUDGET: Duration = Duration::from_secs(120);
 const CLUSTER_READY_BUDGET: Duration = Duration::from_secs(180);
@@ -504,10 +507,14 @@ impl Drop for Running {
 /// connect is retried: a request that was sent may have been denied, and a
 /// second send would mint a second decision.
 fn http_get(addr: &str, path: &str) -> std::io::Result<(u16, String)> {
+    get_on(connect(addr)?, addr, path)
+}
+
+fn connect(addr: &str) -> std::io::Result<TcpStream> {
     let mut attempt = 0;
-    let mut stream = loop {
+    loop {
         match TcpStream::connect(addr) {
-            Ok(stream) => break stream,
+            Ok(stream) => return Ok(stream),
             Err(err) if attempt < 20 => {
                 attempt += 1;
                 let _ = err;
@@ -515,7 +522,11 @@ fn http_get(addr: &str, path: &str) -> std::io::Result<(u16, String)> {
             }
             Err(err) => return Err(err),
         }
-    };
+    }
+}
+
+/// One `GET` over `stream`, answered in full.
+fn get_on(mut stream: TcpStream, addr: &str, path: &str) -> std::io::Result<(u16, String)> {
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
     write!(
         stream,
@@ -559,16 +570,29 @@ fn dechunk(mut body: &str) -> String {
     out
 }
 
-/// `count` denials at `addr`, released together.
+/// `count` denials at `addr`, sent together.
+///
+/// The connections are open before the first request is sent. They are opened
+/// in groups the listener's queue can hold; it is served in order, so an
+/// answer on a later connection shows that the group has left it.
 fn deny_concurrently(addr: &str, count: usize) -> Vec<(u16, Option<String>)> {
+    let mut streams = Vec::with_capacity(count);
+    while streams.len() < count {
+        for _ in 0..CONNECT_GROUP.min(count - streams.len()) {
+            streams.push(connect(addr).expect("the cell accepts"));
+        }
+        let (status, _) = http_get(addr, READYZ_PATH).expect("the cell answers");
+        assert_eq!(status, 200, "the cell is ready");
+    }
     let barrier = Arc::new(Barrier::new(count));
-    let handles: Vec<JoinHandle<(u16, Option<String>)>> = (0..count)
-        .map(|_| {
+    let handles: Vec<JoinHandle<(u16, Option<String>)>> = streams
+        .into_iter()
+        .map(|stream| {
             let addr = addr.to_owned();
             let barrier = Arc::clone(&barrier);
             std::thread::spawn(move || {
                 barrier.wait();
-                let (status, body) = http_get(&addr, DENY_PATH).expect("the cell answers");
+                let (status, body) = get_on(stream, &addr, DENY_PATH).expect("the cell answers");
                 (status, decision_of(&body))
             })
         })
