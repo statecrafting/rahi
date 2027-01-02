@@ -1108,6 +1108,19 @@ RH-05 and RH-06 of the revision-3 register), and approved the spec on
   names this pull request's merge after CI (D-18), and the tag stays the
   owner's act (D-11). No GitHub Release object is created.
 
+- **D-48 (2027-01-02, release coordination under B-1 and B-2; 0.17.0 opens).**
+  This pull request opens the 0.17.0 cycle: all nine chassis versions, their
+  internal requirements, and `hello-cell`, which inherits the workspace
+  version, move to 0.17.0 in `Cargo.toml` and `Cargo.lock`, and nothing else
+  changes. 0.17.0 is a minor bump under B-1: `rahi-store` gains a public
+  function that recognises a write whose outcome is unknown, `rahi-idp` asks
+  for a newer hyper, and the request limiter counts in each node's memory. Each
+  of these, and several correctness fixes, follows in a pull request of its own
+  with its own decision. The CHANGELOG, README, consumer contract and both
+  overlays' `newTag` follow in one release-notes pull request, and the tag
+  names that pull request's merge after CI (D-18). The tag and the publication
+  it starts stay the owner's act (D-11). No GitHub Release object is created.
+
 ## Verification
 
 ```verify:cli
